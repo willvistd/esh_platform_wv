@@ -1,0 +1,19 @@
+[
+  {
+    "id": 543,
+    "name": "디엔솔루션즈(부산-도급)",
+    "hqMatch": "부산",
+    "manager": "김대성",
+    "contractType": "도급",
+    "workType": "미화",
+    "address": "부산광역시 강서구 미음국제8로 12",
+    "region": "부산",
+    "status": "active",
+    "mgmtNo": "907-16-15418-7",
+    "openNo": "",
+    "openDate": "",
+    "startAt": "2026-11-01",
+    "orgType": "본사",
+    "headcount": 4
+  }
+]
