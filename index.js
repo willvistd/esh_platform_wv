@@ -1686,6 +1686,61 @@ async function initDB() {
     console.error('사업장명 정정/재등록 실패:', e);
   }
 
+  // ── 2026-12-03 신규 사업장 추가 등록(1회) ──
+  //   data/sites_new_20261203.json : 소유자 명단에 새로 추가된 사업장. 파일의 id를 그대로 사용.
+  //   (아이마켓코리아(부산)은 기존 ID 206과 동일 사업장이라 신규 등록 제외 — 파일에도 넣지 않음)
+  try {
+    const KEY = 'sites_new_20261203_v1';
+    const claim = await pool.query(
+      "INSERT INTO app_settings (key, value) VALUES ($1, 'running') ON CONFLICT (key) DO NOTHING RETURNING key", [KEY]
+    );
+    if (claim.rowCount > 0) {
+      try {
+        const HEAD_YEAR = 2026;
+        const rows = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'sites_new_20261203.json'), 'utf8'));
+        const hqRows = (await pool.query('SELECT id, name FROM hq')).rows;
+        const resolveHq = (match) => {
+          const m = String(match || '').replace(/\s+/g, '');
+          const hit = hqRows.find(h => String(h.name).replace(/\s+/g, '').includes(m));
+          return hit ? hit.id : null;
+        };
+        let added = 0, skipped = 0;
+        for (const r of rows) {
+          const hid = resolveHq(r.hqMatch);
+          const ins = await pool.query(
+            `INSERT INTO sites (id, name, region, client, manager, phone, status, "hqId", address, "expiresAt",
+               "orgType", "affiliateName", "mgmtNo", "openNo", "workType", "contractType", "startAt", "openDate")
+             VALUES ($1,$2,$3,'',$4,'',$5,$6,$7,NULL,$8,'',$9,$10,$11,$12,$13,$14)
+             ON CONFLICT (id) DO NOTHING RETURNING id`,
+            [r.id, r.name, r.region || '', r.manager || '', r.status || 'active', hid, r.address || '',
+             r.orgType || '본사', r.mgmtNo || '', r.openNo || '', r.workType || '', r.contractType || '', r.startAt || null, r.openDate || '']
+          );
+          if (ins.rowCount) {
+            added++;
+            if (r.headcount != null && !Number.isNaN(Number(r.headcount))) {
+              await pool.query(
+                `INSERT INTO workplace_headcounts ("siteId", year, "workerCount", "updatedAt")
+                 VALUES ($1,$2,$3,NOW()::TEXT)
+                 ON CONFLICT ("siteId", year) DO UPDATE SET "workerCount"=EXCLUDED."workerCount", "updatedAt"=EXCLUDED."updatedAt"`,
+                [r.id, HEAD_YEAR, Number(r.headcount)]
+              );
+            }
+          } else { skipped++; }
+        }
+        // SERIAL 시퀀스를 현재 최대 id로 보정(이후 자동 생성 id 충돌 방지)
+        await pool.query("SELECT setval(pg_get_serial_sequence('sites','id'), (SELECT MAX(id) FROM sites))");
+        await pool.query('UPDATE app_settings SET value=$1 WHERE key=$2',
+          [JSON.stringify({ at: new Date().toISOString(), added, skipped }), KEY]);
+        console.log(`[DB] 신규 사업장 등록(12-03): 추가 ${added} / 건너뜀 ${skipped}`);
+      } catch (e) {
+        await pool.query('DELETE FROM app_settings WHERE key=$1', [KEY]);
+        throw e;
+      }
+    }
+  } catch (e) {
+    console.error('신규 사업장 등록(12-03) 실패:', e);
+  }
+
   const existing = await pool.query('SELECT COUNT(*) FROM users');
   if (parseInt(existing.rows[0].count) === 0 && DEMO_MODE) {
     // ── 데모 전용 가짜 계정 (실제 개인정보 없음) ──
