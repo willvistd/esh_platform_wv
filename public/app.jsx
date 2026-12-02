@@ -494,6 +494,15 @@ const api = {
     });
     return await res.json();
   },
+  // ── 산업재해 접근 허용/해제 (관리자급만) ──
+  async setAccidentAccess(userId, allow) {
+    const res = await fetch(`${ENDPOINTS.users}/${userId}/accident-access`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ allow }),
+    });
+    return await res.json();
+  },
   // ── 본인 비밀번호 변경 (최초 로그인 강제 변경 포함) ──
   async changeMyPassword(newPassword) {
     const res = await fetch(API_BASE + "/me/change-password", {
@@ -750,7 +759,7 @@ window.WV_PERMS = {
   filterSitesForUser(allSites, currentUser, hqs) {
     if (!Array.isArray(allSites)) return [];
     if (!currentUser) return [];
-    if (["admin", "safety", "ceo", "hs_chief", "viewer"].includes(currentUser.role)) return allSites;
+    if (["admin", "safety", "ceo", "hs_chief"].includes(currentUser.role)) return allSites;
     const ids = this.getAccessibleHQIds(currentUser, hqs);
     if (ids.length === 0) return [];
     return allSites.filter(s => ids.includes(String(s.hqId)));
@@ -759,14 +768,14 @@ window.WV_PERMS = {
   filterHQsForUser(allHQs, currentUser) {
     if (!Array.isArray(allHQs)) return [];
     if (!currentUser) return [];
-    if (["admin", "safety", "ceo", "hs_chief", "viewer"].includes(currentUser.role)) return allHQs;
+    if (["admin", "safety", "ceo", "hs_chief"].includes(currentUser.role)) return allHQs;
     const ids = this.getAccessibleHQIds(currentUser, allHQs);
     return allHQs.filter(h => ids.includes(String(h.id)));
   },
   // 사용자가 전사(모든 본부) 접근 가능한가?
   isCrossHQ(currentUser) {
     if (!currentUser) return false;
-    return ["admin", "safety", "ceo", "hs_chief", "viewer"].includes(currentUser.role);
+    return ["admin", "safety", "ceo", "hs_chief"].includes(currentUser.role);
   },
 
   // user.siteIds 문자열을 배열로 파싱 ("1,5,7" → ["1","5","7"])
@@ -781,7 +790,7 @@ window.WV_PERMS = {
   // - site_manager/site_staff: siteIds에 명시된 사업장만 (없으면 본인 본부 사업장)
   getAccessibleSiteIds(currentUser, allSites, allHQs) {
     if (!currentUser || !Array.isArray(allSites)) return [];
-    if (["admin", "safety", "ceo", "hs_chief", "viewer"].includes(currentUser.role)) {
+    if (["admin", "safety", "ceo", "hs_chief"].includes(currentUser.role)) {
       return allSites.map(s => String(s.id));
     }
     const explicitSiteIds = this.parseSiteIds(currentUser);
@@ -803,7 +812,7 @@ window.WV_PERMS = {
   filterSitesByAssignment(allSites, currentUser, allHQs) {
     if (!Array.isArray(allSites)) return [];
     if (!currentUser) return [];
-    if (["admin", "safety", "ceo", "hs_chief", "viewer"].includes(currentUser.role)) return allSites;
+    if (["admin", "safety", "ceo", "hs_chief"].includes(currentUser.role)) return allSites;
     const ids = this.getAccessibleSiteIds(currentUser, allSites, allHQs);
     return allSites.filter(s => ids.includes(String(s.id)));
   },

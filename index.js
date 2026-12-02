@@ -491,6 +491,7 @@ async function initDB() {
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "sessionToken" TEXT;`);  // 동시접속 차단(1계정 1세션)
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "pwChangedAt" TEXT;`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "mustChangePw" BOOLEAN DEFAULT false;`);  // 최초 로그인 시 비밀번호 강제 변경
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "canAccident" BOOLEAN DEFAULT false;`);   // 산업재해 접근 허용(인사팀 일부 담당자만, 관리자는 항상 허용)
   // 접속 이력(감사 로그) — 로그인마다 시간·IP·기기 기록, 이상 접속 표시
   await pool.query(`
     CREATE TABLE IF NOT EXISTS login_log (
@@ -2085,6 +2086,20 @@ app.post('/api/me/change-password', async (req, res) => {
   }
 });
 
+// ── 산업재해 접근 허용/해제 (관리자급만) ──
+app.post('/api/users/:id/accident-access', async (req, res) => {
+  if (deny(isAdminLevel(req), res, '산업재해 접근 설정은 관리자·안전관리자만 가능합니다.')) return;
+  try {
+    const allow = !!req.body.allow;
+    const r = await pool.query('UPDATE users SET "canAccident"=$1 WHERE id=$2 RETURNING id, name, "canAccident"', [allow, req.params.id]);
+    if (r.rowCount === 0) return res.status(404).json({ error: '해당 사용자가 없습니다.' });
+    res.json({ success: true, user: r.rows[0] });
+  } catch (e) {
+    console.error('POST /api/users/:id/accident-access 오류:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
 // ── 담당자 교체(인수인계): 퇴사자 → 후임자 ──
 //   · 퇴사자가 맡던 사업장 전부를 후임자에게 이관(users.siteIds + sites.manager 이름)
 //   · 과거 제출서류는 사업장(siteId)에 그대로 남아 후임자가 조회 가능(작성자 이름은 보존)
@@ -3493,6 +3508,17 @@ const fmNorm = (s) => String(s || '')
 // 입력/수정/삭제 = 관리자급(admin/safety)만.
 // 재해자 실명 조회 = 관리자(admin)·안전/보건관리자(safety)·팀 공용/팀장(staff)만. 그 외(현장대리인 등)는 성씨만 보이고 이름은 마스킹.
 const canWriteAccident = (req) => ['admin', 'safety', 'ceo', 'hs_chief'].includes(req.session && req.session.role);
+// ── 산업재해 접근 권한 ── 관리자(admin)는 항상, 그 외는 계정별 canAccident 플래그가 true인 사람만.
+//   (소유자 방침: 재해는 인사팀 일부 담당자만. 열람 전용·사업담당자 등은 기본 불가)
+async function hasAccidentAccess(req) {
+  if (roleOf(req) === 'admin') return true;
+  const uid = req.session && req.session.uid;
+  if (!uid) return false;
+  try {
+    const r = await pool.query('SELECT "canAccident" FROM users WHERE id=$1', [uid]);
+    return !!(r.rows[0] && r.rows[0].canAccident);
+  } catch { return false; }
+}
 // 재해 대장(명단) 탭 접근권 = 관리자·안전/보건관리자·대표자·팀장(팀 공용). 그 외는 재해율/대시보드만.
 const canSeeRoster = (req) => ['admin', 'safety', 'ceo', 'hs_chief', 'staff'].includes(req.session && req.session.role);
 // 성씨(첫 글자)만 남기고 이름은 전부 ○ 처리. 예: 홍길동 → 홍○○, 홍길 → 홍○
@@ -3512,25 +3538,13 @@ const ACCIDENT_COLS = [
 
 app.get('/api/accidents', async (req, res) => {
   try {
-    const result = await pool.query('SELECT * FROM accidents ORDER BY "occurredAt" DESC NULLS LAST, id DESC');
-    const role = (req.session && req.session.role) || '';
-    let rows;
-    if (['admin', 'safety', 'ceo', 'hs_chief'].includes(role)) {
-      // 관리자·안전/보건관리자·대표자: 전체 실명
-      rows = result.rows;
-    } else if (role === 'staff') {
-      // 팀장(팀 공용): 본인 담당 사업장 재해만 실명, 타 팀은 마스킹
-      let mySites = new Set();
-      try {
-        const ur = await pool.query('SELECT "siteIds" FROM users WHERE id=$1', [req.session.uid]);
-        mySites = new Set(String((ur.rows[0] || {}).siteIds || '').split(',').map(s => s.trim()).filter(Boolean));
-      } catch {}
-      rows = result.rows.map(r => mySites.has(String(r.siteId)) ? r : { ...r, victimName: maskKoreanName(r.victimName) });
-    } else {
-      // 그 외(현장대리인 등): 전부 마스킹
-      rows = result.rows.map(r => ({ ...r, victimName: maskKoreanName(r.victimName) }));
+    // 산업재해는 관리자 + 허용된 인사팀 담당자만 열람 가능. 그 외는 접근 차단.
+    if (!(await hasAccidentAccess(req))) {
+      return res.status(403).json({ error: '산업재해 열람 권한이 없습니다.' });
     }
-    res.json({ accidents: rows, canWrite: canWriteAccident(req), canSeeRoster: canSeeRoster(req) });
+    const result = await pool.query('SELECT * FROM accidents ORDER BY "occurredAt" DESC NULLS LAST, id DESC');
+    // 접근이 허용된 사람만 여기에 도달하므로 실명 그대로 제공.
+    res.json({ accidents: result.rows, canWrite: true, canSeeRoster: true });
   } catch (e) {
     console.error('GET /api/accidents 오류:', e);
     res.status(500).json({ error: e.message });
@@ -3538,7 +3552,7 @@ app.get('/api/accidents', async (req, res) => {
 });
 
 app.post('/api/accidents', async (req, res) => {
-  if (!canWriteAccident(req)) return res.status(403).json({ error: '재해 등록 권한이 없습니다(관리자·안전관리자 전용).' });
+  if (!(await hasAccidentAccess(req))) return res.status(403).json({ error: '산업재해 등록 권한이 없습니다.' });
   try {
     const b = req.body || {};
     const vals = ACCIDENT_COLS.map(c => b[c] === undefined ? null : b[c]);
@@ -3558,7 +3572,7 @@ app.post('/api/accidents', async (req, res) => {
 
 // 재해 일괄등록 (과거 데이터 엑셀 업로드용)
 app.post('/api/accidents/bulk', async (req, res) => {
-  if (!canWriteAccident(req)) return res.status(403).json({ error: '재해 등록 권한이 없습니다(관리자·안전관리자 전용).' });
+  if (!(await hasAccidentAccess(req))) return res.status(403).json({ error: '산업재해 등록 권한이 없습니다.' });
   try {
     const rows = Array.isArray(req.body && req.body.rows) ? req.body.rows : [];
     const now = new Date().toISOString();
@@ -3581,7 +3595,7 @@ app.post('/api/accidents/bulk', async (req, res) => {
 });
 
 app.put('/api/accidents/:id', async (req, res) => {
-  if (!canWriteAccident(req)) return res.status(403).json({ error: '재해 수정 권한이 없습니다(관리자·안전관리자 전용).' });
+  if (!(await hasAccidentAccess(req))) return res.status(403).json({ error: '산업재해 수정 권한이 없습니다.' });
   try {
     const b = req.body || {};
     const set = ACCIDENT_COLS.map((c, i) => `"${c}"=$${i + 1}`).join(', ');
@@ -3600,7 +3614,7 @@ app.put('/api/accidents/:id', async (req, res) => {
 });
 
 app.delete('/api/accidents/:id', async (req, res) => {
-  if (!canWriteAccident(req)) return res.status(403).json({ error: '재해 삭제 권한이 없습니다(관리자·안전관리자 전용).' });
+  if (!(await hasAccidentAccess(req))) return res.status(403).json({ error: '산업재해 삭제 권한이 없습니다.' });
   try {
     const result = await pool.query('DELETE FROM accidents WHERE id=$1 RETURNING id', [req.params.id]);
     if (result.rowCount === 0) return res.status(404).json({ error: '재해 기록을 찾을 수 없습니다.' });
