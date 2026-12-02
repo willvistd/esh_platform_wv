@@ -8,7 +8,7 @@ const Dashboard = ({ role, currentUser, onNav }) => {
   const today = D.today;
 
   // ─── 권한 분류 ─────────────────────────────────────────
-  const isAdmin = role === "admin" || role === "safety";
+  const isAdmin = ["admin", "safety", "ceo", "hs_chief"].includes(role);
   const isManager = role === "manager";
   const isStaff = role === "staff";
   const isSiteAgent = role === "site_manager" || role === "site_staff";

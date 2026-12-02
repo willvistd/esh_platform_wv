@@ -2573,35 +2573,11 @@ const AccountDetailModal = ({ user, onClose, onSetStatus, onExtend, onEditPerm, 
 // ─── 담당자 교체(인수인계) 모달 ───
 //   후임자 후보 = 같은 본부(부서) + 활성 + 윗사람(관리자·안전·팀장)·현장·팀공용계정 제외
 const HandoverModal = ({ outgoing, allUsers, onClose, onConfirm }) => {
-  const [sites, setSites] = React.useState([]);
   const [successorId, setSuccessorId] = React.useState("");
   const [busy, setBusy] = React.useState(false);
 
-  React.useEffect(() => {
-    window.WV_API.getSites().then(s => setSites(Array.isArray(s) ? s : [])).catch(() => setSites([]));
-  }, []);
-
-  const norm = (v) => String(v || "").replace(/㈜/g, "(주)").replace(/\s+/g, "").toLowerCase();
-  const SUFFIX = /\((?:HR|FM|CRM|대구|부산|광주|대전|공항|물류)\)\s*$/i;
-
-  // 사업장명/본부명과 같은 '팀 공용계정'은 후임 후보에서 제외하기 위한 이름 집합
-  const siteNameSet = React.useMemo(() => {
-    const set = new Set();
-    sites.forEach(s => {
-      const raw = String(s.사업장명 || s.name || "").trim();
-      if (!raw) return;
-      set.add(norm(raw));
-      set.add(norm(raw.replace(SUFFIX, "")));
-    });
-    return set;
-  }, [sites]);
-  const isSiteNameAccount = (u) => {
-    const n = norm(u.name);
-    if (!n) return false;
-    return siteNameSet.has(n) || [...siteNameSet].some(b => b.length >= 3 && n.startsWith(b));
-  };
-
-  const BLOCKED = ["admin", "safety", "manager", "site_manager", "site_staff"]; // 윗사람·현장 제외
+  const norm = (v) => String(v || "").replace(/\s+/g, "").toLowerCase();
+  // 후임 후보 = '사업 담당자' + 같은 본부(부서) + 활성. (팀장·관리자 등 윗사람, 현장·팀공용 자동 제외)
   const sameDept = (u) => {
     if (outgoing.hqId != null && u.hqId != null) return String(u.hqId) === String(outgoing.hqId);
     return !!norm(u.dept) && norm(u.dept) === norm(outgoing.dept);  // hqId 없으면 부서명으로
@@ -2609,9 +2585,8 @@ const HandoverModal = ({ outgoing, allUsers, onClose, onConfirm }) => {
   const candidates = (allUsers || []).filter(u =>
     String(u.id) !== String(outgoing.id) &&
     u.status === "active" &&
-    !BLOCKED.includes(u.role) &&
-    sameDept(u) &&
-    !isSiteNameAccount(u)
+    u.role === "biz_manager" &&
+    sameDept(u)
   );
 
   const siteCount = String(outgoing.siteIds || "").split(",").map(s => s.trim()).filter(Boolean).length;
@@ -2638,7 +2613,7 @@ const HandoverModal = ({ outgoing, allUsers, onClose, onConfirm }) => {
           </div>
 
           <div className="field">
-            <label className="field-label">후임자 (같은 부서 직원만 표시)</label>
+            <label className="field-label">후임자 (같은 부서의 사업 담당자만 표시)</label>
             <select className="field-input" value={successorId} onChange={e => setSuccessorId(e.target.value)}>
               <option value="">후임자를 선택하세요</option>
               {candidates.map(u => (
@@ -2647,7 +2622,7 @@ const HandoverModal = ({ outgoing, allUsers, onClose, onConfirm }) => {
             </select>
             {candidates.length === 0 && (
               <div className="meta" style={{ marginTop: 6, color: "var(--danger)" }}>
-                같은 부서에 지정 가능한 직원이 없습니다. 후임자 계정을 먼저 만들어 주세요.
+                같은 부서에 지정 가능한 '사업 담당자'가 없습니다. 후임자 계정을 먼저 만들어 주세요.
               </div>
             )}
           </div>
@@ -2690,7 +2665,8 @@ const InviteForm = ({ onSave, onCancel, roles, depts, currentUser }) => {
 
   // 계정 유형: "individual"(개인=관리자/안전관리자) / "team"(팀 공용계정) / "site"(현장대리인)
   const [mode, setMode] = React.useState("individual");
-  const individualRoleIds = ["admin", "safety"];   // 개인 계정 = 관리자·안전관리자
+  // 개인 계정 = 관리자·대표자·안전보건관리책임자·안전관리자·사업 담당자·열람 전용
+  const individualRoleIds = ["admin", "ceo", "hs_chief", "safety", "biz_manager", "viewer"];
   const teamRoleIds = ["staff"];                    // 팀 공용 = staff 단일 역할
   const siteRoleIds = ["site_manager"];             // 현장대리인
   const individualRoles = roles.filter(r => individualRoleIds.includes(r.id));
@@ -2944,14 +2920,14 @@ const InviteFormV2 = ({ onSave, onCancel, roles, sites = [], currentUserRole = "
   const update = (k, v) => setForm(s => ({ ...s, [k]: v }));
 
   const allowedRoles = roles.filter(r => {
-    if (currentUserRole === "admin" || currentUserRole === "safety") return true;
+    if (["admin", "safety", "ceo", "hs_chief"].includes(currentUserRole)) return true;
     if (currentUserRole === "manager" || currentUserRole === "staff") return ["site_manager", "site_staff"].includes(r.id);
     if (currentUserRole === "site_manager") return r.id === "site_staff";
     return false;
   });
 
   const allowedSites = sites.filter(s => {
-    if (currentUserRole === "admin" || currentUserRole === "safety") return true;
+    if (["admin", "safety", "ceo", "hs_chief"].includes(currentUserRole)) return true;
     return currentUserSiteIds.includes(String(s.id));
   });
 

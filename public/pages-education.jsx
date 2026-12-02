@@ -97,7 +97,7 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
   const { types: eduTypes, reload: reloadEduTypes } = useEduTypes();
 
   // admin / 안전관리자만 교육종류 관리 가능
-  const canManageTypes = role === "admin" || role === "safety";
+  const canManageTypes = ["admin", "safety", "ceo", "hs_chief"].includes(role);
 
   const reloadLogs = React.useCallback(() => {
     setLoading(true);
@@ -120,7 +120,7 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
   //   site_manager / site_staff: 본인 담당 사업장(siteIds)의 일지만
   // ──────────────────────────────────────────────
   const visibleLogs = React.useMemo(() => {
-    if (role === "admin" || role === "safety") return logs;
+    if (["admin", "safety", "ceo", "hs_chief"].includes(role)) return logs;
 
     // 사용자가 볼 수 있는 사업장명 집합 만들기
     const allowedSiteNames = new Set();
@@ -169,7 +169,7 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
 
   // 권한: admin/safety는 모두, 그 외는 본인이 작성한 일지만 수정/삭제 가능
   const canEditLog = (log) => {
-    if (role === "admin" || role === "safety") return true;
+    if (["admin", "safety", "ceo", "hs_chief"].includes(role)) return true;
     return log["작성자"] === currentUser?.name;
   };
 
@@ -647,7 +647,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           {/* 조회 모드에서 "수정으로 전환" 버튼 (권한자만) */}
-          {isView && (currentUser?.role === "admin" || currentUser?.role === "safety" || editData?.["작성자"] === currentUser?.name) && (
+          {isView && (["admin", "safety", "ceo", "hs_chief"].includes(currentUser?.role) || editData?.["작성자"] === currentUser?.name) && (
             <button className="btn btn-primary"
               onClick={() => onNav({ name: "education-log-new", data: { ...editData, _editMode: true } })}>
               <Icon name="edit" size={14} /> 수정하기
