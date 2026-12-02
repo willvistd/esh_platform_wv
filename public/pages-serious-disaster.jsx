@@ -26,7 +26,7 @@ const SD_DOCS = [
 const SD_SETTINGS_KEY = "serious_disaster_docs";
 
 function SeriousDisasterHub({ onNav, currentUser }) {
-  const canEdit = ["admin", "safety"].includes(currentUser && currentUser.role);
+  const canEdit = ["admin", "safety", "ceo", "hs_chief"].includes(currentUser && currentUser.role);
   const [over, setOver] = React.useState({});       // { id: {name, desc, cycle} }
   const [sel, setSel] = React.useState(null);        // 상세 팝업 대상 id
   const [editing, setEditing] = React.useState(false);

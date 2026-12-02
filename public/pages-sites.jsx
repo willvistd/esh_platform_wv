@@ -65,7 +65,7 @@ function ExpiryBadge({ site }) {
 // manager / staff → 본인 본부 안 사업장 추가·수정 (본부/삭제 불가)
 // site_manager / site_staff (현장대리인) → 본인 담당 사업장 정보만 수정
 function canManageHQ(role) {
-  return role === "admin" || role === "safety";
+  return ["admin", "safety", "ceo", "hs_chief"].includes(role);
 }
 function isSiteAgent(role) {
   // 현장대리인 (site_manager = site_staff 통합)
@@ -77,14 +77,14 @@ function canAddSite(role) {
 }
 // 사업장 수정 권한 — 본부 안의 사업장 수정 가능 여부
 function canManageSite(role, userHQs, targetHQ) {
-  if (role === "admin" || role === "safety") return true;
+  if (["admin", "safety", "ceo", "hs_chief"].includes(role)) return true;
   if (role === "manager" || role === "staff") return userHQs.includes(String(targetHQ));
   if (isSiteAgent(role)) return userHQs.includes(String(targetHQ));   // 본인 사업장만 수정
   return false;
 }
 // 사업장 삭제 권한 — admin/safety만 가능 (실수 방지)
 function canDeleteSite(role) {
-  return role === "admin" || role === "safety";
+  return ["admin", "safety", "ceo", "hs_chief"].includes(role);
 }
 
 const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
@@ -115,7 +115,7 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
   const isCrossHQ = window.WV_PERMS?.isCrossHQ(currentUser);
 
   const userIsSiteAgent = isSiteAgent(role);
-  const isAdmin = role === "admin" || role === "safety";
+  const isAdmin = ["admin", "safety", "ceo", "hs_chief"].includes(role);
   // staff/manager: 본부 전체 사업장 보이지만 본인 담당은 별도 섹션으로 강조
   const isStaffOrManager = role === "staff" || role === "manager";
 
@@ -713,7 +713,7 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
           users={users}
           sites={sites}
           defaultHQId={addingForHQ}
-          allowedHQIds={(role === "admin" || role === "safety") ? null : userHQs}
+          allowedHQIds={(["admin", "safety", "ceo", "hs_chief"].includes(role)) ? null : userHQs}
           canEditExpiry={!isSiteAgent(role)}
           onSave={async (data) => {
             await window.WV_API.addSite(data);
@@ -737,7 +737,7 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
           hqs={hqs}
           users={users}
           sites={sites}
-          allowedHQIds={(role === "admin" || role === "safety") ? null : userHQs}
+          allowedHQIds={(["admin", "safety", "ceo", "hs_chief"].includes(role)) ? null : userHQs}
           canEditExpiry={!isSiteAgent(role)}
           onSave={async (data) => {
             await window.WV_API.updateSite(editing.id, data);

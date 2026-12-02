@@ -146,8 +146,9 @@ app.use('/api', async (req, res, next) => {
 
 // ── 서버측 권한 검증 헬퍼 (화면 UI와 별개로, 각 요청의 권한을 서버에서 재확인) ──
 const roleOf = (req) => (req.session && req.session.role) || '';
-const isAdminLevel = (req) => ['admin', 'safety'].includes(roleOf(req));            // 관리자·안전관리자
-const isSiteMgrLevel = (req) => ['admin', 'safety', 'manager', 'staff'].includes(roleOf(req)); // 사업장 관리 가능
+// 대표자(ceo)·안전보건관리책임자(hs_chief)는 안전관리자(safety)와 동일 권한(직책만 다름)
+const isAdminLevel = (req) => ['admin', 'safety', 'ceo', 'hs_chief'].includes(roleOf(req));            // 관리자·안전관리자급
+const isSiteMgrLevel = (req) => ['admin', 'safety', 'ceo', 'hs_chief', 'manager', 'staff'].includes(roleOf(req)); // 사업장 관리 가능
 const isSiteAgent = (req) => ['site_manager', 'site_staff'].includes(roleOf(req));  // 현장대리인
 // ok가 false면 403 응답 후 true 반환 → 호출부에서 `if (deny(...)) return;`
 const deny = (ok, res, msg) => { if (!ok) { res.status(403).json({ error: msg || '권한이 없습니다.' }); return true; } return false; };
@@ -2071,10 +2072,9 @@ app.post('/api/users/:id/handover', async (req, res) => {
     if (!out) return res.status(404).json({ error: '퇴사(교체 대상) 계정을 찾을 수 없습니다.' });
     if (!suc) return res.status(404).json({ error: '후임자 계정을 찾을 수 없습니다.' });
 
-    // 후임자 자격 검증(서버 측 안전망): 같은 본부 + 윗사람/현장 계정 제외 + 활성
-    const BLOCKED_ROLES = ['admin', 'safety', 'manager', 'site_manager', 'site_staff'];
-    if (BLOCKED_ROLES.includes(suc.role)) {
-      return res.status(400).json({ error: '팀장·관리자·현장 계정은 후임자가 될 수 없습니다.' });
+    // 후임자 자격 검증(서버 측 안전망): '사업 담당자' + 같은 본부 + 활성
+    if (suc.role !== 'biz_manager') {
+      return res.status(400).json({ error: '후임자는 사업 담당자 계정만 지정할 수 있습니다. (팀장·관리자·현장 계정 제외)' });
     }
     if (suc.status && suc.status !== 'active') {
       return res.status(400).json({ error: '활성 상태인 계정만 후임자가 될 수 있습니다.' });
@@ -2433,7 +2433,7 @@ app.post('/api/login/resend-otp', async (req, res) => {
 // ── 접속 이력(감사 로그) 조회 — 관리자/안전관리자만 ──
 app.get('/api/login-log', async (req, res) => {
   try {
-    if (!req.session || !['admin', 'safety'].includes(req.session.role)) {
+    if (!isAdminLevel(req)) {
       return res.status(403).json({ error: '권한이 없습니다.' });
     }
     const limit = Math.min(parseInt(req.query.limit) || 200, 1000);
@@ -3459,9 +3459,9 @@ const fmNorm = (s) => String(s || '')
 // ── 산업재해 관리(통계) ──
 // 입력/수정/삭제 = 관리자급(admin/safety)만.
 // 재해자 실명 조회 = 관리자(admin)·안전/보건관리자(safety)·팀 공용/팀장(staff)만. 그 외(현장대리인 등)는 성씨만 보이고 이름은 마스킹.
-const canWriteAccident = (req) => ['admin', 'safety'].includes(req.session && req.session.role);
-// 재해 대장(명단) 탭 접근권 = 관리자·안전/보건관리자·팀장(팀 공용). 그 외는 재해율/대시보드만.
-const canSeeRoster = (req) => ['admin', 'safety', 'staff'].includes(req.session && req.session.role);
+const canWriteAccident = (req) => ['admin', 'safety', 'ceo', 'hs_chief'].includes(req.session && req.session.role);
+// 재해 대장(명단) 탭 접근권 = 관리자·안전/보건관리자·대표자·팀장(팀 공용). 그 외는 재해율/대시보드만.
+const canSeeRoster = (req) => ['admin', 'safety', 'ceo', 'hs_chief', 'staff'].includes(req.session && req.session.role);
 // 성씨(첫 글자)만 남기고 이름은 전부 ○ 처리. 예: 홍길동 → 홍○○, 홍길 → 홍○
 const maskKoreanName = (name) => {
   const s = String(name || '').trim();
@@ -3482,8 +3482,8 @@ app.get('/api/accidents', async (req, res) => {
     const result = await pool.query('SELECT * FROM accidents ORDER BY "occurredAt" DESC NULLS LAST, id DESC');
     const role = (req.session && req.session.role) || '';
     let rows;
-    if (role === 'admin' || role === 'safety') {
-      // 관리자·안전/보건관리자: 전체 실명
+    if (['admin', 'safety', 'ceo', 'hs_chief'].includes(role)) {
+      // 관리자·안전/보건관리자·대표자: 전체 실명
       rows = result.rows;
     } else if (role === 'staff') {
       // 팀장(팀 공용): 본인 담당 사업장 재해만 실명, 타 팀은 마스킹
