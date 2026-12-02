@@ -1595,6 +1595,53 @@ async function initDB() {
     console.error('개시번호 현황 반영 실패:', e);
   }
 
+  // ── 2026-12-02 소유자 「사업장개시번호 현황」 갱신본 반영(1회) ──
+  //   12-01 반영분 이후 검토가 풀린 2곳(예스이십사 서울·강서NC점)이 추가된 갱신본.
+  //   data/sites_enrich_20261202.json : ID로 짝 맞춰 개시번호·개시일자·상시근로자수 입력(덮어쓰기).
+  //   이미 반영된 곳은 같은 값이라 사실상 변화 없음 → 검토 해소분만 새로 들어감.
+  try {
+    const KEY = 'sites_enrich_20261202_v1';
+    const claim = await pool.query(
+      "INSERT INTO app_settings (key, value) VALUES ($1, 'running') ON CONFLICT (key) DO NOTHING RETURNING key", [KEY]
+    );
+    if (claim.rowCount > 0) {
+      try {
+        const HEAD_YEAR = 2026;
+        const rows = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'sites_enrich_20261202.json'), 'utf8'));
+        const idSet = new Set((await pool.query('SELECT id FROM sites')).rows.map(r => r.id));
+        const result = { openNo: 0, openDate: 0, headcount: 0, missingId: [] };
+        for (const r of rows) {
+          if (!idSet.has(r.id)) { result.missingId.push(r.id); continue; }
+          if (r.openNo) {
+            await pool.query('UPDATE sites SET "openNo"=$1 WHERE id=$2', [String(r.openNo), r.id]);
+            result.openNo++;
+          }
+          if (r.openDate) {
+            await pool.query('UPDATE sites SET "openDate"=$1 WHERE id=$2', [String(r.openDate), r.id]);
+            result.openDate++;
+          }
+          if (r.headcount != null && !Number.isNaN(Number(r.headcount))) {
+            await pool.query(
+              `INSERT INTO workplace_headcounts ("siteId", year, "workerCount", "updatedAt")
+               VALUES ($1,$2,$3,NOW()::TEXT)
+               ON CONFLICT ("siteId", year) DO UPDATE SET "workerCount"=EXCLUDED."workerCount", "updatedAt"=EXCLUDED."updatedAt"`,
+              [r.id, HEAD_YEAR, Number(r.headcount)]
+            );
+            result.headcount++;
+          }
+        }
+        const summary = { at: new Date().toISOString(), total: rows.length, ...result, missingId: result.missingId.length };
+        await pool.query('UPDATE app_settings SET value=$1 WHERE key=$2', [JSON.stringify(summary), KEY]);
+        console.log(`[DB] 개시번호 현황(12-02) 반영: 개시번호 ${result.openNo} / 개시일자 ${result.openDate} / 근로자수 ${result.headcount} / ID없음 ${result.missingId.length}`);
+      } catch (e) {
+        await pool.query('DELETE FROM app_settings WHERE key=$1', [KEY]);  // 실패 시 다음 기동에 재시도
+        throw e;
+      }
+    }
+  } catch (e) {
+    console.error('개시번호 현황(12-02) 반영 실패:', e);
+  }
+
   const existing = await pool.query('SELECT COUNT(*) FROM users');
   if (parseInt(existing.rows[0].count) === 0 && DEMO_MODE) {
     // ── 데모 전용 가짜 계정 (실제 개인정보 없음) ──
