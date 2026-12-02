@@ -477,6 +477,7 @@ async function initDB() {
   await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "workType" TEXT;`);       // 업무내용
   await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "contractType" TEXT;`);   // 계약형태
   await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "startAt" TEXT;`);        // 계약 시작일
+  await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "openDate" TEXT;`);       // 사업개시일자(성립일)
 
   // 기존 users 테이블에 셀프서비스/가입승인 컬럼 추가
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT;`);
@@ -1544,6 +1545,54 @@ async function initDB() {
     }
   } catch (e) {
     console.error('사업개시번호 매핑 실패:', e);
+  }
+
+  // ── 2026-12-01 소유자 「사업장개시번호 현황」 확정본 반영(1회) ──
+  //   data/sites_enrich_20261201.json : ID로 짝 맞춰 사업개시번호·사업개시일자·상시근로자수 입력.
+  //   · ID 매칭이라 중복/오입력 없음(검토 대상 노랑·빨강·미성립·신규 건은 파일에서 이미 제외됨).
+  //   · 개시번호는 소유자 검증을 거친 확정값이므로 기존값이 있어도 이 값으로 통일(덮어쓰기).
+  //   · 상시근로자수는 재해율 분모 표(workplace_headcounts)에 해당 연도로 upsert.
+  try {
+    const KEY = 'sites_enrich_20261201_v1';
+    const claim = await pool.query(
+      "INSERT INTO app_settings (key, value) VALUES ($1, 'running') ON CONFLICT (key) DO NOTHING RETURNING key", [KEY]
+    );
+    if (claim.rowCount > 0) {
+      try {
+        const HEAD_YEAR = 2026;
+        const rows = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'sites_enrich_20261201.json'), 'utf8'));
+        const idSet = new Set((await pool.query('SELECT id FROM sites')).rows.map(r => r.id));
+        const result = { openNo: 0, openDate: 0, headcount: 0, missingId: [] };
+        for (const r of rows) {
+          if (!idSet.has(r.id)) { result.missingId.push(r.id); continue; }
+          if (r.openNo) {
+            await pool.query('UPDATE sites SET "openNo"=$1 WHERE id=$2', [String(r.openNo), r.id]);
+            result.openNo++;
+          }
+          if (r.openDate) {
+            await pool.query('UPDATE sites SET "openDate"=$1 WHERE id=$2', [String(r.openDate), r.id]);
+            result.openDate++;
+          }
+          if (r.headcount != null && !Number.isNaN(Number(r.headcount))) {
+            await pool.query(
+              `INSERT INTO workplace_headcounts ("siteId", year, "workerCount", "updatedAt")
+               VALUES ($1,$2,$3,NOW()::TEXT)
+               ON CONFLICT ("siteId", year) DO UPDATE SET "workerCount"=EXCLUDED."workerCount", "updatedAt"=EXCLUDED."updatedAt"`,
+              [r.id, HEAD_YEAR, Number(r.headcount)]
+            );
+            result.headcount++;
+          }
+        }
+        const summary = { at: new Date().toISOString(), total: rows.length, ...result, missingId: result.missingId.length };
+        await pool.query('UPDATE app_settings SET value=$1 WHERE key=$2', [JSON.stringify(summary), KEY]);
+        console.log(`[DB] 개시번호 현황 반영: 개시번호 ${result.openNo} / 개시일자 ${result.openDate} / 근로자수 ${result.headcount} / ID없음 ${result.missingId.length}`);
+      } catch (e) {
+        await pool.query('DELETE FROM app_settings WHERE key=$1', [KEY]);  // 실패 시 다음 기동에 재시도
+        throw e;
+      }
+    }
+  } catch (e) {
+    console.error('개시번호 현황 반영 실패:', e);
   }
 
   const existing = await pool.query('SELECT COUNT(*) FROM users');
@@ -2914,14 +2963,14 @@ app.post('/api/sites', async (req, res) => {
   if (deny(isSiteMgrLevel(req), res, '사업장 추가 권한이 없습니다.')) return;
   try {
     const { name, region, client, manager, phone, status, hqId, address, assigneeIds, expiresAt,
-            orgType, affiliateName, mgmtNo, openNo, workType, contractType, startAt } = req.body;
+            orgType, affiliateName, mgmtNo, openNo, workType, contractType, startAt, openDate } = req.body;
     const mgmtNoFinal = applyDefaultMgmtNo(hqId, mgmtNo, await wvHqIdSet());
     const result = await pool.query(
       `INSERT INTO sites (name, region, client, manager, phone, status, "hqId", address, "expiresAt",
-        "orgType", "affiliateName", "mgmtNo", "openNo", "workType", "contractType", "startAt")
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
+        "orgType", "affiliateName", "mgmtNo", "openNo", "workType", "contractType", "startAt", "openDate")
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
       [name||'', region||'', client||'', manager||'', phone||'', status||'active', hqId||null, address||'', expiresAt||null,
-       orgType||'본사', affiliateName||'', mgmtNoFinal, openNo||'', workType||'', contractType||'', startAt||null]
+       orgType||'본사', affiliateName||'', mgmtNoFinal, openNo||'', workType||'', contractType||'', startAt||null, openDate||'']
     );
     const site = result.rows[0];
     // 담당자 동기화 (배열로 들어왔을 때만)
@@ -3103,7 +3152,7 @@ app.put('/api/sites/:id', async (req, res) => {
   }
   try {
     const { name, region, client, manager, phone, status, hqId, address, assigneeIds, expiresAt,
-            orgType, affiliateName, mgmtNo, openNo, workType, contractType, startAt } = req.body;
+            orgType, affiliateName, mgmtNo, openNo, workType, contractType, startAt, openDate } = req.body;
     // 계약 종료일(expiresAt)은 본사 관리자·안전관리자·팀 공용계정만 변경 가능.
     // 현장대리인(site_manager/site_staff)이 자기 사업장 정보를 수정할 때는 기존 종료일을 그대로 유지.
     let finalExpiresAt = expiresAt || null;
@@ -3115,10 +3164,10 @@ app.put('/api/sites/:id', async (req, res) => {
     const mgmtNoFinal = applyDefaultMgmtNo(hqId, mgmtNo, await wvHqIdSet());  // 윌앤비전이면 비어있을 때 자동 기입
     const result = await pool.query(
       `UPDATE sites SET name=$1, region=$2, client=$3, manager=$4, phone=$5, status=$6, "hqId"=$7, address=$8, "expiresAt"=$9,
-        "orgType"=$10, "affiliateName"=$11, "mgmtNo"=$12, "openNo"=$13, "workType"=$14, "contractType"=$15, "startAt"=$16
-       WHERE id=$17 RETURNING *`,
+        "orgType"=$10, "affiliateName"=$11, "mgmtNo"=$12, "openNo"=$13, "workType"=$14, "contractType"=$15, "startAt"=$16, "openDate"=$17
+       WHERE id=$18 RETURNING *`,
       [name||'', region||'', client||'', manager||'', phone||'', status||'active', hqId||null, address||'', finalExpiresAt,
-       orgType||'본사', affiliateName||'', mgmtNoFinal, openNo||'', workType||'', contractType||'', startAt||null, req.params.id]
+       orgType||'본사', affiliateName||'', mgmtNoFinal, openNo||'', workType||'', contractType||'', startAt||null, openDate||'', req.params.id]
     );
     if (Array.isArray(assigneeIds)) {
       await syncSiteAssignees(req.params.id, assigneeIds);
