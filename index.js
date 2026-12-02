@@ -2051,6 +2051,59 @@ app.post('/api/users/:id/reset-password', async (req, res) => {
   }
 });
 
+// ── 담당자 교체(인수인계): 퇴사자 → 후임자 ──
+//   · 퇴사자가 맡던 사업장 전부를 후임자에게 이관(users.siteIds + sites.manager 이름)
+//   · 과거 제출서류는 사업장(siteId)에 그대로 남아 후임자가 조회 가능(작성자 이름은 보존)
+//   · 퇴사자 계정은 삭제하지 않고 비활성(inactive)으로 전환해 기록 보존
+app.post('/api/users/:id/handover', async (req, res) => {
+  if (deny(isAdminLevel(req), res, '담당자 교체는 관리자·안전관리자만 가능합니다.')) return;
+  try {
+    const outId = req.params.id;
+    const successorId = String(req.body.successorId || '').trim();
+    if (!successorId) return res.status(400).json({ error: '후임자를 선택해주세요.' });
+    if (String(outId) === successorId) return res.status(400).json({ error: '같은 계정으로는 교체할 수 없습니다.' });
+
+    const [outR, sucR] = await Promise.all([
+      pool.query('SELECT id, name, "hqId", "siteIds" FROM users WHERE id=$1', [outId]),
+      pool.query('SELECT id, name, "hqId", role, status FROM users WHERE id=$1', [successorId]),
+    ]);
+    const out = outR.rows[0], suc = sucR.rows[0];
+    if (!out) return res.status(404).json({ error: '퇴사(교체 대상) 계정을 찾을 수 없습니다.' });
+    if (!suc) return res.status(404).json({ error: '후임자 계정을 찾을 수 없습니다.' });
+
+    // 후임자 자격 검증(서버 측 안전망): 같은 본부 + 윗사람/현장 계정 제외 + 활성
+    const BLOCKED_ROLES = ['admin', 'safety', 'manager', 'site_manager', 'site_staff'];
+    if (BLOCKED_ROLES.includes(suc.role)) {
+      return res.status(400).json({ error: '팀장·관리자·현장 계정은 후임자가 될 수 없습니다.' });
+    }
+    if (suc.status && suc.status !== 'active') {
+      return res.status(400).json({ error: '활성 상태인 계정만 후임자가 될 수 있습니다.' });
+    }
+    if (String(out.hqId || '') !== String(suc.hqId || '')) {
+      return res.status(400).json({ error: '같은 본부(부서)의 직원만 후임자로 지정할 수 있습니다.' });
+    }
+
+    // 사업장 이관
+    const outIds = String(out.siteIds || '').split(',').map(s => s.trim()).filter(Boolean);
+    const sucCur = String((await pool.query('SELECT "siteIds" FROM users WHERE id=$1', [successorId])).rows[0]?.siteIds || '')
+      .split(',').map(s => s.trim()).filter(Boolean);
+    const merged = [...new Set([...sucCur, ...outIds])].join(',');
+    await pool.query('UPDATE users SET "siteIds"=$1 WHERE id=$2', [merged, successorId]);
+    await pool.query('UPDATE users SET "siteIds"=$1, status=$2 WHERE id=$3', ['', 'inactive', outId]);
+
+    // 사업장 표시용 담당자 이름도 후임자로 갱신
+    const intIds = outIds.map(x => parseInt(x)).filter(n => !Number.isNaN(n));
+    if (intIds.length) {
+      await pool.query('UPDATE sites SET manager=$1 WHERE id = ANY($2::int[])', [suc.name || '', intIds]);
+    }
+
+    res.json({ success: true, movedCount: outIds.length, outgoing: { id: out.id, name: out.name }, successor: { id: suc.id, name: suc.name } });
+  } catch (e) {
+    console.error('POST /api/users/:id/handover 오류:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
 // ── 회원가입: 신청 (status='pending'으로 저장, 관리자 승인 대기) ──
 app.post('/api/register', async (req, res) => {
   try {

@@ -1591,6 +1591,7 @@ const ManageUsersView = ({ currentUser }) => {
   const [permEdit, setPermEdit] = React.useState(null);
   const [editing, setEditing] = React.useState(null);  // 전체 정보 편집 모달용
   const [resetResult, setResetResult] = React.useState(null);   // {name, email, newPassword}
+  const [handover, setHandover] = React.useState(null);         // 담당자 교체 대상(퇴사자)
   const [search, setSearch] = React.useState("");
   const [typeFilter, setTypeFilter] = React.useState("all");
   const [statusFilter, setStatusFilter] = React.useState("all");
@@ -1660,8 +1661,8 @@ const ManageUsersView = ({ currentUser }) => {
     }
   };
 
-  React.useEffect(() => {
-    window.WV_API.getUsers().then(data => {
+  const loadUsers = React.useCallback(() => {
+    return window.WV_API.getUsers().then(data => {
       // 권한별 필터링
       let filtered = data;
       if (role === "manager") {
@@ -1693,7 +1694,25 @@ const ManageUsersView = ({ currentUser }) => {
       setUsers(filtered);
       setLoading(false);
     }).catch(() => setLoading(false));
-  }, []);
+  }, [role]);
+
+  React.useEffect(() => { loadUsers(); }, [loadUsers]);
+
+  // 담당자 교체 실행: 퇴사자 사업장 → 후임자 이관 + 퇴사자 비활성
+  const handleHandoverConfirm = async (outgoing, successorId) => {
+    try {
+      const r = await window.WV_API.handoverSites(outgoing.id, successorId);
+      if (r && r.success) {
+        setHandover(null);
+        await loadUsers();
+        alert(`담당자 교체 완료\n\n${r.outgoing?.name || ""} → ${r.successor?.name || ""}\n사업장 ${r.movedCount}곳이 이관되고, 퇴사자 계정은 비활성 처리되었습니다.`);
+      } else {
+        alert("교체 실패: " + (r?.error || "다시 시도해주세요."));
+      }
+    } catch (e) {
+      alert("서버 연결 실패: " + (e.message || ""));
+    }
+  };
 
   const counts = D.roles.map(r => ({
     ...r,
@@ -2057,6 +2076,17 @@ const ManageUsersView = ({ currentUser }) => {
           onEditAll={() => { setEditing(detail); setDetail(null); }}
           onDelete={() => handleDeleteUser(detail)}
           onResetPassword={() => handleResetPassword(detail)}
+          onHandover={() => { setHandover(detail); setDetail(null); }}
+        />
+      )}
+
+      {/* 담당자 교체(인수인계) 모달 */}
+      {handover && (
+        <HandoverModal
+          outgoing={handover}
+          allUsers={users}
+          onClose={() => setHandover(null)}
+          onConfirm={(successorId) => handleHandoverConfirm(handover, successorId)}
         />
       )}
 
@@ -2425,7 +2455,7 @@ const EditUserModal = ({ user, onClose, onSave }) => {
   );
 };
 
-const AccountDetailModal = ({ user, onClose, onSetStatus, onExtend, onEditPerm, onEditAll, onDelete, onResetPassword, currentUserId }) => {
+const AccountDetailModal = ({ user, onClose, onSetStatus, onExtend, onEditPerm, onEditAll, onDelete, onResetPassword, onHandover, currentUserId }) => {
   const D = window.WV_DATA;
   const today = D && D.today;
   const role = D && D.roles && D.roles.find(r => r.id === user?.role);
@@ -2491,6 +2521,17 @@ const AccountDetailModal = ({ user, onClose, onSetStatus, onExtend, onEditPerm, 
               <Icon name="trash" size={12} /> 계정 삭제
             </button>
           )}
+          {/* 담당자 교체(인수인계): 현장 계정·본인 제외 */}
+          {!isSelf && onHandover && !["site_manager", "site_staff"].includes(user.role) && (
+            <button
+              className="btn btn-sm"
+              style={{ background: "#eef2ff", color: "#4338ca", border: "1px solid #c7d2fe" }}
+              onClick={onHandover}
+              title="퇴사 시 담당 사업장을 후임자에게 넘기고 이 계정은 비활성 처리합니다."
+            >
+              <Icon name="users" size={12} /> 담당자 교체
+            </button>
+          )}
           <div style={{flex: 1}} />
           {/* 임시 비밀번호 재발급 */}
           {onResetPassword && (
@@ -2523,6 +2564,111 @@ const AccountDetailModal = ({ user, onClose, onSetStatus, onExtend, onEditPerm, 
               본인 계정은 상태 변경/삭제할 수 없습니다.
             </span>
           )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ─── 담당자 교체(인수인계) 모달 ───
+//   후임자 후보 = 같은 본부(부서) + 활성 + 윗사람(관리자·안전·팀장)·현장·팀공용계정 제외
+const HandoverModal = ({ outgoing, allUsers, onClose, onConfirm }) => {
+  const [sites, setSites] = React.useState([]);
+  const [successorId, setSuccessorId] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+
+  React.useEffect(() => {
+    window.WV_API.getSites().then(s => setSites(Array.isArray(s) ? s : [])).catch(() => setSites([]));
+  }, []);
+
+  const norm = (v) => String(v || "").replace(/㈜/g, "(주)").replace(/\s+/g, "").toLowerCase();
+  const SUFFIX = /\((?:HR|FM|CRM|대구|부산|광주|대전|공항|물류)\)\s*$/i;
+
+  // 사업장명/본부명과 같은 '팀 공용계정'은 후임 후보에서 제외하기 위한 이름 집합
+  const siteNameSet = React.useMemo(() => {
+    const set = new Set();
+    sites.forEach(s => {
+      const raw = String(s.사업장명 || s.name || "").trim();
+      if (!raw) return;
+      set.add(norm(raw));
+      set.add(norm(raw.replace(SUFFIX, "")));
+    });
+    return set;
+  }, [sites]);
+  const isSiteNameAccount = (u) => {
+    const n = norm(u.name);
+    if (!n) return false;
+    return siteNameSet.has(n) || [...siteNameSet].some(b => b.length >= 3 && n.startsWith(b));
+  };
+
+  const BLOCKED = ["admin", "safety", "manager", "site_manager", "site_staff"]; // 윗사람·현장 제외
+  const sameDept = (u) => {
+    if (outgoing.hqId != null && u.hqId != null) return String(u.hqId) === String(outgoing.hqId);
+    return !!norm(u.dept) && norm(u.dept) === norm(outgoing.dept);  // hqId 없으면 부서명으로
+  };
+  const candidates = (allUsers || []).filter(u =>
+    String(u.id) !== String(outgoing.id) &&
+    u.status === "active" &&
+    !BLOCKED.includes(u.role) &&
+    sameDept(u) &&
+    !isSiteNameAccount(u)
+  );
+
+  const siteCount = String(outgoing.siteIds || "").split(",").map(s => s.trim()).filter(Boolean).length;
+  const deptLabel = outgoing.dept || "(부서 미지정)";
+
+  const confirm = async () => {
+    if (!successorId) return;
+    setBusy(true);
+    await onConfirm(successorId);
+    setBusy(false);
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
+        <div className="modal-hd">
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>담당자 교체 (인수인계)</h2>
+          <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={14} /></button>
+        </div>
+        <div className="modal-bd" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <div style={{ padding: "12px 14px", background: "var(--bg-sunk)", borderRadius: "var(--r-md)", fontSize: 13, lineHeight: 1.6 }}>
+            <div><b>퇴사(교체 대상)</b> · {outgoing.name || outgoing.email}</div>
+            <div className="meta">{deptLabel} · 담당 사업장 <b>{siteCount}곳</b></div>
+          </div>
+
+          <div className="field">
+            <label className="field-label">후임자 (같은 부서 직원만 표시)</label>
+            <select className="field-input" value={successorId} onChange={e => setSuccessorId(e.target.value)}>
+              <option value="">후임자를 선택하세요</option>
+              {candidates.map(u => (
+                <option key={u.id} value={u.id}>{u.name}{u.position ? ` · ${u.position}` : ""}</option>
+              ))}
+            </select>
+            {candidates.length === 0 && (
+              <div className="meta" style={{ marginTop: 6, color: "var(--danger)" }}>
+                같은 부서에 지정 가능한 직원이 없습니다. 후임자 계정을 먼저 만들어 주세요.
+              </div>
+            )}
+          </div>
+
+          <div style={{ fontSize: 12.5, color: "var(--fg-3)", lineHeight: 1.7, background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "var(--r-md)", padding: "10px 12px" }}>
+            교체하면 이렇게 됩니다.<br />
+            · 담당 사업장 {siteCount}곳이 후임자에게 모두 넘어갑니다.<br />
+            · 과거 작성·제출 서류는 사업장에 그대로 남아 후임자가 조회할 수 있습니다(작성자 이름은 보존).<br />
+            · 퇴사자 계정은 삭제하지 않고 <b>비활성</b>(로그인 차단) 처리됩니다.
+          </div>
+        </div>
+        <div className="modal-ft" style={{ gap: 8 }}>
+          <button className="btn btn-secondary btn-sm" onClick={onClose}>취소</button>
+          <div style={{ flex: 1 }} />
+          <button
+            className="btn btn-primary btn-sm"
+            disabled={!successorId || busy}
+            onClick={confirm}
+          >
+            {busy ? "교체 중…" : "교체 실행"}
+          </button>
         </div>
       </div>
     </div>

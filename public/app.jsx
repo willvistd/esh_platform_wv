@@ -494,6 +494,15 @@ const api = {
     });
     return await res.json();
   },
+  // ── 담당자 교체(인수인계): 퇴사자 사업장 → 후임자로 이관 + 퇴사자 비활성 ──
+  async handoverSites(outgoingId, successorId) {
+    const res = await fetch(`${ENDPOINTS.users}/${outgoingId}/handover`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ successorId }),
+    });
+    return await res.json();
+  },
   // ── 회원가입 (status='pending'으로 신청 → 관리자 승인 대기) ──
   async register(data) {
     const res = await fetch(API_BASE + "/register", {
