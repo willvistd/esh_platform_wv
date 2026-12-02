@@ -884,6 +884,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
     전화번호: initialData?.["전화번호"] || "",
     사업장관리번호: initialData?.["사업장관리번호"] || initialData?.mgmtNo || "",
     사업개시번호: initialData?.["사업개시번호"] || initialData?.openNo || "",
+    사업개시일자: (initialData?.["사업개시일자"] || initialData?.openDate || "").slice(0, 10),
     업무내용: initialData?.["업무내용"] || initialData?.workType || "",
     계약형태: initialData?.["계약형태"] || initialData?.contractType || "",
     상태: initialData?.["상태"] || "active",
@@ -1141,6 +1142,11 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
               <label className="field-label">사업개시번호</label>
               <input className="field-input" value={form.사업개시번호}
                 onChange={e => update("사업개시번호", e.target.value)} placeholder="현장 개시번호" />
+            </div>
+            <div className="field">
+              <label className="field-label">사업개시일자(성립일)</label>
+              <input className="field-input" type="date" value={form.사업개시일자}
+                onChange={e => update("사업개시일자", e.target.value)} />
             </div>
           </div>
           </div>
