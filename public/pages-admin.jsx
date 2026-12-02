@@ -2665,8 +2665,8 @@ const InviteForm = ({ onSave, onCancel, roles, depts, currentUser }) => {
 
   // 계정 유형: "individual"(개인=관리자/안전관리자) / "team"(팀 공용계정) / "site"(현장대리인)
   const [mode, setMode] = React.useState("individual");
-  // 개인 계정 = 관리자·대표자·안전보건관리책임자·안전관리자·사업 담당자·열람 전용
-  const individualRoleIds = ["admin", "ceo", "hs_chief", "safety", "biz_manager", "viewer"];
+  // 개인 계정 = 관리자·대표자·안전보건관리책임자·안전관리자·팀장·사업 담당자·열람 전용
+  const individualRoleIds = ["admin", "ceo", "hs_chief", "safety", "manager", "biz_manager", "viewer"];
   const teamRoleIds = ["staff"];                    // 팀 공용 = staff 단일 역할
   const siteRoleIds = ["site_manager"];             // 현장대리인
   const individualRoles = roles.filter(r => individualRoleIds.includes(r.id));

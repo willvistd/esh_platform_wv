@@ -148,7 +148,7 @@ app.use('/api', async (req, res, next) => {
 const roleOf = (req) => (req.session && req.session.role) || '';
 // 대표자(ceo)·안전보건관리책임자(hs_chief)는 안전관리자(safety)와 동일 권한(직책만 다름)
 const isAdminLevel = (req) => ['admin', 'safety', 'ceo', 'hs_chief'].includes(roleOf(req));            // 관리자·안전관리자급
-const isSiteMgrLevel = (req) => ['admin', 'safety', 'ceo', 'hs_chief', 'manager', 'staff'].includes(roleOf(req)); // 사업장 관리 가능
+const isSiteMgrLevel = (req) => ['admin', 'safety', 'ceo', 'hs_chief', 'manager', 'staff', 'biz_manager'].includes(roleOf(req)); // 사업장 관리 가능
 const isSiteAgent = (req) => ['site_manager', 'site_staff'].includes(roleOf(req));  // 현장대리인
 // ok가 false면 403 응답 후 true 반환 → 호출부에서 `if (deny(...)) return;`
 const deny = (ok, res, msg) => { if (!ok) { res.status(403).json({ error: msg || '권한이 없습니다.' }); return true; } return false; };
