@@ -2760,11 +2760,11 @@ const InviteForm = ({ onSave, onCancel, roles, depts, currentUser }) => {
     <>
       {error && <div style={{ color: "var(--danger)", fontSize: 13, marginBottom: 12, padding: "8px 12px", background: "#fef2f2", borderRadius: 6 }}>{error}</div>}
 
-      {/* 계정 유형 선택: 개인 / 팀 공용 */}
+      {/* 계정 유형 선택: 개인 / 현장대리인 (팀 공용은 개인 계정 권장으로 숨김) */}
       <div className="field">
         <label className="field-label">계정 유형</label>
         <div style={{ display: "flex", gap: 6 }}>
-          {[["individual", "👤 개인"], ["team", "👥 팀 공용"], ["site", "🦺 현장대리인"]].map(([m, label]) => (
+          {[["individual", "👤 개인"], ["site", "🦺 현장대리인"]].map(([m, label]) => (
             <button key={m} type="button" onClick={() => chooseMode(m)}
               style={{
                 flex: 1, padding: "9px 6px", borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: "pointer",
