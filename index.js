@@ -1642,6 +1642,47 @@ async function initDB() {
     console.error('개시번호 현황(12-02) 반영 실패:', e);
   }
 
+  // ── 2026-12-02 소유자 지시: 사업장명 정정 + 재등록(1회) ──
+  //   · ID 94  : 강서NC점 정식명칭으로 변경(서울점 ID 43과는 별개 사업장).
+  //   · ID 206 : '아이마켓코리아(부산)'(소멸 → 성립신고 완료). 이름 정정 + 운영중 재활성.
+  //              개시번호는 아직 미발급이라 넣지 않음(추후 소유자 통보 시 반영).
+  try {
+    const KEY = 'sites_relabel_20261202_v1';
+    const claim = await pool.query(
+      "INSERT INTO app_settings (key, value) VALUES ($1, 'running') ON CONFLICT (key) DO NOTHING RETURNING key", [KEY]
+    );
+    if (claim.rowCount > 0) {
+      try {
+        const done = [];
+        const r94 = await pool.query(
+          `UPDATE sites SET name=$1 WHERE id=94 RETURNING id`,
+          ['예스이십사주식회사강서NC점(HR2팀-3파트)']
+        );
+        if (r94.rowCount) done.push('rename:94');
+        const r206 = await pool.query(
+          `UPDATE sites SET name=$1, status='active', "openDate"=$2 WHERE id=206 RETURNING id`,
+          ['아이마켓코리아(부산)', '2025-02-04']
+        );
+        if (r206.rowCount) {
+          done.push('reactivate:206');
+          await pool.query(
+            `INSERT INTO workplace_headcounts ("siteId", year, "workerCount", "updatedAt")
+             VALUES (206, 2026, 1, NOW()::TEXT)
+             ON CONFLICT ("siteId", year) DO UPDATE SET "workerCount"=EXCLUDED."workerCount", "updatedAt"=EXCLUDED."updatedAt"`
+          );
+        }
+        await pool.query('UPDATE app_settings SET value=$1 WHERE key=$2',
+          [JSON.stringify({ at: new Date().toISOString(), done }), KEY]);
+        console.log(`[DB] 사업장명 정정/재등록: ${done.join(', ') || '대상없음'}`);
+      } catch (e) {
+        await pool.query('DELETE FROM app_settings WHERE key=$1', [KEY]);
+        throw e;
+      }
+    }
+  } catch (e) {
+    console.error('사업장명 정정/재등록 실패:', e);
+  }
+
   const existing = await pool.query('SELECT COUNT(*) FROM users');
   if (parseInt(existing.rows[0].count) === 0 && DEMO_MODE) {
     // ── 데모 전용 가짜 계정 (실제 개인정보 없음) ──
