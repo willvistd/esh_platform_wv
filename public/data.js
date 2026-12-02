@@ -37,8 +37,9 @@ window.WV_DATA = (() => {
     { id: "ceo",          name: "대표자",       desc: "전사 열람 · 최종 승인",                   kind: "internal", siteAdmin: true,  color: "#b45309", builtin: true },
     { id: "hs_chief",     name: "안전보건관리책임자", desc: "전사 열람 · 승인",                    kind: "internal", siteAdmin: true,  color: "#0f766e", builtin: true },
     { id: "safety",       name: "안전관리자",   desc: "업로드 · 수정 · 승인",                    kind: "internal", siteAdmin: true,  color: "#1f8a5b", builtin: true },
+    { id: "manager",      name: "팀장",         desc: "소속 본부 전체 열람 · 작성 · 사업장 관리", kind: "internal", siteAdmin: true,  color: "#be185d", builtin: true },
     { id: "staff",        name: "팀 공용",      desc: "팀 공용계정 · 모든 업무·카테고리 접근", kind: "internal", siteAdmin: false, color: "#7280a5", builtin: true },
-    { id: "biz_manager",  name: "사업 담당자",   desc: "담당 사업장 서류 올리기 · 수정",          kind: "internal", siteAdmin: false, color: "#4338ca", builtin: true },
+    { id: "biz_manager",  name: "사업 담당자",   desc: "담당 사업장 작성 · 올리기 · 관리",        kind: "internal", siteAdmin: false, color: "#4338ca", builtin: true },
     { id: "site_manager", name: "현장대리인",   desc: "단위 사업장 직원",  kind: "site",     siteAdmin: false, color: "#8b5cf6", builtin: true },
     { id: "viewer",       name: "열람 전용",     desc: "보기만 · 작성/수정/승인 불가",            kind: "internal", siteAdmin: false, color: "#64748b", builtin: true },
   ];
@@ -83,10 +84,10 @@ window.WV_DATA = (() => {
   const siteStaffMenus = siteManagerMenus;
   // 대표자·안전보건관리책임자 = 안전관리자와 동일(권한 같고 직책만 다름)
   const ceoMenus = safetyMenus;
-  // 사업 담당자: 자기 담당 사업장 서류 제출·열람. 관리자 전용 메뉴(계정/권한/카테고리/가입승인/사업장관리) 전부 제외.
-  const bizManagerMenus = allMenus.filter(m => !m.startsWith("manage-"));
-  // 열람 전용: 보기만(메뉴는 사업 담당자와 동일하되, 능력(can)에서 작성/제출/승인 전부 차단)
-  const viewerMenus = bizManagerMenus;
+  // 사업 담당자: 팀 공용과 동일하게 작성·올리기·사업장 관리까지. 관리자 전용 설정(계정/권한/카테고리/가입승인)만 제외.
+  const bizManagerMenus = teamMenus;
+  // 열람 전용: 보기만. 메뉴는 보되 능력(can)에서 작성/제출/승인 전부 차단. 관리자 메뉴·사업장관리는 숨김.
+  const viewerMenus = allMenus.filter(m => !m.startsWith("manage-"));
   const onlyCategories = (ids) => ["dashboard", "submissions", ...ids.map(i => "cat:" + i)];
   const roleMenus = {
     admin:        adminMenus,
@@ -108,8 +109,8 @@ window.WV_DATA = (() => {
     ceo:           { upload: true,  manageCategory: false, manageUser: false, manageRole: false, approveSignup: true,  approve: true,  submit: true,  comment: true },
     hs_chief:      { upload: true,  manageCategory: false, manageUser: false, manageRole: false, approveSignup: true,  approve: true,  submit: true,  comment: true },
     safety:        { upload: true,  manageCategory: false, manageUser: false, manageRole: false, approveSignup: true,  approve: true,  submit: true,  comment: true },
-    // 사업 담당자: 자기 담당 사업장 이행 제출·수정만. 게시판 글쓰기·승인 X.
-    biz_manager:   { upload: false, manageCategory: false, manageUser: false, manageRole: false, approveSignup: false, approve: false, submit: true,  comment: true },
+    // 사업 담당자: 팀 공용과 동일(작성·올리기·제출·사업장관리). 승인·관리자설정만 X.
+    biz_manager:   { upload: true,  manageCategory: false, manageUser: false, manageRole: false, approveSignup: false, approve: false, submit: true,  comment: true },
     // 열람 전용: 보기만. 작성·제출·승인·댓글 전부 X.
     viewer:        { upload: false, manageCategory: false, manageUser: false, manageRole: false, approveSignup: false, approve: false, submit: false, comment: false },
     // 팀 공용(팀장·일반직원 통합): 게시판 글쓰기 포함 모든 운영 접근. 관리자 설정(계정/권한/카테고리/가입승인)만 제외.
