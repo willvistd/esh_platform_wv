@@ -490,6 +490,7 @@ async function initDB() {
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "lastLoginIp" TEXT;`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "sessionToken" TEXT;`);  // 동시접속 차단(1계정 1세션)
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "pwChangedAt" TEXT;`);
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "mustChangePw" BOOLEAN DEFAULT false;`);  // 최초 로그인 시 비밀번호 강제 변경
   // 접속 이력(감사 로그) — 로그인마다 시간·IP·기기 기록, 이상 접속 표시
   await pool.query(`
     CREATE TABLE IF NOT EXISTS login_log (
@@ -1969,8 +1970,8 @@ app.post('/api/users', async (req, res) => {
     }
     const nowIso = new Date().toISOString();
     const result = await pool.query(
-      `INSERT INTO users (name, email, password, dept, role, status, "hqId", "siteIds", phone, position, "joinedAt", "pwChangedAt")
-       VALUES ($1,$2,$3,$4,$5,'active',$6,$7,$8,$9,$10,$11) RETURNING *`,
+      `INSERT INTO users (name, email, password, dept, role, status, "hqId", "siteIds", phone, position, "joinedAt", "pwChangedAt", "mustChangePw")
+       VALUES ($1,$2,$3,$4,$5,'active',$6,$7,$8,$9,$10,$11,true) RETURNING *`,
       [name, email, hashPw(password), dept, role, hqId||null, siteIds||'', phone||'', position||'', nowIso, nowIso]
     );
     const { password: _pw, ...safeUser } = result.rows[0];
@@ -2043,11 +2044,43 @@ app.post('/api/users/:id/reset-password', async (req, res) => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
     let newPw = '';
     for (let i = 0; i < 8; i++) newPw += chars[Math.floor(Math.random() * chars.length)];
-    const result = await pool.query('UPDATE users SET password=$1, "pwChangedAt"=$2 WHERE id=$3 RETURNING id, name, email', [hashPw(newPw), new Date().toISOString(), req.params.id]);
+    // 관리자가 재발급한 임시 비번 → 사용자 최초 로그인 시 다시 강제 변경
+    const result = await pool.query('UPDATE users SET password=$1, "pwChangedAt"=$2, "mustChangePw"=true WHERE id=$3 RETURNING id, name, email', [hashPw(newPw), new Date().toISOString(), req.params.id]);
     if (result.rowCount === 0) return res.status(404).json({ error: '해당 사용자가 없습니다.' });
     res.json({ success: true, user: result.rows[0], newPassword: newPw });
   } catch (e) {
     console.error('POST /api/users/:id/reset-password 오류:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── 본인 비밀번호 변경 (최초 로그인 강제 변경 포함) ──
+//   조건: 소문자 1자 이상 + 특수문자 1자 이상 + 8자 이상. 기존 비밀번호와 달라야 함.
+const PW_RULE_MSG = '비밀번호는 소문자와 특수문자를 포함해 8자 이상이어야 합니다.';
+const checkPwPolicy = (pw) => {
+  const s = String(pw || '');
+  if (s.length < 8) return false;
+  if (!/[a-z]/.test(s)) return false;            // 소문자 포함
+  if (!/[^A-Za-z0-9]/.test(s)) return false;     // 특수문자 포함
+  return true;
+};
+app.post('/api/me/change-password', async (req, res) => {
+  try {
+    const uid = req.session && req.session.uid;
+    if (!uid) return res.status(401).json({ error: '로그인이 필요합니다.' });
+    const newPw = String(req.body.newPassword || '');
+    if (!checkPwPolicy(newPw)) return res.status(400).json({ error: PW_RULE_MSG });
+    const r = await pool.query('SELECT password FROM users WHERE id=$1', [uid]);
+    const u = r.rows[0];
+    if (!u) return res.status(404).json({ error: '계정을 찾을 수 없습니다.' });
+    if (verifyPw(newPw, u.password)) {
+      return res.status(400).json({ error: '기존 비밀번호와 다른 비밀번호로 변경해주세요.' });
+    }
+    await pool.query('UPDATE users SET password=$1, "pwChangedAt"=$2, "mustChangePw"=false WHERE id=$3',
+      [hashPw(newPw), new Date().toISOString(), uid]);
+    res.json({ success: true });
+  } catch (e) {
+    console.error('POST /api/me/change-password 오류:', e);
     res.status(500).json({ error: e.message });
   }
 });

@@ -494,6 +494,15 @@ const api = {
     });
     return await res.json();
   },
+  // ── 본인 비밀번호 변경 (최초 로그인 강제 변경 포함) ──
+  async changeMyPassword(newPassword) {
+    const res = await fetch(API_BASE + "/me/change-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ newPassword }),
+    });
+    return await res.json();
+  },
   // ── 담당자 교체(인수인계): 퇴사자 사업장 → 후임자로 이관 + 퇴사자 비활성 ──
   async handoverSites(outgoingId, successorId) {
     const res = await fetch(`${ENDPOINTS.users}/${outgoingId}/handover`, {
@@ -845,6 +854,84 @@ const PRIMARY_OPTIONS = [
 
 const AUTH_KEY = "wv_auth_v1";
 
+// ── 최초 로그인 비밀번호 강제 변경 (닫을 수 없는 전체 차단 화면) ──
+function ForcePasswordChange({ user, onDone, onLogout }) {
+  const [pw1, setPw1] = React.useState("");
+  const [pw2, setPw2] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState("");
+
+  const hasLower = /[a-z]/.test(pw1);
+  const hasSpecial = /[^A-Za-z0-9]/.test(pw1);
+  const hasLen = pw1.length >= 8;
+  const ok = hasLower && hasSpecial && hasLen && pw1 === pw2;
+
+  const submit = async () => {
+    setError("");
+    if (!hasLen || !hasLower || !hasSpecial) { setError("비밀번호 조건을 확인해주세요."); return; }
+    if (pw1 !== pw2) { setError("두 비밀번호가 일치하지 않습니다."); return; }
+    setBusy(true);
+    try {
+      const r = await window.WV_API.changeMyPassword(pw1);
+      if (r && r.success) {
+        onDone({ ...user, mustChangePw: false });
+      } else {
+        setError(r?.error || "변경에 실패했습니다. 다시 시도해주세요.");
+      }
+    } catch (e) {
+      setError("서버 연결 실패: " + (e.message || ""));
+    }
+    setBusy(false);
+  };
+
+  const Rule = ({ pass, label }) => (
+    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: pass ? "#16a34a" : "var(--fg-3)" }}>
+      <span style={{ fontWeight: 800 }}>{pass ? "✓" : "·"}</span> {label}
+    </div>
+  );
+
+  return (
+    <div className="modal-overlay" style={{ zIndex: 9999, background: "rgba(15,23,42,.55)" }}>
+      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
+        <div className="modal-hd">
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>비밀번호를 변경해주세요</h2>
+        </div>
+        <div className="modal-bd" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div style={{ fontSize: 13, color: "var(--fg-2)", lineHeight: 1.6 }}>
+            보안을 위해 <b>최초 로그인 시 비밀번호를 반드시 변경</b>해야 합니다.<br />
+            변경 전에는 다른 기능을 사용할 수 없습니다.
+          </div>
+          <div className="field">
+            <label className="field-label">새 비밀번호</label>
+            <input className="field-input" type="password" value={pw1} autoFocus
+              onChange={e => setPw1(e.target.value)} placeholder="새 비밀번호 입력" />
+          </div>
+          <div className="field">
+            <label className="field-label">새 비밀번호 확인</label>
+            <input className="field-input" type="password" value={pw2}
+              onChange={e => setPw2(e.target.value)} placeholder="한 번 더 입력"
+              onKeyDown={e => { if (e.key === "Enter" && ok && !busy) submit(); }} />
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "10px 12px", background: "var(--bg-sunk)", borderRadius: "var(--r-md)" }}>
+            <Rule pass={hasLen} label="8자 이상" />
+            <Rule pass={hasLower} label="소문자(a~z) 포함" />
+            <Rule pass={hasSpecial} label="특수문자(!@#$ 등) 포함" />
+            <Rule pass={!!pw2 && pw1 === pw2} label="두 비밀번호 일치" />
+          </div>
+          {error && <div style={{ fontSize: 12.5, color: "var(--danger)" }}>{error}</div>}
+        </div>
+        <div className="modal-ft" style={{ gap: 8 }}>
+          <button className="btn btn-ghost btn-sm" onClick={onLogout} disabled={busy}>로그아웃</button>
+          <div style={{ flex: 1 }} />
+          <button className="btn btn-primary btn-sm" disabled={!ok || busy} onClick={submit}>
+            {busy ? "변경 중…" : "변경하고 시작하기"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [t, setTweak] = useTweaks(TWEAK_DEFAULTS);
   const [auth, setAuth] = React.useState(() => {
@@ -1154,6 +1241,19 @@ function App() {
     // stale session
     logout();
     return null;
+  }
+
+  // ── 최초 로그인 비밀번호 강제 변경: 변경 전에는 전체 화면 차단 ──
+  if (currentUser.mustChangePw) {
+    return (
+      <div className="app-shell-login" data-mood={t.mood} data-dark={t.dark}>
+        <ForcePasswordChange
+          user={currentUser}
+          onLogout={logout}
+          onDone={(u) => { setCurrentUserData(u); try { localStorage.setItem("wv_user", JSON.stringify(u)); } catch (e) {} }}
+        />
+      </div>
+    );
   }
 
   // Preview role override (Tweaks panel only — for design review)
