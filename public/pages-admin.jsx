@@ -1698,6 +1698,22 @@ const ManageUsersView = ({ currentUser }) => {
 
   React.useEffect(() => { loadUsers(); }, [loadUsers]);
 
+  // 산업재해 접근 허용/해제
+  const handleToggleAccident = async (u) => {
+    const next = !u.canAccident;
+    try {
+      const r = await window.WV_API.setAccidentAccess(u.id, next);
+      if (r && r.success) {
+        setUsers(us => us.map(x => x.id === u.id ? { ...x, canAccident: next } : x));
+        setDetail(d => d && d.id === u.id ? { ...d, canAccident: next } : d);
+      } else {
+        alert("변경 실패: " + (r?.error || "다시 시도해주세요."));
+      }
+    } catch (e) {
+      alert("서버 연결 실패: " + (e.message || ""));
+    }
+  };
+
   // 담당자 교체 실행: 퇴사자 사업장 → 후임자 이관 + 퇴사자 비활성
   const handleHandoverConfirm = async (outgoing, successorId) => {
     try {
@@ -2077,6 +2093,7 @@ const ManageUsersView = ({ currentUser }) => {
           onDelete={() => handleDeleteUser(detail)}
           onResetPassword={() => handleResetPassword(detail)}
           onHandover={() => { setHandover(detail); setDetail(null); }}
+          onToggleAccident={() => handleToggleAccident(detail)}
         />
       )}
 
@@ -2455,7 +2472,7 @@ const EditUserModal = ({ user, onClose, onSave }) => {
   );
 };
 
-const AccountDetailModal = ({ user, onClose, onSetStatus, onExtend, onEditPerm, onEditAll, onDelete, onResetPassword, onHandover, currentUserId }) => {
+const AccountDetailModal = ({ user, onClose, onSetStatus, onExtend, onEditPerm, onEditAll, onDelete, onResetPassword, onHandover, onToggleAccident, currentUserId }) => {
   const D = window.WV_DATA;
   const today = D && D.today;
   const role = D && D.roles && D.roles.find(r => r.id === user?.role);
@@ -2507,6 +2524,27 @@ const AccountDetailModal = ({ user, onClose, onSetStatus, onExtend, onEditPerm, 
               </span>
             </div>
           </div>
+
+          {/* 산업재해 접근 (관리자는 항상 허용, 그 외는 개별 허용) */}
+          {onToggleAccident && user.role !== "admin" && (
+            <div className="detail-section">
+              <div className="detail-section-label">산업재해 접근</div>
+              <div style={{display: "flex", gap: 10, alignItems: "center", padding: "12px 14px", background: "var(--bg-sunk)", borderRadius: "var(--r-md)"}}>
+                {user.canAccident
+                  ? <span className="chip chip-success"><span className="chip-dot" /> 허용됨</span>
+                  : <span className="chip"><span className="chip-dot" /> 차단</span>}
+                <span className="meta" style={{flex: 1}}>
+                  {user.canAccident ? "이 계정은 산업재해 메뉴를 보고 관리할 수 있습니다." : "산업재해 메뉴가 보이지 않습니다. (인사팀 담당자 등에게만 허용 권장)"}
+                </span>
+                <button className="btn btn-sm" style={user.canAccident
+                    ? { background: "#fee2e2", color: "#b91c1c", border: "1px solid #fca5a5" }
+                    : { background: "#dcfce7", color: "#166534", border: "1px solid #86efac" }}
+                  onClick={onToggleAccident}>
+                  {user.canAccident ? "접근 차단" : "접근 허용"}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
         <div className="modal-ft" style={{flexWrap: "wrap", gap: 8}}>
           <button className="btn btn-secondary btn-sm" onClick={onClose}>닫기</button>
