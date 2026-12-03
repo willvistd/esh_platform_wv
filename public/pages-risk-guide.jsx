@@ -1,123 +1,282 @@
-// 윌앤비전 - 위험성평가란? (안내문)
+// 윌앤비전 - 위험성평가란? (안내문) · 관리자 직접 수정 가능
 //   · 위험성평가 하위메뉴 '위험성평가란?'에서 열림(nav: risk-guide)
-//   · 정의 · 실시방법(6하원칙) · 과태료 · 개정 타임라인 · 자주 묻는 질문
-//   · 소유자 제공 안내문(메일 서식)을 플랫폼용으로 정리: 계정표·외부 이미지·바로가기 버튼 제외
-const RiskGuideView = ({ onNav }) => {
-  const RED = "#e8483c", INK = "#191c20", SUB = "#3b4149", GRAY = "#6b7280";
-  const cellH = { border: "1px solid #dbe7f3", background: "#f1f6fb", padding: "16px 8px", fontSize: 17, fontWeight: 800, color: INK, textAlign: "center", width: 96, verticalAlign: "middle", whiteSpace: "nowrap" };
-  const cellB = { border: "1px solid #dbe7f3", background: "#fff", padding: "16px 20px", fontSize: 15.5, color: SUB, lineHeight: 1.65, verticalAlign: "middle" };
-  const h2 = { fontSize: 23, fontWeight: 800, color: INK, lineHeight: 1.3, margin: "40px 0 14px" };
-  const sixRows = [
-    ["누가", <>현장의 유해·위험요인을 잘 아는 <b style={{ color: RED }}>실제 작업하는 관리감독자와 현장 근로자</b>가 참여합니다.<br /><span style={{ fontSize: 13.5, color: GRAY }}>사업장 담당자가 실시하며, 파견 사업장은 고객사(사용사업주)가 실시하고 당사 직원은 참여합니다.</span></>],
-    ["언제", <><b style={{ color: RED }}>신규 사업장</b>은 작업 시작 전, <b style={{ color: RED }}>운영 중인 사업장</b>은 매년 1회 정기평가, 설비·작업이 바뀌면 <b style={{ color: RED }}>작업 전 수시평가</b>를 합니다.</>],
-    ["어디에서", <>본사, 지사, 도급 사업장 등 <b style={{ color: RED }}>윌앤비전 전 사업장</b>입니다.<br /><span style={{ fontSize: 13.5, color: GRAY }}>내/외근 업무와 출퇴근 상황의 위험 가능성도 포함합니다.</span></>],
-    ["무엇을", <>작업 중 사망·부상·질병을 일으킬 수 있는 <b style={{ color: RED }}>유해·위험요인</b>을 빠짐없이 찾습니다.</>],
-    ["어떻게", <><b style={{ color: RED }}>통합 안전보건 플랫폼</b>에서 윌앤비전 규정 서식으로 작성하고, 결과는 교육·게시·회의로 알린 뒤 <b style={{ color: INK }}>3년간</b> 보관합니다.</>],
-    ["왜", <>2027. 1. 1.부터 평가·참여·공유·기록 위반은 <b style={{ color: RED }}>과태료</b> 대상이기 때문입니다.</>],
-  ];
-  const fines = [["평가 실시", "최대 1,000만원"], ["근로자 및 근로자대표 참여", "최대 500만원"], ["결과 공유", "최대 500만원"], ["기록 보존(3년)", "최대 300만원"]];
-  const timeline = [
-    { d: "2026. 2. 19.", t: "법 개정 공포", s: "과태료 신설", on: false },
-    { d: "2026. 6. 1.", t: "개정 법 시행", s: "제36조", on: false },
-    { d: "2027. 1. 1.", t: "50명 이상 부과", s: "대상: 윌앤비전", on: true },
-    { d: "2028. 1. 1.", t: "50명 미만 부과", s: "대상: KBCI·동부캐리어·윌비모터스", on: true },
-  ];
-  const faqs = [
-    ["사무직 위주라 위험한 작업이 없는데도 해야 하나요?", <>네. 업종과 직무에 관계없이 <b style={{ color: INK }}>모든 사업장이 대상</b>입니다. 사무실 내 넘어짐, 장시간 컴퓨터 작업, 외근 중 교통사고 등도 평가 대상입니다.</>],
-    ["고객사가 이미 위험성평가를 하는 도급(용역) 사업장도 해야 하나요?", <>네. <b style={{ color: INK }}>고객사(도급인)와 당사(수급인) 모두 실시 의무</b>가 있습니다. 각각 실시하거나 공동으로 실시할 수 있으며, 공동 실시할 때도 당사 직원이 참여하고 결과를 보관해야 합니다.</>],
-    ["파견 직원만 근무하는 사업장은 따로 할 일이 없나요?", <>실시는 고객사(사용사업주)가 하지만, <b style={{ color: INK }}>당사 직원이 평가에 참여하고 결과를 공유받았는지</b> 확인해 주세요.</>],
-    ["새로 개시하는 사업장은 언제 해야 하나요?", <>해당 사업장에서 <b style={{ color: INK }}>작업을 시작하기 전까지 최초평가</b>를 실시하고, 이후 매년 1회 이상 정기평가를 실시합니다.</>],
-    ["수시평가는 어떤 경우에 하나요?", <>설비·원재료를 새로 들이거나 바꿀 때, 작업 방법·절차가 바뀔 때, 산업재해가 발생했을 때 <b style={{ color: INK }}>관련 작업을 시작하기 전까지</b> 실시합니다.</>],
-    ["근로자 참여와 결과 공유는 어떻게 증빙하나요?", <>플랫폼의 <b style={{ color: INK }}>위험성평가 회의록, 개선결과 사진대지, 결과 전파교육 기록</b>으로 남기면 됩니다. 참석자 서명이 있는 명단도 함께 보관해 주세요.</>],
-  ];
+//   · 내용은 DB(app_settings: risk_guide)에 저장 → 관리자가 '수정'으로 편집
+//   · FAQ는 평소 접힘, 클릭하면 펼쳐지며 각 답변에 '근거' 발췌 표시
+//   · 본문에서 **글자** 는 빨간 강조로 표시됨(관리자가 편집 시 사용)
+
+const RG_RED = "#e8483c", RG_INK = "#191c20", RG_SUB = "#3b4149", RG_GRAY = "#6b7280";
+
+// **강조** → 빨간 굵은 글씨 / 줄바꿈(\n) 반영
+const rgBold = (txt) => {
+  const out = [];
+  String(txt == null ? "" : txt).split("\n").forEach((line, li) => {
+    if (li > 0) out.push(<br key={"br" + li} />);
+    line.split(/(\*\*[^*]+\*\*)/g).forEach((seg, i) => {
+      if (seg.startsWith("**") && seg.endsWith("**")) out.push(<b key={li + "-" + i} style={{ color: RG_RED }}>{seg.slice(2, -2)}</b>);
+      else if (seg) out.push(<React.Fragment key={li + "-" + i}>{seg}</React.Fragment>);
+    });
+  });
+  return out;
+};
+
+const RG_DEFAULT = {
+  lawRef: "산업안전보건법 제36조(위험성평가의 실시)",
+  title: "위험성평가란?",
+  definition: "사업장의 **유해·위험요인을 찾아내어** 그것이 부상이나 질병으로 이어질 **위험성의 크기를 판단**하고, **감소대책을 세워 실행**하는 일련의 과정입니다. 근로자가 참여해 함께 위험을 찾고, 결과를 공유·기록하는 것까지가 하나의 평가입니다.",
+  warning: "**2027년 1월 1일부터** 위험성평가 위반은 **과태료**입니다. 평가를 하지 않은 경우뿐 아니라 **근로자 참여·결과 공유·기록 보존**을 빠뜨려도 과태료 대상입니다.",
+  sixIntro: "직무와 관계없이 **모든 사업장이 대상**이며, 본사와 지사도 예외가 없습니다.",
+  sixWhy: [
+    { k: "누가", v: "현장의 유해·위험요인을 잘 아는 **실제 작업하는 관리감독자와 현장 근로자**가 참여합니다.\n사업장 담당자가 실시하며, 파견 사업장은 고객사(사용사업주)가 실시하고 당사 직원은 참여합니다." },
+    { k: "언제", v: "**신규 사업장**은 작업 시작 전, **운영 중인 사업장**은 매년 1회 정기평가, 설비·작업이 바뀌면 **작업 전 수시평가**를 합니다." },
+    { k: "어디에서", v: "본사, 지사, 도급 사업장 등 **윌앤비전 전 사업장**입니다.\n내/외근 업무와 출퇴근 상황의 위험 가능성도 포함합니다." },
+    { k: "무엇을", v: "작업 중 사망·부상·질병을 일으킬 수 있는 **유해·위험요인**을 빠짐없이 찾습니다." },
+    { k: "어떻게", v: "**통합 안전보건 플랫폼**에서 윌앤비전 규정 서식으로 작성하고, 결과는 교육·게시·회의로 알린 뒤 **3년간** 보관합니다." },
+    { k: "왜", v: "2027. 1. 1.부터 평가·참여·공유·기록 위반은 **과태료** 대상이기 때문입니다." },
+  ],
+  platformText: "부서별·사업장별로 달랐던 서식을 **2027년부터 윌앤비전 위험성평가 규정의 서식**으로 통일합니다. 규정은 사업장 기준에 맞게 수정하여 사용하시면 됩니다.",
+  fines: [
+    { k: "평가 실시", v: "최대 1,000만원" },
+    { k: "근로자 및 근로자대표 참여", v: "최대 500만원" },
+    { k: "결과 공유", v: "최대 500만원" },
+    { k: "기록 보존(3년)", v: "최대 300만원" },
+  ],
+  finesNote: "금액은 최대치이며 항목별로 부과되고, 위반 횟수에 따라 가중됩니다.",
+  timeline: [
+    { d: "2026. 2. 19.", t: "법 개정 공포", s: "과태료 신설", red: false },
+    { d: "2026. 6. 1.", t: "개정 법 시행", s: "제36조", red: false },
+    { d: "2027. 1. 1.", t: "50명 이상 부과", s: "대상: 윌앤비전", red: true },
+    { d: "2028. 1. 1.", t: "50명 미만 부과", s: "대상: KBCI·동부캐리어·윌비모터스", red: true },
+  ],
+  faqs: [
+    { q: "사무직 위주라 위험한 작업이 없는데도 해야 하나요?", a: "네. 업종과 직무에 관계없이 **모든 사업장이 대상**입니다. 사무실 내 넘어짐, 장시간 컴퓨터 작업, 외근 중 교통사고 등도 평가 대상입니다.", basis: "산업안전보건법 제36조제1항 · 사업주는 업무로 인한 유해·위험요인을 찾아내어 위험성의 크기를 평가하여야 한다(업종·규모 제한 없음)." },
+    { q: "고객사가 이미 위험성평가를 하는 도급(용역) 사업장도 해야 하나요?", a: "네. **고객사(도급인)와 당사(수급인) 모두 실시 의무**가 있습니다. 각각 실시하거나 공동으로 실시할 수 있으며, 공동 실시할 때도 당사 직원이 참여하고 결과를 보관해야 합니다.", basis: "산업안전보건법 제63조(도급인의 안전조치) 및 사업장 위험성평가에 관한 지침(고용노동부 고시) · 도급인·수급인 각각 또는 공동 실시." },
+    { q: "파견 직원만 근무하는 사업장은 따로 할 일이 없나요?", a: "실시는 고객사(사용사업주)가 하지만, **당사 직원이 평가에 참여하고 결과를 공유받았는지** 확인해 주세요.", basis: "파견근로자 보호 등에 관한 법률 제35조 · 산업안전보건법 적용 시 사용사업주를 사업주로 본다." },
+    { q: "새로 개시하는 사업장은 언제 해야 하나요?", a: "해당 사업장에서 **작업을 시작하기 전까지 최초평가**를 실시하고, 이후 매년 1회 이상 정기평가를 실시합니다.", basis: "사업장 위험성평가에 관한 지침 제15조 · 최초평가(작업 시작 전)·정기평가(매년 1회 이상)." },
+    { q: "수시평가는 어떤 경우에 하나요?", a: "설비·원재료를 새로 들이거나 바꿀 때, 작업 방법·절차가 바뀔 때, 산업재해가 발생했을 때 **관련 작업을 시작하기 전까지** 실시합니다.", basis: "사업장 위험성평가에 관한 지침 제15조(수시평가) · 설비·원재료 변경, 작업방법 변경, 산업재해 발생 등." },
+    { q: "근로자 참여와 결과 공유는 어떻게 증빙하나요?", a: "플랫폼의 **위험성평가 회의록, 개선결과 사진대지, 결과 전파교육 기록**으로 남기면 됩니다. 참석자 서명이 있는 명단도 함께 보관해 주세요.", basis: "산업안전보건법 제36조제2항(근로자 참여)·제3항(결과 기록 3년 보존)." },
+  ],
+  footer: "근거: 산업안전보건법 제36조·제175조(2026. 2. 19. 개정) 및 같은 법 시행령 과태료 부과기준",
+};
+
+// 저장본과 기본값 병합(없는 필드는 기본값 사용)
+const rgMerge = (saved) => {
+  const g = { ...RG_DEFAULT, ...(saved || {}) };
+  ["sixWhy", "fines", "timeline", "faqs"].forEach(k => { if (!Array.isArray(g[k]) || !g[k].length) g[k] = RG_DEFAULT[k]; });
+  return g;
+};
+
+const RiskGuideView = ({ onNav, currentUser, role }) => {
+  const canEdit = ["admin", "ceo", "hs_chief", "safety"].includes(role);
+  const [g, setG] = React.useState(RG_DEFAULT);
+  const [openFaq, setOpenFaq] = React.useState(null);   // 펼친 FAQ index
+  const [editing, setEditing] = React.useState(false);
+
+  React.useEffect(() => {
+    fetch("/api/settings/risk_guide").then(r => r.json())
+      .then(d => { if (d && d.value) setG(rgMerge(d.value)); })
+      .catch(() => {});
+  }, []);
+
+  const cellH = { border: "1px solid #dbe7f3", background: "#f1f6fb", padding: "16px 8px", fontSize: 17, fontWeight: 800, color: RG_INK, textAlign: "center", width: 96, verticalAlign: "middle", whiteSpace: "nowrap" };
+  const cellB = { border: "1px solid #dbe7f3", background: "#fff", padding: "16px 20px", fontSize: 15.5, color: RG_SUB, lineHeight: 1.65, verticalAlign: "middle" };
+  const h2 = { fontSize: 23, fontWeight: 800, color: RG_INK, lineHeight: 1.3, margin: "40px 0 14px" };
 
   return (
     <div className="content" style={{ maxWidth: 860 }}>
-      <div className="bcr" onClick={() => onNav({ name: "dashboard" })}><Icon name="arrow-left" size={14} /> 대시보드</div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div className="bcr" onClick={() => onNav({ name: "dashboard" })}><Icon name="arrow-left" size={14} /> 대시보드</div>
+        {canEdit && <button className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}><Icon name="edit" size={13} /> 수정</button>}
+      </div>
       <div style={{ background: "#fff", border: "1px solid var(--line)", borderRadius: 14, overflow: "hidden", boxShadow: "var(--shadow)" }}>
-        <div style={{ height: 5, background: RED }} />
+        <div style={{ height: 5, background: RG_RED }} />
         <div style={{ padding: "36px clamp(18px, 6vw, 68px) 44px", wordBreak: "keep-all" }}>
 
-          {/* 정의 */}
-          <div style={{ fontWeight: 800, color: RED, fontSize: 15 }}>산업안전보건법 제36조(위험성평가의 실시)</div>
-          <div style={{ marginTop: 10, fontSize: 34, fontWeight: 800, color: INK, lineHeight: 1.25 }}>위험성평가란?</div>
-          <div style={{ marginTop: 14, fontSize: 16, color: SUB, lineHeight: 1.7 }}>
-            사업장의 <b style={{ color: INK }}>유해·위험요인을 찾아내어</b> 그것이 부상이나 질병으로 이어질 <b style={{ color: INK }}>위험성의 크기를 판단</b>하고,
-            <b style={{ color: INK }}> 감소대책을 세워 실행</b>하는 일련의 과정입니다. 근로자가 참여해 함께 위험을 찾고, 결과를 공유·기록하는 것까지가 하나의 평가입니다.
-          </div>
-          <div style={{ marginTop: 18, padding: "16px 18px", background: "#fff5f4", border: "1px solid #f6c9c4", borderRadius: 10, fontSize: 16, color: INK, lineHeight: 1.6 }}>
-            <b style={{ color: RED }}>2027년 1월 1일부터</b> 위험성평가 위반은 <b style={{ color: RED }}>과태료</b>입니다. 평가를 하지 않은 경우뿐 아니라 <b>근로자 참여·결과 공유·기록 보존</b>을 빠뜨려도 과태료 대상입니다.
-          </div>
+          <div style={{ fontWeight: 800, color: RG_RED, fontSize: 15 }}>{g.lawRef}</div>
+          <div style={{ marginTop: 10, fontSize: 34, fontWeight: 800, color: RG_INK, lineHeight: 1.25 }}>{g.title}</div>
+          <div style={{ marginTop: 14, fontSize: 16, color: RG_SUB, lineHeight: 1.7 }}>{rgBold(g.definition)}</div>
+          {g.warning && g.warning.trim() && (
+            <div style={{ marginTop: 18, padding: "16px 18px", background: "#fff5f4", border: "1px solid #f6c9c4", borderRadius: 10, fontSize: 16, color: RG_INK, lineHeight: 1.6 }}>{rgBold(g.warning)}</div>
+          )}
 
-          {/* 6하원칙 */}
           <div style={h2}>위험성평가, 이렇게 하세요</div>
-          <div style={{ fontSize: 15.5, color: SUB, lineHeight: 1.6, marginBottom: 14 }}>직무와 관계없이 <b style={{ color: INK }}>모든 사업장이 대상</b>이며, 본사와 지사도 예외가 없습니다.</div>
+          <div style={{ fontSize: 15.5, color: RG_SUB, lineHeight: 1.6, marginBottom: 14 }}>{rgBold(g.sixIntro)}</div>
           <table style={{ width: "100%", borderCollapse: "collapse" }}><tbody>
-            {sixRows.map(([k, v]) => (
-              <tr key={k}><td style={cellH}>{k}</td><td style={cellB}>{v}</td></tr>
-            ))}
+            {g.sixWhy.map((r, i) => (<tr key={i}><td style={cellH}>{r.k}</td><td style={cellB}>{rgBold(r.v)}</td></tr>))}
           </tbody></table>
 
-          {/* 플랫폼에서 작성 */}
           <div style={h2}>플랫폼에서 작성하세요</div>
-          <div style={{ fontSize: 16, color: SUB, lineHeight: 1.7 }}>
-            부서별·사업장별로 달랐던 서식을 <b style={{ color: INK }}>2027년부터 윌앤비전 위험성평가 규정의 서식</b>으로 통일합니다. 규정은 사업장 기준에 맞게 수정하여 사용하시면 됩니다.
-          </div>
-          <button className="btn btn-primary" style={{ marginTop: 14 }} onClick={() => onNav({ name: "risk-assessment" })}>
-            위험성평가 서류 작성하러 가기 →
-          </button>
+          <div style={{ fontSize: 16, color: RG_SUB, lineHeight: 1.7 }}>{rgBold(g.platformText)}</div>
+          <button className="btn btn-primary" style={{ marginTop: 14 }} onClick={() => onNav({ name: "risk-assessment" })}>위험성평가 서류 작성하러 가기 →</button>
 
-          {/* 과태료 */}
           <div style={h2}>과태료 적용 안내</div>
           <table style={{ width: "100%", borderCollapse: "collapse", borderTop: "1px solid #e5e7eb" }}><tbody>
-            {fines.map(([k, v]) => (
-              <tr key={k}>
-                <td style={{ borderBottom: "1px solid #e5e7eb", padding: "11px 0", fontSize: 16, color: INK, fontWeight: 700 }}>{k}</td>
-                <td style={{ borderBottom: "1px solid #e5e7eb", padding: "11px 0", fontSize: 16, color: RED, fontWeight: 800, textAlign: "right" }}>{v}</td>
+            {g.fines.map((r, i) => (
+              <tr key={i}>
+                <td style={{ borderBottom: "1px solid #e5e7eb", padding: "11px 0", fontSize: 16, color: RG_INK, fontWeight: 700 }}>{r.k}</td>
+                <td style={{ borderBottom: "1px solid #e5e7eb", padding: "11px 0", fontSize: 16, color: RG_RED, fontWeight: 800, textAlign: "right" }}>{r.v}</td>
               </tr>
             ))}
           </tbody></table>
-          <div style={{ marginTop: 8, fontSize: 13.5, color: GRAY, lineHeight: 1.6 }}>금액은 최대치이며 항목별로 부과되고, 위반 횟수에 따라 가중됩니다.</div>
+          {g.finesNote && <div style={{ marginTop: 8, fontSize: 13.5, color: RG_GRAY, lineHeight: 1.6 }}>{g.finesNote}</div>}
 
-          {/* 타임라인 */}
           <div style={{ display: "flex", gap: 10, marginTop: 28, flexWrap: "wrap" }}>
-            {timeline.map((t) => (
-              <div key={t.d} style={{ flex: "1 1 150px", minWidth: 140 }}>
+            {g.timeline.map((t, i) => (
+              <div key={i} style={{ flex: "1 1 150px", minWidth: 140 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                  <span style={{ fontSize: 11, color: t.on ? RED : INK }}>●</span>
+                  <span style={{ fontSize: 11, color: t.red ? RG_RED : RG_INK }}>●</span>
                   <span style={{ flex: 1, height: 1, background: "#191c20" }} />
                 </div>
-                <div style={{ marginTop: 8, fontSize: 18, fontWeight: 800, color: t.on ? RED : INK }}>{t.d}</div>
-                <div style={{ fontSize: 13.5, color: GRAY, marginTop: 2 }}>{t.t}</div>
+                <div style={{ marginTop: 8, fontSize: 18, fontWeight: 800, color: t.red ? RG_RED : RG_INK }}>{t.d}</div>
+                <div style={{ fontSize: 13.5, color: RG_GRAY, marginTop: 2 }}>{t.t}</div>
                 <div style={{ fontSize: 12.5, color: "#9aa1ab" }}>{t.s}</div>
               </div>
             ))}
           </div>
 
-          {/* FAQ */}
           <div style={h2}>자주 묻는 질문</div>
+          <div style={{ fontSize: 12.5, color: RG_GRAY, marginBottom: 6 }}>질문을 누르면 답변과 근거가 펼쳐집니다.</div>
           <div style={{ borderTop: "1px solid #191c20" }}>
-            {faqs.map(([q, a], i) => (
-              <div key={i} style={{ borderBottom: "1px solid #e5e7eb", padding: "14px 0" }}>
-                <div style={{ display: "flex", gap: 10 }}>
-                  <span style={{ fontSize: 16, fontWeight: 800, color: RED, flexShrink: 0 }}>Q</span>
-                  <span style={{ fontSize: 16.5, fontWeight: 700, color: INK, lineHeight: 1.6 }}>{q}</span>
+            {g.faqs.map((f, i) => {
+              const open = openFaq === i;
+              return (
+                <div key={i} style={{ borderBottom: "1px solid #e5e7eb" }}>
+                  <div onClick={() => setOpenFaq(open ? null : i)} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "15px 0", cursor: "pointer" }}>
+                    <span style={{ fontSize: 16, fontWeight: 800, color: RG_RED, flexShrink: 0 }}>Q</span>
+                    <span style={{ flex: 1, fontSize: 16.5, fontWeight: 700, color: RG_INK, lineHeight: 1.6 }}>{f.q}</span>
+                    <span style={{ flexShrink: 0, color: "#9aa1ab", transform: open ? "rotate(180deg)" : "none", transition: "transform .15s", marginTop: 2 }}>▾</span>
+                  </div>
+                  {open && (
+                    <div style={{ padding: "0 0 16px 30px" }}>
+                      <div style={{ display: "flex", gap: 10 }}>
+                        <span style={{ fontSize: 15, fontWeight: 800, color: "#9aa1ab", flexShrink: 0 }}>A</span>
+                        <span style={{ fontSize: 15.5, color: RG_SUB, lineHeight: 1.65 }}>{rgBold(f.a)}</span>
+                      </div>
+                      {f.basis && f.basis.trim() && (
+                        <div style={{ marginTop: 10, marginLeft: 20, padding: "10px 14px", background: "#f6f8fb", borderLeft: "3px solid #2563eb", borderRadius: "0 8px 8px 0", fontSize: 13.5, color: "#334155", lineHeight: 1.6 }}>
+                          <b style={{ color: "#2563eb" }}>근거</b> · {f.basis}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <div style={{ display: "flex", gap: 10, marginTop: 5 }}>
-                  <span style={{ fontSize: 15, fontWeight: 800, color: "#9aa1ab", flexShrink: 0 }}>A</span>
-                  <span style={{ fontSize: 15.5, color: SUB, lineHeight: 1.65 }}>{a}</span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
-          {/* 근거 */}
-          <div style={{ marginTop: 34, paddingTop: 10, borderTop: "1px solid #e5e7eb", fontSize: 12.5, color: "#9aa1ab", lineHeight: 1.5 }}>
-            근거: 산업안전보건법 제36조·제175조(2026. 2. 19. 개정) 및 같은 법 시행령 과태료 부과기준
+          <div style={{ marginTop: 34, paddingTop: 10, borderTop: "1px solid #e5e7eb", fontSize: 12.5, color: "#9aa1ab", lineHeight: 1.5 }}>{g.footer}</div>
+        </div>
+      </div>
+
+      {editing && <RiskGuideEditor initial={g} onClose={() => setEditing(false)} onSaved={(ng) => { setG(ng); setEditing(false); }} />}
+    </div>
+  );
+};
+
+// ── 관리자 편집 모달 ──
+const RiskGuideEditor = ({ initial, onClose, onSaved }) => {
+  const [d, setD] = React.useState(() => JSON.parse(JSON.stringify(initial)));
+  const [saving, setSaving] = React.useState(false);
+  const [err, setErr] = React.useState("");
+  const set = (k, v) => setD(p => ({ ...p, [k]: v }));
+  const setArr = (k, i, field, v) => setD(p => { const a = [...p[k]]; a[i] = { ...a[i], [field]: v }; return { ...p, [k]: a }; });
+  const addRow = (k, row) => setD(p => ({ ...p, [k]: [...p[k], row] }));
+  const delRow = (k, i) => setD(p => ({ ...p, [k]: p[k].filter((_, j) => j !== i) }));
+
+  const save = async () => {
+    setSaving(true); setErr("");
+    try {
+      const res = await fetch("/api/settings/risk_guide", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: d }) });
+      if (!res.ok) throw new Error("저장 실패(" + res.status + ")");
+      onSaved(d);
+    } catch (e) { setErr(e.message || "저장 실패"); setSaving(false); }
+  };
+
+  const lbl = { fontSize: 12, fontWeight: 700, color: "var(--fg-3)", display: "block", margin: "12px 0 4px" };
+  const inp = { width: "100%", border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px", fontSize: 14, fontFamily: "inherit", boxSizing: "border-box" };
+  const ta = { ...inp, lineHeight: 1.6, resize: "vertical" };
+  const secH = { fontSize: 15, fontWeight: 800, color: "var(--fg)", margin: "22px 0 2px", paddingTop: 14, borderTop: "1px solid var(--line)" };
+  const delBtn = { color: "#b91c1c", border: "1px solid #fecaca", background: "#fff", borderRadius: 6, fontSize: 12, padding: "3px 8px", cursor: "pointer" };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 720, width: "95%", maxHeight: "90vh", display: "flex", flexDirection: "column" }}>
+        <div className="modal-hd">
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>위험성평가란? 내용 수정</h2>
+          <button onClick={onClose} style={{ border: "none", background: "none", fontSize: 22, cursor: "pointer", color: "var(--fg-3)" }}>×</button>
+        </div>
+        <div style={{ padding: "0 20px 10px", overflowY: "auto", flex: 1 }}>
+          <div style={{ fontSize: 12.5, color: "#92400e", background: "#fffbeb", borderRadius: 8, padding: "8px 12px", margin: "4px 0 10px", lineHeight: 1.6 }}>
+            글자를 <b>**별표**</b>로 감싸면 <b style={{ color: "#e8483c" }}>빨간 강조</b>로 표시됩니다. 줄바꿈은 엔터로 됩니다.
           </div>
+
+          <label style={lbl}>윗줄(법 조항)</label><input style={inp} value={d.lawRef} onChange={e => set("lawRef", e.target.value)} />
+          <label style={lbl}>제목</label><input style={inp} value={d.title} onChange={e => set("title", e.target.value)} />
+          <label style={lbl}>정의 설명</label><textarea style={ta} rows={4} value={d.definition} onChange={e => set("definition", e.target.value)} />
+          <label style={lbl}>경고 박스(비우면 숨김)</label><textarea style={ta} rows={3} value={d.warning} onChange={e => set("warning", e.target.value)} />
+
+          <div style={secH}>위험성평가, 이렇게 하세요</div>
+          <label style={lbl}>소개 문장</label><textarea style={ta} rows={2} value={d.sixIntro} onChange={e => set("sixIntro", e.target.value)} />
+          {d.sixWhy.map((r, i) => (
+            <div key={i} style={{ display: "flex", gap: 6, marginTop: 8, alignItems: "flex-start" }}>
+              <input style={{ ...inp, width: 90, flexShrink: 0 }} value={r.k} onChange={e => setArr("sixWhy", i, "k", e.target.value)} />
+              <textarea style={{ ...ta, flex: 1 }} rows={2} value={r.v} onChange={e => setArr("sixWhy", i, "v", e.target.value)} />
+              <button style={delBtn} onClick={() => delRow("sixWhy", i)}>삭제</button>
+            </div>
+          ))}
+          <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => addRow("sixWhy", { k: "항목", v: "" })}>＋ 줄 추가</button>
+
+          <div style={secH}>플랫폼에서 작성하세요</div>
+          <textarea style={ta} rows={2} value={d.platformText} onChange={e => set("platformText", e.target.value)} />
+
+          <div style={secH}>과태료 적용 안내</div>
+          {d.fines.map((r, i) => (
+            <div key={i} style={{ display: "flex", gap: 6, marginTop: 8 }}>
+              <input style={{ ...inp, flex: 1 }} value={r.k} onChange={e => setArr("fines", i, "k", e.target.value)} />
+              <input style={{ ...inp, width: 150 }} value={r.v} onChange={e => setArr("fines", i, "v", e.target.value)} />
+              <button style={delBtn} onClick={() => delRow("fines", i)}>삭제</button>
+            </div>
+          ))}
+          <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => addRow("fines", { k: "", v: "" })}>＋ 줄 추가</button>
+          <label style={lbl}>아래 안내 문구</label><input style={inp} value={d.finesNote} onChange={e => set("finesNote", e.target.value)} />
+
+          <div style={secH}>개정 타임라인</div>
+          {d.timeline.map((t, i) => (
+            <div key={i} style={{ display: "flex", gap: 6, marginTop: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <input style={{ ...inp, width: 110 }} value={t.d} onChange={e => setArr("timeline", i, "d", e.target.value)} placeholder="날짜" />
+              <input style={{ ...inp, width: 120 }} value={t.t} onChange={e => setArr("timeline", i, "t", e.target.value)} placeholder="제목" />
+              <input style={{ ...inp, flex: 1, minWidth: 100 }} value={t.s} onChange={e => setArr("timeline", i, "s", e.target.value)} placeholder="설명" />
+              <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 3 }}><input type="checkbox" checked={!!t.red} onChange={e => setArr("timeline", i, "red", e.target.checked)} /> 빨강</label>
+              <button style={delBtn} onClick={() => delRow("timeline", i)}>삭제</button>
+            </div>
+          ))}
+          <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => addRow("timeline", { d: "", t: "", s: "", red: false })}>＋ 줄 추가</button>
+
+          <div style={secH}>자주 묻는 질문</div>
+          {d.faqs.map((f, i) => (
+            <div key={i} style={{ border: "1px solid var(--line)", borderRadius: 8, padding: 10, marginTop: 10 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: "var(--fg-3)" }}>질문 {i + 1}</span>
+                <button style={delBtn} onClick={() => delRow("faqs", i)}>삭제</button>
+              </div>
+              <label style={lbl}>질문(Q)</label><input style={inp} value={f.q} onChange={e => setArr("faqs", i, "q", e.target.value)} />
+              <label style={lbl}>답변(A)</label><textarea style={ta} rows={3} value={f.a} onChange={e => setArr("faqs", i, "a", e.target.value)} />
+              <label style={lbl}>근거</label><textarea style={ta} rows={2} value={f.basis} onChange={e => setArr("faqs", i, "basis", e.target.value)} />
+            </div>
+          ))}
+          <button className="btn btn-secondary btn-sm" style={{ marginTop: 10 }} onClick={() => addRow("faqs", { q: "", a: "", basis: "" })}>＋ 질문 추가</button>
+
+          <div style={secH}>맨 아래 근거 표기</div>
+          <textarea style={ta} rows={2} value={d.footer} onChange={e => set("footer", e.target.value)} />
+
+          {err && <div style={{ color: "#b91c1c", fontSize: 13, marginTop: 10 }}>{err}</div>}
+        </div>
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", padding: "12px 20px", borderTop: "1px solid var(--line)" }}>
+          <button className="btn btn-secondary" onClick={onClose} disabled={saving}>취소</button>
+          <button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? "저장 중…" : "저장"}</button>
         </div>
       </div>
     </div>
   );
 };
-Object.assign(window, { RiskGuideView });
+
+Object.assign(window, { RiskGuideView, RiskGuideEditor });
