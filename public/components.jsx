@@ -315,20 +315,40 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   }, []);
   const toggle = (k) => setOpen((o) => (o === k ? null : k));
 
-  // 카테고리: '사고 사례 전파'는 사고·재해 그룹으로, 나머지는 안전보건 자료 그룹으로
+  // 카테고리 하위메뉴 설정 로드(사이드바와 동일 소스). 캐시 → DB 순.
+  const [subCfg, setSubCfg] = React.useState(() => {
+    try { const c = JSON.parse(localStorage.getItem("wv_submenu_cfg") || "null"); if (c && typeof c === "object") return c; } catch (e) {}
+    return {};
+  });
+  React.useEffect(() => {
+    let cancelled = false;
+    fetch("/api/settings/submenus").then((r) => r.json()).then((d) => {
+      if (!cancelled && d && d.value) { setSubCfg(d.value); try { localStorage.setItem("wv_submenu_cfg", JSON.stringify(d.value)); } catch (e) {} }
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+  const getSubs = (c) => {
+    const list = window.WV_SUB.listFor(c, subCfg);
+    const items = list.filter((it) => it.enabled !== false).map((it) => window.WV_SUB.resolve(it, c, categories)).filter(Boolean);
+    return items.length ? items : null;
+  };
+
+  // 카테고리: '사고 사례 전파'는 사고·재해 그룹, '위험성평가'는 별도 메뉴, 나머지는 안전보건 자료 그룹
   const ACC = "accident-cases";
+  const RISK = "risk-assessment";
   const catAllowed = categories.filter((c) => allow("cat:" + c.id));
-  const dataCats = catAllowed.filter((c) => c.id !== ACC);
+  const dataCats = catAllowed.filter((c) => c.id !== ACC && c.id !== RISK);
   const accCat = catAllowed.find((c) => c.id === ACC);
+  const riskCat = catAllowed.find((c) => c.id === RISK);
   const goCat = (c) => (c.type === "link" && c.url) ? window.open(c.url, "_blank", "noopener,noreferrer") : onNav({ name: "category", id: c.id });
   const catOn = (c) => route.name === "category" && route.id === c.id;
+  const goSub = (s) => { if (s.external && s.url) window.open(s.url, "_blank", "noopener,noreferrer"); else onNav(s.nav); setOpen(null); };
 
   const gIhaeng = [
     allow("submissions") && vis("submissions") && { id: "submissions", label: can.approve ? "이행사항 제출 현황" : "이행사항 제출", go: () => onNav({ name: "submissions" }), on: on("submissions") },
     allow("legal-checker") && vis("legal-checker") && { id: "legal-checker", label: "법적의무 자동판정", go: () => onNav({ name: "legal-checker" }), on: on("legal-checker") },
     allow("tool-org-chart") && vis("tool-org-chart") && { id: "tool-org-chart", label: "안전보건 조직도", go: () => onNav({ name: "tool-org-chart" }), on: on("tool-org-chart") },
   ].filter(Boolean);
-  const gData = dataCats.map((c) => ({ id: "cat-" + c.id, label: c.name, go: () => goCat(c), on: catOn(c) }));
   const gSago = [
     accCat && { id: "cat-acc", label: accCat.name, go: () => goCat(accCat), on: catOn(accCat) },
     ["admin", "ceo", "hs_chief", "safety"].includes(role) && vis("industrial-accident") && { id: "industrial-accident", label: "산업재해 관리", go: () => onNav({ name: "industrial-accident" }), on: on("industrial-accident") },
@@ -349,6 +369,46 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
       </div>
     </div>
   ) : null;
+
+  // 하위메뉴 1개 항목(카테고리 보기/서식 생성 등) 렌더
+  const subLink = (s, i) => (
+    <a key={i} className={(s.act && s.act(route)) ? "on" : ""} onClick={() => goSub(s)}>{s.label}{s.external ? " ↗" : ""}</a>
+  );
+  // 하위메뉴를 가진 단일 카테고리를 상단 메뉴로(예: 위험성평가)
+  const CatGroup = (key, title, cat) => {
+    if (!cat) return null;
+    const subs = getSubs(cat);
+    const items = subs || [{ label: "게시판 보기", nav: { name: "category", id: cat.id }, act: () => catOn(cat) }];
+    const active = catOn(cat) || items.some((s) => s.act && s.act(route));
+    return (
+      <div className={"tn-grp" + (open === key ? " open" : "") + (active ? " on" : "")}>
+        <a className="tn-item" onClick={() => toggle(key)}>{title} <span className="tn-car">▾</span></a>
+        <div className="tn-dd" onClick={(e) => e.stopPropagation()}>{items.map(subLink)}</div>
+      </div>
+    );
+  };
+  // '안전보건 자료': 카테고리별로 묶고, 하위메뉴가 있으면 그 아래에 들여쓰기로 표시
+  const DataGroup = () => {
+    if (!dataCats.length) return null;
+    const active = dataCats.some((c) => catOn(c) || (getSubs(c) || []).some((s) => s.act && s.act(route)));
+    return (
+      <div className={"tn-grp" + (open === "data" ? " open" : "") + (active ? " on" : "")}>
+        <a className="tn-item" onClick={() => toggle("data")}>안전보건 자료 <span className="tn-car">▾</span></a>
+        <div className="tn-dd tn-dd-wide" onClick={(e) => e.stopPropagation()}>
+          {dataCats.map((c) => {
+            const subs = getSubs(c);
+            if (!subs) return <a key={c.id} className={catOn(c) ? "on" : ""} onClick={() => { goCat(c); setOpen(null); }}>{c.name}</a>;
+            return (
+              <div key={c.id} className="tn-dd-sec">
+                <a className={"tn-dd-sec-h" + (catOn(c) ? " on" : "")} onClick={() => { goCat(c); setOpen(null); }}>{c.name}</a>
+                {subs.map(subLink)}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <header className="tn">
@@ -372,7 +432,8 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
             <a className={"tn-item" + (on("dashboard") ? " on" : "")} onClick={() => { onNav({ name: "dashboard" }); setOpen(null); }}>홈</a>
           )}
           {Group("ihaeng", "이행·법령", gIhaeng)}
-          {Group("data", "안전보건 자료", gData)}
+          {CatGroup("risk", "위험성평가", riskCat)}
+          {DataGroup()}
           {Group("sago", "사고·재해", gSago)}
           {vis("safety-board") && (
             <a className={"tn-item" + (on("safety-board") ? " on" : "")} onClick={() => { onNav({ name: "safety-board" }); setOpen(null); }}>안전보건게시판</a>
