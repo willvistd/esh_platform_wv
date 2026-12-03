@@ -313,7 +313,8 @@ a { color: inherit; text-decoration: none; }
   backdrop-filter: blur(20px) saturate(180%);
   border-bottom: 1px solid var(--line);
   display: flex; align-items: center; gap: 14px;
-  padding: 12px 32px;
+  /* 상단 메뉴바(.tn-in: 1280px 가운데 + 좌우 24px)와 같은 세로 라인에 맞춤 */
+  padding: 12px max(24px, calc((100% - 1280px) / 2 + 24px));
   height: 60px;
 }
 .tb-search {
