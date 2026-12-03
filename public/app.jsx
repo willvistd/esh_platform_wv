@@ -1496,6 +1496,8 @@ function App() {
           <SeriousDisasterHub onNav={onNav} currentUser={currentUser} />
         ) : route.name === "legal-checker" ? (
           <LegalCheckerView onNav={onNav} currentUser={currentUser} initialLawQuery={route.lawQuery || ""} />
+        ) : route.name === "risk-rule" ? (
+          <RiskRuleView onNav={onNav} role={role} />
         ) : route.name === "risk-guide" ? (
           <RiskGuideView onNav={onNav} currentUser={currentUser} role={role} />
         ) : route.name === "site-opendate" ? (

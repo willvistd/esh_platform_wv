@@ -4885,6 +4885,20 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
       {/* ── 단계 1: 평가 종류 선택 ── */}
       {stage === "type" && (
         <div style={{ maxWidth: 1280, marginTop: 28 }}>
+          {/* 상단: 사업장 위험성평가 규정 작성하기 (최초~수시 3칸 폭 전체) */}
+          <div onClick={() => onNav({ name: "risk-rule" })}
+            style={{ display: "flex", alignItems: "center", gap: 16, background: "linear-gradient(100deg,#eef2ff,#f5f3ff)", border: "2px solid #c7d2fe", borderRadius: 16, padding: "20px 26px", cursor: "pointer", marginBottom: 18, transition: "transform .12s, box-shadow .15s" }}
+            onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = "0 12px 26px rgba(79,70,229,0.15)"; }}
+            onMouseLeave={e => { e.currentTarget.style.transform = ""; e.currentTarget.style.boxShadow = ""; }}>
+            <div style={{ width: 48, height: 48, borderRadius: 12, background: "#4f46e5", display: "grid", placeItems: "center", flexShrink: 0 }}>
+              <Icon name="file" size={26} style={{ color: "#fff" }} />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 19, fontWeight: 800, color: "#312e81" }}>사업장 위험성평가 규정 작성하기</div>
+              <div style={{ fontSize: 13.5, color: "#4338ca", marginTop: 3 }}>평가에 앞서 회사 위험성평가 규정(목적·적용범위·역할·절차·기록보존)을 먼저 작성·확인하세요.</div>
+            </div>
+            <span style={{ fontSize: 15, fontWeight: 800, color: "#4f46e5", whiteSpace: "nowrap" }}>규정 작성 →</span>
+          </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 18 }}>
             {RISK_EVAL_TYPES.map(t => {
               const typeCount = evalList.filter(e => e.type === t.id).length;
