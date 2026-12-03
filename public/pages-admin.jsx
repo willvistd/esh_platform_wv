@@ -1147,7 +1147,7 @@ const CategorySubmenuInline = ({ cat, list, cats, onChange, onSave, saving, msg 
 };
 
 // ─── 카테고리 관리 (관리자)
-const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMenuHiddenChange }) => {
+const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMenuHiddenChange, onMenuLabelsChange }) => {
   const D = window.WV_DATA;
   const [cats, setCats] = React.useState(D.categories);
   const [loading, setLoading] = React.useState(true);
@@ -1230,6 +1230,32 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
       if (onMenuHiddenChange) onMenuHiddenChange(next);   // 사이드바 즉시 반영
     } catch (e) { alert("메뉴 숨김 저장 실패: " + (e.message || e)); }
     setMSaving(false);
+  };
+
+  // ── 상단 메뉴·하위 항목 '이름 바꾸기'(menu_labels) + 하위 펼침 ──
+  const [menuLabels, setMenuLabels] = React.useState({});
+  const [expandedMenu, setExpandedMenu] = React.useState(null);   // 하위 펼친 상단 메뉴 id
+  const [renamingId, setRenamingId] = React.useState(null);       // 이름 바꾸는 중인 id
+  React.useEffect(() => { window.WV_API.getMenuLabels && window.WV_API.getMenuLabels().then(l => { if (l && typeof l === "object") setMenuLabels(l); }); }, []);
+  const saveLabel = async (id, label) => {
+    const next = { ...menuLabels };
+    if (label && label.trim()) next[id] = label.trim(); else delete next[id];
+    setMenuLabels(next); setRenamingId(null); setMSaving(true);
+    try {
+      await window.WV_API.saveMenuLabels(next);
+      try { localStorage.setItem("wv_menu_labels", JSON.stringify(next)); } catch (e) {}
+      if (onMenuLabelsChange) onMenuLabelsChange(next);   // 메뉴바 즉시 반영
+    } catch (e) { alert("이름 저장 실패: " + (e.message || e)); }
+    setMSaving(false);
+  };
+  const menuName = (id, fallback) => (menuLabels[id] && String(menuLabels[id]).trim()) || fallback;
+  // 상단 메뉴의 하위 항목 목록(grp-data는 라이브 카테고리로 동적 생성)
+  const childrenOf = (topId) => {
+    if (topId === "grp-data") {
+      return cats.filter(c => c.id !== "accident-cases" && c.id !== "risk-assessment")
+        .map(c => ({ id: "cat:" + c.id, label: c.name, cat: true }));
+    }
+    return (window.WV_TOPNAV_CHILDREN && window.WV_TOPNAV_CHILDREN[topId]) || [];
   };
 
   const handleDragStart = (i) => (e) => {
@@ -1354,34 +1380,90 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
           <div style={{ fontSize: 13, fontWeight: 700, color: "var(--fg-2)", margin: "0 0 8px" }}>상단 메뉴 순서 <span style={{ fontWeight: 500, color: "var(--fg-3)", fontSize: 12 }}>(홈·이행·법령·위험성평가·안전보건 자료·사고·재해·게시판·관리)</span></div>
           <div className="card" style={{ padding: 0, overflow: "hidden" }}>
             <div style={{ padding: "8px 16px", fontSize: 12, color: "var(--fg-3)", borderBottom: "1px solid var(--line)", background: "var(--bg-sunk)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span>💡 끌어서 순서 변경 · 오른쪽 눈 아이콘으로 메뉴를 숨기거나 표시할 수 있어요. 모든 사용자에게 바로 반영됩니다.</span>
+              <span>💡 끌어서 순서 변경 · <b>하위</b>=그 안 항목 관리 · <b>수정</b>=이름 바꾸기 · <b>삭제</b>=메뉴바에서 숨김(기본 메뉴라 완전삭제 대신 숨김). 모든 사용자에게 바로 반영됩니다.</span>
               {mSaving && <span style={{ color: "var(--primary)" }}>저장 중…</span>}
             </div>
             {menuRows.map((m, i) => {
               const hidden = menuHidden.includes(m.id);
+              const kids = childrenOf(m.id);
+              const expanded = expandedMenu === m.id;
+              const renaming = renamingId === m.id;
               return (
-              <div key={m.id} draggable
+              <React.Fragment key={m.id}>
+              <div draggable={!renaming}
                 onDragStart={(e) => { setMDragI(i); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", String(i)); } catch (_) {} }}
                 onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (mOverI !== i) setMOverI(i); }}
                 onDragLeave={() => setMOverI(null)}
                 onDrop={(e) => { e.preventDefault(); menuDrop(i); }}
                 onDragEnd={() => { setMDragI(null); setMOverI(null); }}
                 style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 16px",
-                  borderBottom: i < menuRows.length - 1 ? "1px solid var(--line)" : "none", cursor: "grab",
+                  borderBottom: "1px solid var(--line)", cursor: renaming ? "default" : "grab",
                   opacity: mDragI === i ? 0.4 : 1,
-                  background: (mOverI === i && mDragI !== null && mDragI !== i) ? "var(--primary-soft,#eef3ff)" : "transparent" }}>
+                  background: (mOverI === i && mDragI !== null && mDragI !== i) ? "var(--primary-soft,#eef3ff)" : (expanded ? "var(--bg-sunk)" : "transparent") }}>
                 <span style={{ fontFamily: "monospace", color: "var(--fg-4)" }}>⋮⋮</span>
                 <Icon name={m.icon} size={16} style={{ opacity: hidden ? 0.4 : 1 }} />
-                <span style={{ fontWeight: 600, fontSize: 14, opacity: hidden ? 0.4 : 1, textDecoration: hidden ? "line-through" : "none" }}>{m.label}</span>
+                {renaming ? (
+                  <input autoFocus defaultValue={menuName(m.id, m.label)} onMouseDown={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => { if (e.key === "Enter") saveLabel(m.id, e.target.value); if (e.key === "Escape") setRenamingId(null); }}
+                    onBlur={(e) => saveLabel(m.id, e.target.value)}
+                    style={{ fontSize: 14, fontWeight: 600, padding: "4px 8px", border: "2px solid var(--primary)", borderRadius: 6, width: 180 }} />
+                ) : (
+                  <span style={{ fontWeight: 600, fontSize: 14, opacity: hidden ? 0.4 : 1, textDecoration: hidden ? "line-through" : "none" }}>{menuName(m.id, m.label)}</span>
+                )}
                 {hidden && <span style={{ fontSize: 11, fontWeight: 700, color: "var(--fg-4)", background: "var(--bg-sunk)", border: "1px solid var(--line)", borderRadius: 999, padding: "1px 8px" }}>숨김</span>}
-                <button type="button" title={hidden ? "메뉴 표시하기" : "메뉴 숨기기"}
-                  draggable={false}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => { e.stopPropagation(); toggleMenuHidden(m.id); }}
-                  style={{ marginLeft: "auto", display: "flex", alignItems: "center", justifyContent: "center", width: 30, height: 30, borderRadius: 7, border: "1px solid var(--line)", background: hidden ? "var(--bg-sunk)" : "var(--bg-elev)", color: hidden ? "var(--fg-4)" : "var(--fg-2)", cursor: "pointer", flexShrink: 0 }}>
-                  <Icon name={hidden ? "eye-off" : "eye"} size={16} />
-                </button>
+                <div style={{ marginLeft: "auto", display: "flex", gap: 4, flexShrink: 0 }} onMouseDown={(e) => e.stopPropagation()}>
+                  {kids.length > 0 && (
+                    <button type="button" className="btn btn-ghost btn-sm" draggable={false}
+                      onClick={(e) => { e.stopPropagation(); setExpandedMenu(expanded ? null : m.id); }}
+                      style={{ color: expanded ? "var(--primary)" : undefined }}>
+                      <Icon name={expanded ? "chevron-down" : "chevron-right"} size={12} /> 하위 {kids.length}
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-ghost btn-sm" title="이름 바꾸기" draggable={false}
+                    onClick={(e) => { e.stopPropagation(); setRenamingId(renaming ? null : m.id); }}><Icon name="edit" size={12} /> 수정</button>
+                  <button type="button" className="btn btn-ghost btn-sm" title={hidden ? "메뉴바에 다시 표시" : "메뉴바에서 숨기기"} draggable={false}
+                    onClick={(e) => { e.stopPropagation(); toggleMenuHidden(m.id); }}
+                    style={{ color: hidden ? "var(--primary)" : "#dc2626" }}>
+                    {hidden ? <><Icon name="eye" size={12} /> 복구</> : <><Icon name="trash" size={12} /> 삭제</>}
+                  </button>
+                </div>
               </div>
+              {expanded && (
+                <div style={{ padding: "6px 16px 12px 44px", background: "var(--bg-sunk)", borderBottom: "1px solid var(--line)" }}>
+                  <div style={{ fontSize: 11.5, color: "var(--fg-3)", margin: "4px 0 8px" }}>
+                    「{menuName(m.id, m.label)}」 메뉴 안에 들어가는 항목입니다. 숨기면 이 메뉴 드롭다운에서 빠집니다.
+                    {kids.some(k => k.cat) && " (카테고리 항목의 세부 하위메뉴는 아래 '카테고리' 목록에서 편집)"}
+                  </div>
+                  {kids.map(k => {
+                    const kh = menuHidden.includes(k.id);
+                    const kren = renamingId === k.id;
+                    return (
+                      <div key={k.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", background: "var(--bg-elev)", border: "1px solid var(--line)", borderRadius: 8, marginBottom: 6 }}>
+                        <span style={{ color: "var(--fg-4)" }}>·</span>
+                        {kren ? (
+                          <input autoFocus defaultValue={menuName(k.id, k.label)}
+                            onKeyDown={(e) => { if (e.key === "Enter") saveLabel(k.id, e.target.value); if (e.key === "Escape") setRenamingId(null); }}
+                            onBlur={(e) => saveLabel(k.id, e.target.value)}
+                            style={{ fontSize: 13, fontWeight: 600, padding: "3px 7px", border: "2px solid var(--primary)", borderRadius: 6, width: 160 }} />
+                        ) : (
+                          <span style={{ fontSize: 13, fontWeight: 600, opacity: kh ? 0.4 : 1, textDecoration: kh ? "line-through" : "none" }}>{menuName(k.id, k.label)}</span>
+                        )}
+                        {k.cat && <span style={{ fontSize: 10, fontWeight: 700, color: "var(--primary)", background: "var(--primary-soft,#eef3ff)", borderRadius: 8, padding: "1px 6px" }}>카테고리</span>}
+                        {kh && <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--fg-4)" }}>숨김</span>}
+                        <div style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
+                          {!k.cat && <button type="button" className="btn btn-ghost btn-sm" title="이름 바꾸기"
+                            onClick={() => setRenamingId(kren ? null : k.id)}><Icon name="edit" size={11} /></button>}
+                          <button type="button" className="btn btn-ghost btn-sm" title={kh ? "다시 표시" : "숨기기"}
+                            onClick={() => toggleMenuHidden(k.id)} style={{ color: kh ? "var(--primary)" : "#dc2626" }}>
+                            {kh ? "복구" : "숨김"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              </React.Fragment>
             );})}
           </div>
         </div>

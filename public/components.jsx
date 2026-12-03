@@ -74,6 +74,34 @@ window.WV_TOPNAV = [
   { id: "grp-admin",   label: "관리",          icon: "users" },
 ];
 
+// 각 상단 메뉴 안에 들어가는 '하위 항목'(그 메뉴 드롭다운의 내용) — 관리 화면의 '하위 설정'용.
+//   id가 'cat:xxx'이면 카테고리(하위메뉴는 카테고리 목록에서 편집), 그 외는 고정 기능 메뉴.
+//   grp-data는 카테고리가 유동적이라 관리 화면에서 라이브 카테고리로 동적 생성.
+window.WV_TOPNAV_CHILDREN = {
+  "grp-ihaeng": [
+    { id: "submissions", label: "이행사항 제출" },
+    { id: "legal-checker", label: "법적의무 자동판정" },
+    { id: "tool-org-chart", label: "안전보건 조직도" },
+  ],
+  "grp-risk": [
+    { id: "cat:risk-assessment", label: "위험성평가", cat: true },
+  ],
+  "grp-sago": [
+    { id: "cat:accident-cases", label: "사고 사례 전파", cat: true },
+    { id: "industrial-accident", label: "산업재해 관리" },
+    { id: "serious-disaster", label: "중대재해처벌법 대응" },
+  ],
+  "grp-admin": [
+    { id: "manage-categories", label: "카테고리 관리" },
+    { id: "manage-banners", label: "홈 배너 관리" },
+    { id: "manage-sites", label: "사업장 관리" },
+    { id: "manage-approvals", label: "가입 승인 관리" },
+    { id: "manage-users", label: "계정 목록 관리" },
+    { id: "manage-roles", label: "권한 역할 관리" },
+  ],
+};
+
+
 const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCategories, menuOrder, menuHidden }) => {
   const myUser = currentUser || D.users.find((u) => u.role === role);
   // 카테고리는 App(라이브 목록)에서 내려주는 prop을 그대로 사용.
@@ -303,7 +331,7 @@ const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCa
 };
 
 // ─── 상단 가로 네비게이션 (사이드바 대체) — 그룹 클릭 시 아래로 펼침 ───
-const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCategories, menuOrder, menuHidden }) => {
+const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCategories, menuOrder, menuHidden, menuLabels }) => {
   const myUser = currentUser || D.users.find((u) => u.role === role);
   const categories = propCategories || [];
   const allowedMenus = new Set(
@@ -316,6 +344,9 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const roleColor = D.roles.find((r) => r.id === role)?.color;
   const hidden = new Set(Array.isArray(menuHidden) ? menuHidden : []);
   const vis = (id) => !hidden.has(id);
+  // 관리자가 바꾼 이름(menu_labels) 적용 — 없으면 기본 이름
+  const LB = (menuLabels && typeof menuLabels === "object") ? menuLabels : {};
+  const lbl = (id, fallback) => (LB[id] && String(LB[id]).trim()) || fallback;
 
   // 어느 그룹이 열려 있나 (클릭 토글). 바깥 클릭 시 닫힘.
   const [open, setOpen] = React.useState(null);
@@ -348,7 +379,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   // 카테고리: '사고 사례 전파'는 사고·재해 그룹, '위험성평가'는 별도 메뉴, 나머지는 안전보건 자료 그룹
   const ACC = "accident-cases";
   const RISK = "risk-assessment";
-  const catAllowed = categories.filter((c) => allow("cat:" + c.id));
+  const catAllowed = categories.filter((c) => allow("cat:" + c.id) && vis("cat:" + c.id));
   const dataCats = catAllowed.filter((c) => c.id !== ACC && c.id !== RISK);
   const accCat = catAllowed.find((c) => c.id === ACC);
   const riskCat = catAllowed.find((c) => c.id === RISK);
@@ -357,21 +388,22 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const goSub = (s) => { if (s.external && s.url) window.open(s.url, "_blank", "noopener,noreferrer"); else onNav(s.nav); setOpen(null); };
 
   const gIhaeng = [
-    allow("submissions") && vis("submissions") && { id: "submissions", label: can.approve ? "이행사항 제출 현황" : "이행사항 제출", go: () => onNav({ name: "submissions" }), on: on("submissions") },
-    allow("legal-checker") && vis("legal-checker") && { id: "legal-checker", label: "법적의무 자동판정", go: () => onNav({ name: "legal-checker" }), on: on("legal-checker") },
-    allow("tool-org-chart") && vis("tool-org-chart") && { id: "tool-org-chart", label: "안전보건 조직도", go: () => onNav({ name: "tool-org-chart" }), on: on("tool-org-chart") },
+    allow("submissions") && vis("submissions") && { id: "submissions", label: lbl("submissions", can.approve ? "이행사항 제출 현황" : "이행사항 제출"), go: () => onNav({ name: "submissions" }), on: on("submissions") },
+    allow("legal-checker") && vis("legal-checker") && { id: "legal-checker", label: lbl("legal-checker", "법적의무 자동판정"), go: () => onNav({ name: "legal-checker" }), on: on("legal-checker") },
+    allow("tool-org-chart") && vis("tool-org-chart") && { id: "tool-org-chart", label: lbl("tool-org-chart", "안전보건 조직도"), go: () => onNav({ name: "tool-org-chart" }), on: on("tool-org-chart") },
   ].filter(Boolean);
   const gSago = [
     accCat && { id: "cat-acc", label: accCat.name, go: () => goCat(accCat), on: catOn(accCat) },
-    ["admin", "ceo", "hs_chief", "safety"].includes(role) && vis("industrial-accident") && { id: "industrial-accident", label: "산업재해 관리", go: () => onNav({ name: "industrial-accident" }), on: on("industrial-accident") },
-    vis("serious-disaster") && { id: "serious-disaster", label: "중대재해처벌법 대응", go: () => onNav({ name: "serious-disaster" }), on: on("serious-disaster") },
+    ["admin", "ceo", "hs_chief", "safety"].includes(role) && vis("industrial-accident") && { id: "industrial-accident", label: lbl("industrial-accident", "산업재해 관리"), go: () => onNav({ name: "industrial-accident" }), on: on("industrial-accident") },
+    vis("serious-disaster") && { id: "serious-disaster", label: lbl("serious-disaster", "중대재해처벌법 대응"), go: () => onNav({ name: "serious-disaster" }), on: on("serious-disaster") },
   ].filter(Boolean);
   const gAdmin = [];
-  if (allow("manage-categories")) gAdmin.push({ id: "manage-categories", label: "카테고리 관리", go: () => onNav({ name: "manage-categories" }), on: on("manage-categories") }, { id: "manage-banners", label: "홈 배너 관리", go: () => onNav({ name: "manage-banners" }), on: on("manage-banners") });
-  if (allow("manage-sites")) gAdmin.push({ id: "manage-sites", label: "사업장 관리", go: () => onNav({ name: "manage-sites" }), on: on("manage-sites") });
-  if (allow("manage-approvals")) gAdmin.push({ id: "manage-approvals", label: "가입 승인 관리", go: () => onNav({ name: "manage-approvals" }), on: on("manage-approvals") });
-  if (allow("manage-users")) gAdmin.push({ id: "manage-users", label: "계정 목록 관리", go: () => onNav({ name: "manage-users" }), on: on("manage-users") });
-  if (allow("manage-roles")) gAdmin.push({ id: "manage-roles", label: "권한 역할 관리", go: () => onNav({ name: "manage-roles" }), on: on("manage-roles") });
+  if (allow("manage-categories") && vis("manage-categories")) gAdmin.push({ id: "manage-categories", label: lbl("manage-categories", "카테고리 관리"), go: () => onNav({ name: "manage-categories" }), on: on("manage-categories") });
+  if (allow("manage-categories") && vis("manage-banners")) gAdmin.push({ id: "manage-banners", label: lbl("manage-banners", "홈 배너 관리"), go: () => onNav({ name: "manage-banners" }), on: on("manage-banners") });
+  if (allow("manage-sites") && vis("manage-sites")) gAdmin.push({ id: "manage-sites", label: lbl("manage-sites", "사업장 관리"), go: () => onNav({ name: "manage-sites" }), on: on("manage-sites") });
+  if (allow("manage-approvals") && vis("manage-approvals")) gAdmin.push({ id: "manage-approvals", label: lbl("manage-approvals", "가입 승인 관리"), go: () => onNav({ name: "manage-approvals" }), on: on("manage-approvals") });
+  if (allow("manage-users") && vis("manage-users")) gAdmin.push({ id: "manage-users", label: lbl("manage-users", "계정 목록 관리"), go: () => onNav({ name: "manage-users" }), on: on("manage-users") });
+  if (allow("manage-roles") && vis("manage-roles")) gAdmin.push({ id: "manage-roles", label: lbl("manage-roles", "권한 역할 관리"), go: () => onNav({ name: "manage-roles" }), on: on("manage-roles") });
 
   const Group = (key, title, items) => items.length ? (
     <div className={"tn-grp" + (open === key ? " open" : "") + (items.some((x) => x.on) ? " on" : "")}>
@@ -400,12 +432,12 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     );
   };
   // '안전보건 자료': 카테고리별로 묶고, 하위메뉴가 있으면 그 아래에 들여쓰기로 표시
-  const DataGroup = () => {
+  const DataGroup = (title) => {
     if (!dataCats.length) return null;
     const active = dataCats.some((c) => catOn(c) || (getSubs(c) || []).some((s) => s.act && s.act(route)));
     return (
       <div className={"tn-grp" + (open === "data" ? " open" : "") + (active ? " on" : "")}>
-        <a className="tn-item" onClick={() => toggle("data")}>안전보건 자료 <span className="tn-car">▾</span></a>
+        <a className="tn-item" onClick={() => toggle("data")}>{title || "안전보건 자료"} <span className="tn-car">▾</span></a>
         <div className="tn-dd tn-dd-wide" onClick={(e) => e.stopPropagation()}>
           {dataCats.map((c) => {
             const subs = getSubs(c);
@@ -425,16 +457,16 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   // 최상위 메뉴 렌더 맵 — 저장된 순서(menuOrder)·숨김(menuHidden)을 '카테고리 관리'와 공유
   const TOPREND = {
     "dashboard": () => (allow("dashboard") && vis("dashboard")) ? (
-      <a className={"tn-item" + (on("dashboard") ? " on" : "")} onClick={() => { onNav({ name: "dashboard" }); setOpen(null); }}>홈</a>
+      <a className={"tn-item" + (on("dashboard") ? " on" : "")} onClick={() => { onNav({ name: "dashboard" }); setOpen(null); }}>{lbl("dashboard", "홈")}</a>
     ) : null,
-    "grp-ihaeng": () => Group("ihaeng", "이행·법령", gIhaeng),
-    "grp-risk": () => CatGroup("risk", "위험성평가", riskCat),
-    "grp-data": () => DataGroup(),
-    "grp-sago": () => Group("sago", "사고·재해", gSago),
+    "grp-ihaeng": () => Group("ihaeng", lbl("grp-ihaeng", "이행·법령"), gIhaeng),
+    "grp-risk": () => CatGroup("risk", lbl("grp-risk", "위험성평가"), riskCat),
+    "grp-data": () => DataGroup(lbl("grp-data", "안전보건 자료")),
+    "grp-sago": () => Group("sago", lbl("grp-sago", "사고·재해"), gSago),
     "safety-board": () => vis("safety-board") ? (
-      <a className={"tn-item" + (on("safety-board") ? " on" : "")} onClick={() => { onNav({ name: "safety-board" }); setOpen(null); }}>안전보건게시판</a>
+      <a className={"tn-item" + (on("safety-board") ? " on" : "")} onClick={() => { onNav({ name: "safety-board" }); setOpen(null); }}>{lbl("safety-board", "안전보건게시판")}</a>
     ) : null,
-    "grp-admin": () => Group("admin", "관리", gAdmin),
+    "grp-admin": () => Group("admin", lbl("grp-admin", "관리"), gAdmin),
   };
   const TOPIDS = (window.WV_TOPNAV || []).map((m) => m.id).filter((id) => TOPREND[id]);
   const savedOrder = Array.isArray(menuOrder) ? menuOrder.filter((id) => TOPREND[id]) : [];
