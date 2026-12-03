@@ -6,6 +6,39 @@
 
 const RG_RED = "#e8483c", RG_INK = "#191c20", RG_SUB = "#3b4149", RG_GRAY = "#6b7280";
 
+// ── 이메일용 HTML 생성(소유자가 플랫폼에 쓴 내용 그대로 → 메일에 붙여넣을 HTML) ──
+const rgEsc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const rgEmBold = (txt) => rgEsc(txt).split("\n").join("<br>").replace(/\*\*([^*]+)\*\*/g, '<b style="color:#e8483c">$1</b>');
+const buildGuideEmailHTML = (g) => {
+  const six = (g.sixWhy || []).map(r => `<tr><td width="110" valign="middle" align="center" style="border:1px solid #dbe7f3;background:#f1f6fb;padding:15px 8px;font-size:17px;font-weight:bold;color:#191c20;white-space:nowrap;">${rgEsc(r.k)}</td><td valign="middle" style="border:1px solid #dbe7f3;border-left:0;background:#ffffff;padding:15px 20px;font-size:15px;color:#3b4149;line-height:1.65;">${rgEmBold(r.v)}</td></tr>`).join("");
+  const fines = (g.fines || []).map(r => `<tr><td style="border-bottom:1px solid #e5e7eb;padding:10px 0;font-size:16px;color:#191c20;font-weight:bold;">${rgEsc(r.k)}</td><td align="right" style="border-bottom:1px solid #e5e7eb;padding:10px 0;font-size:16px;color:#e8483c;font-weight:bold;">${rgEsc(r.v)}</td></tr>`).join("");
+  const faqs = (g.faqs || []).map(f => `<tr><td style="border-bottom:1px solid #e5e7eb;padding:14px 0;"><div style="font-size:16px;font-weight:bold;color:#191c20;line-height:1.6;"><span style="color:#e8483c;">Q</span>&nbsp; ${rgEsc(f.q)}</div><div style="padding-top:5px;font-size:15px;color:#3b4149;line-height:1.65;"><span style="color:#9aa1ab;font-weight:bold;">A</span>&nbsp; ${rgEmBold(f.a)}</div>${f.basis && f.basis.trim() ? `<div style="margin-top:9px;padding:9px 13px;background:#f6f8fb;border-left:3px solid #2563eb;font-size:13px;color:#334155;line-height:1.6;"><b style="color:#2563eb;">근거</b> · ${rgEsc(f.basis)}</div>` : ""}</td></tr>`).join("");
+  const tl = (g.timeline || []).map(t => `<td width="25%" valign="top" style="padding:0 6px;"><div style="border-top:2px solid ${t.red ? "#e8483c" : "#191c20"};padding-top:8px;font-size:18px;font-weight:bold;color:${t.red ? "#e8483c" : "#191c20"};">${rgEsc(t.d)}</div><div style="font-size:13px;color:#6b7280;padding-top:2px;">${rgEsc(t.t)}</div><div style="font-size:12px;color:#9aa1ab;">${rgEsc(t.s)}</div></td>`).join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tbody><tr><td align="center">
+<table role="presentation" width="794" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:794px;background:#ffffff;font-family:'흥국씨앗 L','맑은 고딕','Malgun Gothic',sans-serif;"><tbody>
+<tr><td height="5" style="height:5px;line-height:5px;font-size:0;background:#e8483c;">&nbsp;</td></tr>
+<tr><td style="padding:40px 70px 44px;word-break:keep-all;">
+<div style="font-weight:bold;color:#e8483c;font-size:15px;">${rgEsc(g.lawRef)}</div>
+<div style="padding-top:10px;font-size:32px;font-weight:bold;color:#191c20;line-height:1.25;">${rgEsc(g.title)}</div>
+<div style="padding-top:14px;font-size:16px;color:#3b4149;line-height:1.7;">${rgEmBold(g.definition)}</div>
+${g.warning && g.warning.trim() ? `<div style="margin-top:18px;padding:16px 18px;background:#fff5f4;border:1px solid #f6c9c4;border-radius:10px;font-size:16px;color:#191c20;line-height:1.6;">${rgEmBold(g.warning)}</div>` : ""}
+<div style="padding:40px 0 14px;font-size:23px;font-weight:bold;color:#191c20;">위험성평가, 이렇게 하세요</div>
+<div style="font-size:15px;color:#3b4149;line-height:1.6;padding-bottom:14px;">${rgEmBold(g.sixIntro)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tbody>${six}</tbody></table>
+<div style="padding:40px 0 14px;font-size:23px;font-weight:bold;color:#191c20;">과태료 적용 안내</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border-top:1px solid #e5e7eb;"><tbody>${fines}</tbody></table>
+${g.finesNote ? `<div style="padding-top:8px;font-size:13px;color:#6b7280;line-height:1.6;">${rgEsc(g.finesNote)}</div>` : ""}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:26px;table-layout:fixed;"><tbody><tr>${tl}</tr></tbody></table>
+<div style="padding:42px 0 14px;font-size:23px;font-weight:bold;color:#191c20;">자주 묻는 질문</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border-top:1px solid #191c20;"><tbody>${faqs}</tbody></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border-top:1px solid #e5e7eb;margin-top:34px;"><tbody><tr>
+<td style="padding-top:8px;font-size:13px;color:#9aa1ab;line-height:1.5;">${rgEsc(g.footer)}</td>
+<td align="right" valign="middle" style="padding-top:8px;font-size:14px;font-weight:bold;color:#191c20;white-space:nowrap;">(주)윌앤비전</td>
+</tr></tbody></table>
+</td></tr></tbody></table>
+</td></tr></tbody></table>`;
+};
+
 // **강조** → 빨간 굵은 글씨 / 줄바꿈(\n) 반영
 const rgBold = (txt) => {
   const out = [];
@@ -120,6 +153,7 @@ const RiskGuideView = ({ onNav, currentUser, role }) => {
   const [g, setG] = React.useState(RG_DEFAULT);
   const [openFaq, setOpenFaq] = React.useState(null);   // 펼친 FAQ index
   const [editing, setEditing] = React.useState(false);
+  const [exporting, setExporting] = React.useState(false);   // 이메일 HTML 내보내기
 
   React.useEffect(() => {
     fetch("/api/settings/risk_guide").then(r => r.json())
@@ -135,7 +169,12 @@ const RiskGuideView = ({ onNav, currentUser, role }) => {
     <div className="content" style={{ maxWidth: 860 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div className="bcr" onClick={() => onNav({ name: "dashboard" })}><Icon name="arrow-left" size={14} /> 대시보드</div>
-        {canEdit && <button className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}><Icon name="edit" size={13} /> 수정</button>}
+        {canEdit && (
+          <div style={{ display: "flex", gap: 6 }}>
+            <button className="btn btn-secondary btn-sm" onClick={() => setExporting(true)} title="이 내용을 메일에 붙여넣을 HTML로 복사">📧 이메일용 HTML</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}><Icon name="edit" size={13} /> 수정</button>
+          </div>
+        )}
       </div>
       <div style={{ background: "#fff", border: "1px solid var(--line)", borderRadius: 14, overflow: "hidden", boxShadow: "var(--shadow)" }}>
         <div style={{ height: 5, background: RG_RED }} />
@@ -219,6 +258,40 @@ const RiskGuideView = ({ onNav, currentUser, role }) => {
       </div>
 
       {editing && <RiskGuideEditor initial={g} onClose={() => setEditing(false)} onSaved={(ng) => { setG(ng); setEditing(false); }} />}
+      {exporting && <RiskGuideExport html={buildGuideEmailHTML(g)} onClose={() => setExporting(false)} />}
+    </div>
+  );
+};
+
+// ── 이메일용 HTML 내보내기 모달(복사) ──
+const RiskGuideExport = ({ html, onClose }) => {
+  const ref = React.useRef(null);
+  const [copied, setCopied] = React.useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(html); setCopied(true); setTimeout(() => setCopied(false), 2000); }
+    catch (e) {
+      try { if (ref.current) { ref.current.select(); document.execCommand("copy"); setCopied(true); setTimeout(() => setCopied(false), 2000); } } catch (_) {}
+    }
+  };
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 720, width: "95%", maxHeight: "88vh", display: "flex", flexDirection: "column" }}>
+        <div className="modal-hd">
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>이메일용 HTML</h2>
+          <button onClick={onClose} style={{ border: "none", background: "none", fontSize: 22, cursor: "pointer", color: "var(--fg-3)" }}>×</button>
+        </div>
+        <div style={{ padding: "0 20px 10px", overflowY: "auto", flex: 1 }}>
+          <div style={{ fontSize: 13, color: "var(--fg-2)", background: "var(--bg-sunk)", borderRadius: 8, padding: "10px 12px", margin: "4px 0 10px", lineHeight: 1.65 }}>
+            지금 이 페이지 내용 그대로를 <b>메일에 붙여넣을 HTML</b>로 만들었습니다. 아래 <b>「복사」</b>를 누르고, 메일 작성창의 <b>HTML(원본) 모드</b>에 붙여넣으세요.
+          </div>
+          <textarea ref={ref} readOnly value={html} onFocus={e => e.target.select()}
+            style={{ width: "100%", height: 300, boxSizing: "border-box", border: "1px solid var(--line)", borderRadius: 8, padding: 10, fontSize: 12, fontFamily: "monospace", lineHeight: 1.5, resize: "vertical", color: "var(--fg)" }} />
+        </div>
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", padding: "12px 20px", borderTop: "1px solid var(--line)" }}>
+          <button className="btn btn-secondary" onClick={onClose}>닫기</button>
+          <button className="btn btn-primary" onClick={copy}>{copied ? "✓ 복사됨" : "복사"}</button>
+        </div>
+      </div>
     </div>
   );
 };
@@ -409,4 +482,4 @@ const SiteOpenDateView = ({ onNav }) => {
   );
 };
 
-Object.assign(window, { RiskGuideView, RiskGuideEditor, SiteOpenDateLookup, SiteOpenDateView });
+Object.assign(window, { RiskGuideView, RiskGuideEditor, RiskGuideExport, SiteOpenDateLookup, SiteOpenDateView });
