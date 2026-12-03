@@ -206,6 +206,11 @@ window.WV_SUB = {
       };
     }
     const cid = item.targetCat || c.id; // board
+    // 위험성평가 '게시판 보기'는 안내문 페이지('위험성평가란?')로 연결
+    if (cid === "risk-assessment" && !item.targetCat) {
+      const rlabel = (item.label && item.label !== "게시판 보기") ? item.label : "위험성평가란?";
+      return { label: rlabel, nav: { name: "risk-guide" }, act: (r) => r.name === "risk-guide" };
+    }
     // ⚠ 다른 카테고리 게시판 링크(targetCat 지정)는 저장된 label이 '추가 당시 이름 스냅샷'이라
     //    카테고리명을 바꾸면 옛 이름이 그대로 남는다(호버=옛이름 / 클릭=새이름 불일치).
     //    → 라이브 카테고리 목록에서 현재 이름을 찾아 항상 최신으로 표시(스냅샷보다 우선).
