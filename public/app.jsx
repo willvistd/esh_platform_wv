@@ -1285,9 +1285,9 @@ function App() {
     : currentUser;
 
   return (
-    <div className="app" data-mood={t.mood} data-dark={t.dark} data-sidebar={t.sidebarPos}
+    <div className="app has-topnav" data-mood={t.mood} data-dark={t.dark}
          style={{ "--fs": `${t.fontSize}px` }}>
-      <Sidebar route={route} onNav={onNav} role={role} currentUser={displayUser} onLogout={logout} categories={liveCategories} menuOrder={menuOrder} menuHidden={menuHidden} />
+      <TopNav route={route} onNav={onNav} role={role} currentUser={displayUser} onLogout={logout} categories={liveCategories} menuOrder={menuOrder} menuHidden={menuHidden} />
       <main className="main">
         {previewing && (
           <div className="preview-banner">

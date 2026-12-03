@@ -290,6 +290,89 @@ const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCa
 
 };
 
+// ─── 상단 가로 네비게이션 (사이드바 대체) ───
+const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCategories, menuOrder, menuHidden }) => {
+  const myUser = currentUser || D.users.find((u) => u.role === role);
+  const categories = propCategories || [];
+  const allowedMenus = new Set(
+    (currentUser?.menuOverrides && currentUser.menuOverrides.length > 0)
+      ? currentUser.menuOverrides : (D.roleMenus[role] || [])
+  );
+  const allow = (id) => allowedMenus.has(id) || (id.startsWith("cat:") && allowedMenus.has("cat:board-docs"));
+  const on = (n) => route.name === n;
+  const can = D.can[role] || D.can["staff"];
+  const roleColor = D.roles.find((r) => r.id === role)?.color;
+
+  // 고정 메뉴(권한/순서/숨김 반영)
+  const fixed = {
+    dashboard: { label: "홈", go: () => onNav({ name: "dashboard" }), on: on("dashboard"), show: allow("dashboard") },
+    submissions: { label: can.approve ? "이행사항 제출 현황" : "이행사항 제출", go: () => onNav({ name: "submissions" }), on: on("submissions"), show: allow("submissions") },
+    "legal-checker": { label: "법적의무 자동판정", go: () => onNav({ name: "legal-checker" }), on: on("legal-checker"), show: allow("legal-checker") },
+    "tool-org-chart": { label: "안전보건 조직도", go: () => onNav({ name: "tool-org-chart" }), on: on("tool-org-chart"), show: allow("tool-org-chart") },
+    "industrial-accident": { label: "산업재해 관리", go: () => onNav({ name: "industrial-accident" }), on: on("industrial-accident"), show: ["admin", "ceo", "hs_chief", "safety"].includes(role) },
+    "serious-disaster": { label: "중대재해처벌법 대응", go: () => onNav({ name: "serious-disaster" }), on: on("serious-disaster"), show: true },
+    "safety-board": { label: "안전보건게시판", go: () => onNav({ name: "safety-board" }), on: on("safety-board"), show: true },
+  };
+  const DEFAULT = (window.WV_MENU_DEFS || []).map((m) => m.id);
+  const ord = Array.isArray(menuOrder) && menuOrder.length ? menuOrder : DEFAULT;
+  const hidden = new Set(Array.isArray(menuHidden) ? menuHidden : []);
+  const fixedIds = [...ord.filter((id) => fixed[id]), ...DEFAULT.filter((id) => !ord.includes(id))]
+    .filter((id) => fixed[id] && fixed[id].show && !hidden.has(id));
+
+  const catItems = categories.filter((c) => allow("cat:" + c.id));
+  const adminLinks = [];
+  if (allow("manage-categories")) { adminLinks.push(["manage-categories", "카테고리 관리"], ["manage-banners", "홈 배너 관리"]); }
+  if (allow("manage-sites")) adminLinks.push(["manage-sites", "사업장 관리"]);
+  if (allow("manage-approvals")) adminLinks.push(["manage-approvals", "가입 승인 관리"]);
+  if (allow("manage-users")) adminLinks.push(["manage-users", "계정 목록 관리"]);
+  if (allow("manage-roles")) adminLinks.push(["manage-roles", "권한 역할 관리"]);
+  const adminOn = adminLinks.some(([n]) => on(n));
+
+  return (
+    <header className="tn">
+      <div className="tn-top">
+        <div className="tn-brand" onClick={() => onNav({ name: "dashboard" })}>
+          <img src="assets/logo-will-vision2.png" alt="윌앤비전" />
+          <b>윌앤비전 통합 안전보건 플랫폼</b>
+        </div>
+        <div className="tn-user">
+          <div className="tn-user-av" style={{ background: roleColor }}>{myUser?.name?.[0] || "U"}</div>
+          <div className="tn-user-tx">
+            <span className="tn-user-nm">{myUser?.name || "—"}</span>
+            <span className="tn-user-rl">{D.roles.find((r) => r.id === role)?.name}</span>
+          </div>
+          {onLogout && <button className="tn-logout" title="로그아웃" onClick={onLogout}><Icon name="external-link" size={14} /></button>}
+        </div>
+      </div>
+      <nav className="tn-menu">
+        <div className="tn-in">
+          {fixedIds.map((id) => (
+            <a key={id} className={"tn-item" + (fixed[id].on ? " on" : "")} onClick={fixed[id].go}>{fixed[id].label}</a>
+          ))}
+          {catItems.length > 0 && (
+            <div className={"tn-grp" + (on("category") ? " on" : "")}>
+              <a className="tn-item">안전보건 자료 <span className="tn-car">▾</span></a>
+              <div className="tn-dd">
+                {catItems.map((c) => (
+                  <a key={c.id} onClick={() => (c.type === "link" && c.url) ? window.open(c.url, "_blank", "noopener,noreferrer") : onNav({ name: "category", id: c.id })}>{c.name}</a>
+                ))}
+              </div>
+            </div>
+          )}
+          {adminLinks.length > 0 && (
+            <div className={"tn-grp" + (adminOn ? " on" : "")}>
+              <a className="tn-item">관리 <span className="tn-car">▾</span></a>
+              <div className="tn-dd">
+                {adminLinks.map(([n, l]) => <a key={n} onClick={() => onNav({ name: n })}>{l}</a>)}
+              </div>
+            </div>
+          )}
+        </div>
+      </nav>
+    </header>
+  );
+};
+
 const NavLink = ({ active, icon, onClick, children, style }) =>
 <div className={"sb-link" + (active ? " active" : "")} onClick={onClick} style={style}>
     {icon && <Icon name={icon} size={16} className="sb-link-ico" />}
@@ -836,4 +919,4 @@ const MyProfileModal = ({ currentUser, roleInfo, onClose, onUpdate, onActorSaved
   );
 };
 
-Object.assign(window, { LogoMark, Sidebar, NavLink, PrintButton, TopBar, MyProfileModal, PriorityChip, TypeChip, StatusChip, CAT_ICON, dDay, KOSHORTDATE });
+Object.assign(window, { LogoMark, Sidebar, TopNav, NavLink, PrintButton, TopBar, MyProfileModal, PriorityChip, TypeChip, StatusChip, CAT_ICON, dDay, KOSHORTDATE });
