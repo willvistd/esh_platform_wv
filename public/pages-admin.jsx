@@ -1147,6 +1147,8 @@ const CategorySubmenuInline = ({ cat, list, cats, onChange, onSave, saving, msg 
 };
 
 // ─── 카테고리 관리 (관리자)
+// 상단 메뉴로 올라간 카테고리 — 하단 '카테고리' 목록에선 숨기고, 위 '상단 메뉴 순서'에서 관리
+const PROMOTED_TOP = ["risk-assessment", "worker-feedback"];
 const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMenuHiddenChange, onMenuLabelsChange }) => {
   const D = window.WV_DATA;
   const [cats, setCats] = React.useState(D.categories);
@@ -1252,7 +1254,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   // 상단 메뉴의 하위 항목 목록(grp-data는 라이브 카테고리로 동적 생성)
   const childrenOf = (topId) => {
     if (topId === "grp-data") {
-      return cats.filter(c => c.id !== "accident-cases" && c.id !== "risk-assessment")
+      return cats.filter(c => c.id !== "accident-cases" && c.id !== "risk-assessment" && c.id !== "worker-feedback")
         .map(c => ({ id: "cat:" + c.id, label: c.name, cat: true }));
     }
     return (window.WV_TOPNAV_CHILDREN && window.WV_TOPNAV_CHILDREN[topId]) || [];
@@ -1432,9 +1434,25 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
                 <div style={{ padding: "6px 16px 12px 44px", background: "var(--bg-sunk)", borderBottom: "1px solid var(--line)" }}>
                   <div style={{ fontSize: 11.5, color: "var(--fg-3)", margin: "4px 0 8px" }}>
                     「{menuName(m.id, m.label)}」 메뉴 안에 들어가는 항목입니다. 숨기면 이 메뉴 드롭다운에서 빠집니다.
-                    {kids.some(k => k.cat) && " (카테고리 항목의 세부 하위메뉴는 아래 '카테고리' 목록에서 편집)"}
                   </div>
+                  {/* 상단 메뉴로 올라온 카테고리는 여기서 하위메뉴를 직접 편집 */}
+                  {kids.filter(k => k.cat).map(k => {
+                    const catId = k.id.replace(/^cat:/, "");
+                    const c = cats.find(x => x.id === catId);
+                    if (!c || !PROMOTED_TOP.includes(catId)) return null;
+                    const list = subListFor(c);
+                    if (!list.length) return null;
+                    return (
+                      <div key={"ed-" + catId} style={{ border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg-elev)", marginBottom: 8, overflow: "hidden" }}>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: "var(--fg-2)", padding: "8px 12px", borderBottom: "1px solid var(--line)" }}>「{c.name}」 하위메뉴 편집</div>
+                        <CategorySubmenuInline cat={c} list={list} cats={cats}
+                          onChange={(newList) => setSubList(c.id, newList)} onSave={saveSubs} saving={subSaving} msg={subMsg} />
+                      </div>
+                    );
+                  })}
                   {kids.map(k => {
+                    // 상단 메뉴로 올라온 카테고리는 위 편집기로 관리하므로 중복 행 숨김
+                    if (k.cat && PROMOTED_TOP.includes(k.id.replace(/^cat:/, ""))) return null;
                     const kh = menuHidden.includes(k.id);
                     const kren = renamingId === k.id;
                     return (
@@ -1476,7 +1494,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
           borderBottom: "1px solid var(--line)", background: "var(--bg-sunk)",
           display: "flex", justifyContent: "space-between", alignItems: "center",
         }}>
-          <span>💡 좌측 핸들(<span style={{ fontFamily: "monospace" }}>⋮⋮</span>)을 잡아 끌어 순서를 변경하세요. 변경 즉시 자동 저장됩니다.</span>
+          <span>💡 좌측 핸들(<span style={{ fontFamily: "monospace" }}>⋮⋮</span>)을 잡아 끌어 순서를 변경하세요. 변경 즉시 자동 저장됩니다. <span style={{ color: "var(--fg-4)" }}>· 위험성평가·종사자 의견 청취는 상단 메뉴로 올라가 위 「상단 메뉴 순서」에서 관리합니다.</span></span>
           {reorderSaving && <span style={{ color: "var(--primary)" }}>저장 중…</span>}
         </div>
         <div className="cat-mng-hd">
@@ -1486,6 +1504,8 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
           <div>액션</div>
         </div>
         {cats.map((c, i) => {
+          // 상단 메뉴로 올라간 카테고리(위험성평가·종사자 의견 청취)는 이 목록에서 숨김 → 위 '상단 메뉴 순서'에서 관리
+          if (PROMOTED_TOP.includes(c.id)) return null;
           const isDragging = dragIndex === i;
           const isDropTarget = dragOverIndex === i && dragIndex !== null && dragIndex !== i;
           const subCount = subListFor(c).length;
