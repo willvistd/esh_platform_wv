@@ -151,6 +151,8 @@ const Dashboard = ({ role, currentUser, onNav }) => {
 
   return (
     <div className="content dash-page">
+      {/* ─── 홈 공지 배너 (관리자 직접 입력) ─── */}
+      {window.HomeBanner && <HomeBanner onNav={onNav} />}
       {/* ─── HERO ─── */}
       <section className="dash-hero">
         <div>

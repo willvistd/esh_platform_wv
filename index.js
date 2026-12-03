@@ -278,6 +278,20 @@ async function initDB() {
       key TEXT PRIMARY KEY,
       value TEXT
     );
+    -- 홈 공지 배너(관리자 직접 입력) — 제목·내용·색·링크·노출기간
+    CREATE TABLE IF NOT EXISTS banners (
+      id SERIAL PRIMARY KEY,
+      title TEXT,
+      body TEXT,
+      color TEXT DEFAULT 'blue',
+      "linkRoute" TEXT,
+      "linkLabel" TEXT,
+      "startAt" TEXT,
+      "endAt" TEXT,
+      "sortOrder" INTEGER DEFAULT 0,
+      active BOOLEAN DEFAULT true,
+      "createdAt" TEXT
+    );
     CREATE TABLE IF NOT EXISTS safety_board (
       id SERIAL PRIMARY KEY,
       title TEXT,
@@ -2650,6 +2664,48 @@ app.put('/api/categories/:id', async (req, res) => {
 app.delete('/api/categories/:id', async (req, res) => {
   await pool.query('DELETE FROM categories WHERE id = $1', [req.params.id]);
   res.json({ success: true });
+});
+
+// ── 홈 공지 배너 (관리자 직접 입력) ──
+app.get('/api/banners', async (req, res) => {
+  try {
+    const r = await pool.query('SELECT * FROM banners ORDER BY "sortOrder" ASC, id DESC');
+    res.json({ banners: r.rows });
+  } catch (e) { console.error('GET /api/banners 오류:', e); res.status(500).json({ error: e.message }); }
+});
+app.post('/api/banners', async (req, res) => {
+  if (deny(isAdminLevel(req), res, '배너 관리는 관리자·안전관리자만 가능합니다.')) return;
+  try {
+    const { title, body, color, linkRoute, linkLabel, startAt, endAt, sortOrder, active } = req.body;
+    const r = await pool.query(
+      `INSERT INTO banners (title, body, color, "linkRoute", "linkLabel", "startAt", "endAt", "sortOrder", active, "createdAt")
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW()::TEXT) RETURNING *`,
+      [title||'', body||'', color||'blue', linkRoute||'', linkLabel||'', startAt||'', endAt||'',
+       Number.isFinite(+sortOrder)?+sortOrder:0, active===false?false:true]
+    );
+    res.json({ success: true, banner: r.rows[0] });
+  } catch (e) { console.error('POST /api/banners 오류:', e); res.status(500).json({ error: e.message }); }
+});
+app.put('/api/banners/:id', async (req, res) => {
+  if (deny(isAdminLevel(req), res, '배너 관리는 관리자·안전관리자만 가능합니다.')) return;
+  try {
+    const { title, body, color, linkRoute, linkLabel, startAt, endAt, sortOrder, active } = req.body;
+    const r = await pool.query(
+      `UPDATE banners SET title=$1, body=$2, color=$3, "linkRoute"=$4, "linkLabel"=$5, "startAt"=$6, "endAt"=$7, "sortOrder"=$8, active=$9
+       WHERE id=$10 RETURNING *`,
+      [title||'', body||'', color||'blue', linkRoute||'', linkLabel||'', startAt||'', endAt||'',
+       Number.isFinite(+sortOrder)?+sortOrder:0, active===false?false:true, req.params.id]
+    );
+    if (r.rowCount === 0) return res.status(404).json({ error: '해당 배너가 없습니다.' });
+    res.json({ success: true, banner: r.rows[0] });
+  } catch (e) { console.error('PUT /api/banners 오류:', e); res.status(500).json({ error: e.message }); }
+});
+app.delete('/api/banners/:id', async (req, res) => {
+  if (deny(isAdminLevel(req), res, '배너 관리는 관리자·안전관리자만 가능합니다.')) return;
+  try {
+    await pool.query('DELETE FROM banners WHERE id=$1', [req.params.id]);
+    res.json({ success: true });
+  } catch (e) { console.error('DELETE /api/banners 오류:', e); res.status(500).json({ error: e.message }); }
 });
 
 // ── 앱 설정 저장소 (key-value JSON). 하위메뉴 이름/순서/표시여부 등 ──
