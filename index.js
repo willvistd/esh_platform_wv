@@ -3352,7 +3352,7 @@ app.post('/api/sites/bulk', async (req, res) => {
         try {
           const fields = [['name', name], ['manager', r.manager], ['openNo', r.openNo], ['mgmtNo', r.mgmtNo],
                           ['workType', r.workType], ['contractType', r.contractType], ['address', r.address],
-                          ['startAt', r.startAt], ['status', r.status]];
+                          ['startAt', r.startAt], ['openDate', r.openDate], ['status', r.status]];
           const sets = [], vals = [];
           for (const [col, v] of fields) { const t = String(v == null ? '' : v).trim(); if (t) { vals.push(t); sets.push(`"${col}" = $${vals.length}`); } }
           if (updateExisting && r.hqId) { vals.push(r.hqId); sets.push(`"hqId" = $${vals.length}`); }
@@ -3375,7 +3375,7 @@ app.post('/api/sites/bulk', async (req, res) => {
           }
           // 컬럼명은 코드에 고정(사용자 입력 아님). 업로드 값이 비어있지 않은 것만 반영.
           const fields = [['openNo', r.openNo], ['mgmtNo', r.mgmtNo], ['workType', r.workType],
-                          ['contractType', r.contractType], ['address', r.address], ['startAt', r.startAt]];
+                          ['contractType', r.contractType], ['address', r.address], ['startAt', r.startAt], ['openDate', r.openDate]];
           const sets = [], vals = [];
           for (const [col, v] of fields) { const t = String(v == null ? '' : v).trim(); if (t) { vals.push(t); sets.push(`"${col}" = $${vals.length}`); } }
           if (sets.length) {
@@ -3389,12 +3389,12 @@ app.post('/api/sites/bulk', async (req, res) => {
       try {
         await pool.query(
           `INSERT INTO sites (name, region, client, manager, phone, status, "hqId", address, "expiresAt",
-            "orgType", "affiliateName", "mgmtNo", "openNo", "workType", "contractType", "startAt")
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+            "orgType", "affiliateName", "mgmtNo", "openNo", "workType", "contractType", "startAt", "openDate")
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
           [name, r.region || '', r.client || '', r.manager || '', r.phone || '', r.status || 'active',
            r.hqId || null, r.address || '', r.expiresAt || null,
            r.orgType || '본사', r.affiliateName || '', applyDefaultMgmtNo(r.hqId, r.mgmtNo, wvSet), r.openNo || '',
-           r.workType || '', r.contractType || '', r.startAt || null]
+           r.workType || '', r.contractType || '', r.startAt || null, r.openDate || null]
         );
         // 같은 배치 내 뒤 행이 또 추가하지 않도록 등록
         const nk = norm(name), sk = strip(name);
