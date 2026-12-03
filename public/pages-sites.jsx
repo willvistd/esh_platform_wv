@@ -1293,7 +1293,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
       name, manager: f.manager || "", hqId: hq.id,
       orgType: f.orgType || "본사", affiliateName: f.affiliateName || "",
       contractType: f.contractType || "", workType: f.workType || "", address: f.address || "",
-      mgmtNo: f.mgmtNo || "", openNo: f.openNo || "", startAt: f.startAt || "",
+      mgmtNo: f.mgmtNo || "", openNo: f.openNo || "", startAt: f.startAt || "", openDate: f.openDate || "",
       region: f.region || regionFromAddress(f.address || ""), client: f.client || "", phone: f.phone || "",
       status,
       _hqName: hqName, _hqMatched: hq.matched, _hqResolved: hq.name || "",
@@ -1335,37 +1335,67 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
     setRows(out);
   };
 
+  // 날짜 셀 → YYYY-MM-DD (Date 객체/여러 문자열 형식 모두 처리)
+  const fmtDate = (v) => {
+    if (v == null || v === "") return "";
+    if (v instanceof Date && !isNaN(v)) { const z = (n) => String(n).padStart(2, "0"); return v.getFullYear() + "-" + z(v.getMonth() + 1) + "-" + z(v.getDate()); }
+    const s = String(v).trim().replace(/[.\/]/g, "-").replace(/-+/g, "-").replace(/-$/, "");
+    const m = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+    return String(v).trim();
+  };
+
   const parseFile = async (file) => {
     setError(""); setResult(null); setRows([]); setDupAck(false); setFileName(file.name);
     try {
       if (typeof XLSX === "undefined") { setError("엑셀 파서(XLSX)가 로드되지 않았습니다. 새로고침 후 다시 시도해주세요."); return; }
       const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: "array" });
+      const wb = XLSX.read(buf, { type: "array", cellDates: true });
       const ws = wb.Sheets[wb.SheetNames[0]];
-      const json = XLSX.utils.sheet_to_json(ws, { defval: "", raw: false });
-      if (!json.length) { setError("첫 시트에서 데이터를 찾지 못했습니다."); return; }
+      // 배열(행) 형태로 읽어 '진짜 머리글 행'을 직접 찾는다 → 맨 위 제목 줄이 있어도 안전,
+      // '사업장명(지점명)'처럼 괄호가 붙은 열 이름도 인식한다.
+      const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: false, blankrows: false });
+      if (!aoa.length) { setError("첫 시트에서 데이터를 찾지 못했습니다."); return; }
+      let hi = aoa.findIndex((row) => Array.isArray(row) && row.some((c) => { const n = norm(c); return n.includes("사업장명") || n === "사업장"; }));
+      if (hi < 0) hi = 0;
+      const H = (aoa[hi] || []).map((c) => norm(c));
+      const find = (fn) => H.findIndex(fn);
+      const idx = {
+        id: find((h) => h === "id"),
+        name: (() => { let i = find((h) => h.includes("사업장명")); if (i < 0) i = find((h) => h === "사업장" || (h.includes("사업장") && !h.includes("주소") && !h.includes("관리번호") && !h.includes("개시") && !h.includes("코드") && !h.includes("변경"))); return i; })(),
+        hq: find((h) => h === "본부" || h.includes("소속본부") || h.includes("소속부서") || h.includes("본부명")),
+        manager: find((h) => h === "담당자" || h.includes("사업부담당")),
+        orgType: find((h) => h === "구분"),
+        contractType: find((h) => h.includes("계약형태") || h.includes("파견도급")),
+        workType: find((h) => h.includes("업무내용")),
+        address: find((h) => h.includes("주소")),
+        mgmtNo: find((h) => h.includes("관리번호")),
+        openNo: find((h) => h.includes("개시번호")),
+        startAt: find((h) => h.includes("계약시작일") || h === "시작일"),
+        openDate: find((h) => h.includes("사업개시일자") || (h.includes("개시일") && !h.includes("번호"))),
+        region: find((h) => h === "지역"),
+        client: find((h) => h.includes("고객사")),
+        status: find((h) => h === "상태"),
+      };
+      if (idx.name < 0) { setError("'사업장명' 열을 찾지 못했습니다. 파일의 머리글(사업장명·담당자·본부 등)이 있는지 확인하세요."); return; }
+      const g = (row, i) => (i >= 0 && i < row.length && row[i] != null) ? String(row[i]).trim() : "";
       const seen = new Set();
-      const mapped = json.map((r) => {
-        const idRaw = pick(r, ["ID", "id", "관리ID", "사업장ID"]);
-        return buildRow({
-          id: /^\d+$/.test(String(idRaw).trim()) ? parseInt(idRaw) : null,
-          name: pick(r, ["사업장명", "사업장", "name"]),
-          hqName: pick(r, ["본부", "소속본부", "소속", "소속부서", "hq", "본부명"]),
-          manager: pick(r, ["담당자", "사업부담당자", "manager"]),
-          orgType: pick(r, ["구분", "orgtype"]),
-          affiliateName: pick(r, ["계열사명", "affiliatename"]),
-          contractType: pick(r, ["계약형태", "파견도급", "파견/도급구분", "contracttype"]),
-          workType: pick(r, ["업무내용", "worktype"]),
-          address: pick(r, ["주소", "주소지", "사업장주소지", "address"]),
-          mgmtNo: pick(r, ["관리번호", "사업장관리번호", "mgmtno"]),
-          openNo: pick(r, ["개시번호", "사업개시번호", "openno"]),
-          startAt: pick(r, ["시작일", "계약시작일", "startat"]),
-          region: pick(r, ["지역", "region"]),
-          client: pick(r, ["고객사", "client"]),
-          phone: pick(r, ["전화", "연락처", "전화번호", "phone"]),
-          status: pick(r, ["상태", "status"]),
-        }, seen);
-      });
+      const mapped = [];
+      for (let li = hi + 1; li < aoa.length; li++) {
+        const row = aoa[li]; if (!Array.isArray(row)) continue;
+        const name = g(row, idx.name);
+        if (!name || /재직자|사업종료|육아휴직|출산휴가/.test(name) || /^[*※]/.test(name)) continue;
+        const idRaw = g(row, idx.id);
+        mapped.push(buildRow({
+          id: /^\d+$/.test(idRaw) ? parseInt(idRaw) : null,
+          name, hqName: g(row, idx.hq), manager: g(row, idx.manager),
+          orgType: g(row, idx.orgType), contractType: g(row, idx.contractType),
+          workType: g(row, idx.workType), address: g(row, idx.address),
+          mgmtNo: g(row, idx.mgmtNo), openNo: g(row, idx.openNo),
+          startAt: fmtDate(g(row, idx.startAt)), openDate: fmtDate(g(row, idx.openDate)),
+          region: g(row, idx.region), client: g(row, idx.client), status: g(row, idx.status),
+        }, seen));
+      }
+      if (!mapped.length) { setError("등록할 사업장 데이터를 찾지 못했습니다. (머리글 아래에 데이터가 있는지 확인)"); return; }
       setRows(mapped);
     } catch (e) {
       setError("파일을 읽는 중 오류: " + e.message);
@@ -1415,8 +1445,8 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
             <>
               <div style={{ fontSize: 13, color: "var(--fg-2)", marginBottom: 10, lineHeight: 1.6 }}>
                 <b>.xlsx</b> 또는 <b>.csv</b> 파일을 올리면 첫 시트를 읽어 미리보기 후 등록합니다.<br />
-                인식 컬럼: <span className="mono" style={{ fontSize: 11 }}>사업장명 · 담당자 · 본부 · 구분 · 계약형태 · 업무내용 · 주소 · 관리번호 · 개시번호 · 시작일 · 상태</span><br />
-                <span style={{ color: "var(--fg-3)" }}>※ 이미 있는 사업장명은 자동으로 건너뜁니다. '본부'는 이름이 비슷한 기존 본부로 매칭됩니다.</span>
+                인식 컬럼: <span className="mono" style={{ fontSize: 11 }}>ID · 사업장명 · 담당자 · 본부 · 구분 · 계약형태 · 업무내용 · 주소 · 관리번호 · 개시번호 · 개시일자 · 시작일 · 상태</span><br />
+                <span style={{ color: "var(--fg-3)" }}>※ 맨 위 제목 줄이나 '사업장명(지점명)'처럼 괄호가 붙은 머리글도 자동 인식합니다. <b>ID가 있으면 그 사업장을 정확히 갱신</b>(중복·삭제 없음). 이미 있는 사업장명은 자동으로 건너뜁니다.</span>
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
