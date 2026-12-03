@@ -103,6 +103,8 @@ const IndustrialAccidentView = ({ onNav, currentUser, role }) => {
   const [loading, setLoading] = React.useState(true);
   const [expandedId, setExpandedId] = React.useState(null);
   const [editing, setEditing] = React.useState(null);   // null | "new" | accidentObj
+  const [broadcasts, setBroadcasts] = React.useState([]);   // 사고 사례 전파된 재해 [{id, sourceAccidentId}]
+  const [broadcasting, setBroadcasting] = React.useState(null);  // 전파 모달 대상 재해
   // 필터
   const [fHq, setFHq] = React.useState("전체");
   const [fType, setFType] = React.useState("전체");
@@ -120,9 +122,11 @@ const IndustrialAccidentView = ({ onNav, currentUser, role }) => {
       window.WV_API.getSites ? window.WV_API.getSites() : Promise.resolve([]),
       window.WV_API.getHQs ? window.WV_API.getHQs() : Promise.resolve([]),
       window.WV_API.getHeadcounts ? window.WV_API.getHeadcounts() : Promise.resolve([]),
-    ]).then(([acc, siteData, hqData, hc]) => {
+      window.WV_API.getAccidentBroadcasts ? window.WV_API.getAccidentBroadcasts() : Promise.resolve([]),
+    ]).then(([acc, siteData, hqData, hc, bc]) => {
       setList((acc && acc.accidents) || []);
       setCanWrite(!!(acc && acc.canWrite));
+      setBroadcasts(Array.isArray(bc) ? bc : []);
       const roster = !!(acc && acc.canSeeRoster);
       setCanSeeRoster(roster);
       // 명단 접근권이 없는 사용자가 '재해 대장' 탭에 있으면 대시보드로 이동
@@ -135,6 +139,7 @@ const IndustrialAccidentView = ({ onNav, currentUser, role }) => {
   }, []);
   React.useEffect(() => { reload(); }, [reload]);
 
+  const bcSet = React.useMemo(() => new Set(broadcasts.map(b => String(b.sourceAccidentId))), [broadcasts]);
   const siteMap = React.useMemo(() => {
     const m = {}; sites.forEach(s => { m[String(s.id)] = s; }); return m;
   }, [sites]);
@@ -392,9 +397,18 @@ const IndustrialAccidentView = ({ onNav, currentUser, role }) => {
                             <IADetail label="작성일" v={iaDatePart(a.createdAt)} />
                           </div>
                           {canWrite && (
-                            <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+                            <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
                               <button className="btn btn-secondary btn-sm" onClick={(e) => { e.stopPropagation(); setEditing(a); }}><Icon name="edit" size={13} /> 수정</button>
                               <button className="btn btn-sm" style={{ color: "#b91c1c", border: "1px solid #fecaca", background: "#fff" }} onClick={(e) => { e.stopPropagation(); del(a); }}>삭제</button>
+                              <span style={{ flex: 1 }} />
+                              {bcSet.has(String(a.id)) ? (
+                                <>
+                                  <span style={{ alignSelf: "center", fontSize: 11.5, fontWeight: 700, color: "#15803d" }}>● 사고 사례 전파됨</span>
+                                  <button className="btn btn-sm" style={{ border: "1px solid var(--line)", background: "#fff" }} onClick={(e) => { e.stopPropagation(); setBroadcasting(a); }}>전파 카드 수정</button>
+                                </>
+                              ) : (
+                                <button className="btn btn-sm" style={{ color: "#fff", background: "#dc2626", border: "1px solid #dc2626", fontWeight: 700 }} onClick={(e) => { e.stopPropagation(); setBroadcasting(a); }}>📢 사고 사례 전파에 올리기</button>
+                              )}
                             </div>
                           )}
                         </td>
@@ -418,9 +432,148 @@ const IndustrialAccidentView = ({ onNav, currentUser, role }) => {
           onSaved={() => { setEditing(null); reload(); }}
         />
       )}
+      {broadcasting && (
+        <AccidentBroadcastModal
+          accident={broadcasting}
+          already={bcSet.has(String(broadcasting.id))}
+          currentUser={currentUser}
+          onClose={() => setBroadcasting(null)}
+          onDone={() => { setBroadcasting(null); reload(); }}
+        />
+      )}
     </div>
   );
 };
+
+// ── 사고 사례 전파 모달 — 개인정보 뺀 '중대재해 사이렌'형 카드 미리보기·편집 후 공개 ──
+const AccidentBroadcastModal = ({ accident: a, already, currentUser, onClose, onDone }) => {
+  const ym = (() => { const m = String(a.occurredAt || "").match(/(\d{4})-(\d{1,2})/); return m ? `${m[1]}년 ${parseInt(m[2])}월` : ""; })();
+  const sev = (a.severity || "") + (a.isSerious ? " (중대재해)" : "");
+  const type = a.accidentType || "재해";
+  // 서버와 동일한 기본 문안(개인정보 제외)
+  const defaultBody = (() => {
+    const L = [];
+    if (ym) L.push(`● 발생시기: ${ym}`);
+    if (a.accidentType) L.push(`● 재해형태: ${a.accidentType}`);
+    if (sev.trim()) L.push(`● 재해정도: ${sev.trim()}`);
+    if (a.agentObject) L.push(`● 기인물·가해물: ${a.agentObject}`);
+    if (a.workDescription) L.push(`● 작업내용: ${a.workDescription}`);
+    if (a.circumstances) L.push(`\n[ 재해 경위 ]\n${a.circumstances}`);
+    if (a.preventionMeasures) L.push(`\n[ 재발방지대책 ]\n${a.preventionMeasures}`);
+    return L.join("\n");
+  })();
+  const [title, setTitle] = React.useState(`[사고사례] ${ym ? ym + " · " : ""}${type}`);
+  const [body, setBody] = React.useState(defaultBody);
+  const [busy, setBusy] = React.useState(false);
+  const [err, setErr] = React.useState("");
+  const canvasRef = React.useRef(null);
+
+  // 사이렌형 포스터 그리기(개인정보·현장명 없음)
+  const drawPoster = React.useCallback(() => {
+    const cv = canvasRef.current; if (!cv) return;
+    const W = 800, H = 1100; cv.width = W; cv.height = H;
+    const g = cv.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+    // 상단 빨간 띠
+    g.fillStyle = "#c81e1e"; g.fillRect(0, 0, W, 150);
+    g.fillStyle = "#fff"; g.textAlign = "center";
+    g.font = "800 30px sans-serif"; g.fillText("⚠ 사 고 사 례 전 파", W / 2, 70);
+    g.font = "700 22px sans-serif"; g.fillText("우리 회사에서 발생한 재해입니다 · 다시는 없도록", W / 2, 112);
+    // 재해형태 큰 제목
+    g.fillStyle = "#111"; g.font = "800 44px sans-serif"; g.textAlign = "center";
+    wrapText(g, type, W / 2, 230, W - 100, 52);
+    // 메타 박스 — 라벨(좌) + 값(우), 값이 길면 줄바꿈하고 그만큼 아래로
+    const rows = [["발생시기", ym || "-"], ["재해정도", (sev.trim() || "-")], ["기인물·가해물", a.agentObject || "-"], ["작업내용", a.workDescription || "-"]];
+    let y = 340; g.textAlign = "left";
+    rows.forEach(([k, v]) => {
+      g.fillStyle = "#c81e1e"; g.font = "800 22px sans-serif"; g.fillText("● " + k, 70, y);
+      g.fillStyle = "#222"; g.font = "400 22px sans-serif";
+      const endY = wrapText(g, v, 305, y, W - 375, 30);
+      y = Math.max(y, endY) + 36;
+    });
+    // 경위
+    y += 8; g.fillStyle = "#c81e1e"; g.font = "800 24px sans-serif"; g.fillText("[ 재해 경위 ]", 70, y); y += 36;
+    g.fillStyle = "#222"; g.font = "400 21px sans-serif"; y = wrapText(g, a.circumstances || "-", 70, y, W - 140, 30) + 26;
+    // 재발방지대책
+    g.fillStyle = "#15803d"; g.font = "800 24px sans-serif"; g.fillText("[ 재발방지대책 ]", 70, y); y += 36;
+    g.fillStyle = "#166534"; g.font = "600 21px sans-serif"; wrapText(g, a.preventionMeasures || "-", 70, y, W - 140, 30);
+    // 하단 띠
+    g.fillStyle = "#c81e1e"; g.fillRect(0, H - 54, W, 54);
+    g.fillStyle = "#fff"; g.textAlign = "center"; g.font = "700 20px sans-serif";
+    g.fillText("윌앤비전 안전보건 · 사고 사례 전파", W / 2, H - 20);
+  }, [a, ym, sev, type]);
+  React.useEffect(() => { drawPoster(); }, [drawPoster]);
+
+  const publish = async () => {
+    setBusy(true); setErr("");
+    try {
+      let thumbUrl = "";
+      try {
+        const blob = await new Promise(r => canvasRef.current.toBlob(r, "image/jpeg", 0.85));
+        if (blob) {
+          const file = new File([blob], `사고사례_${a.id}.jpg`, { type: "image/jpeg" });
+          const up = await window.WV_API.uploadFile(file);
+          if (up && up.url) thumbUrl = up.url;
+        }
+      } catch (_) {}
+      await window.WV_API.broadcastAccident(a.id, { title, content: body, thumbUrl, subCategory: a.accidentType || "사고사례", authorName: (currentUser && currentUser.name) || "안전보건" });
+      onDone();
+    } catch (e) { setErr(e.message || "공개 실패"); setBusy(false); }
+  };
+  const takeDown = async () => {
+    if (!window.confirm("이 재해의 사고 사례 카드를 내릴까요? (사고 사례 전파에서 삭제됩니다)")) return;
+    setBusy(true); setErr("");
+    try { await window.WV_API.unbroadcastAccident(a.id); onDone(); }
+    catch (e) { setErr(e.message || "내리기 실패"); setBusy(false); }
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 820, width: "94%" }}>
+        <div className="modal-hd">
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>📢 사고 사례 전파 {already ? "수정" : "올리기"}</h2>
+          <button onClick={onClose} style={{ border: "none", background: "none", fontSize: 22, cursor: "pointer", color: "var(--fg-3)" }}>×</button>
+        </div>
+        <div style={{ padding: "4px 20px 10px", fontSize: 12.5, color: "#92400e", background: "#fffbeb", borderRadius: 8, margin: "0 0 14px", lineHeight: 1.6 }}>
+          재해자 이름·생년월일·현장(사업장)명은 <b>표시되지 않습니다</b>. 아래 내용에 개인을 특정할 표현이 없는지 한 번 더 확인하고 공개하세요. 사고 사례 전파는 <b>모든 사용자</b>가 봅니다.
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 300px", gap: 16, alignItems: "start" }}>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: "var(--fg-3)" }}>제목</label>
+            <input value={title} onChange={e => setTitle(e.target.value)} className="field-input" style={{ width: "100%", margin: "4px 0 12px" }} />
+            <label style={{ fontSize: 12, fontWeight: 700, color: "var(--fg-3)" }}>내용(개인정보 제외 · 수정 가능)</label>
+            <textarea value={body} onChange={e => setBody(e.target.value)} rows={14}
+              style={{ width: "100%", marginTop: 4, border: "1px solid var(--line)", borderRadius: 8, padding: 10, fontSize: 13, lineHeight: 1.6, resize: "vertical", fontFamily: "inherit" }} />
+          </div>
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--fg-3)", marginBottom: 4 }}>카드 미리보기</div>
+            <canvas ref={canvasRef} style={{ width: "100%", border: "1px solid var(--line)", borderRadius: 8 }} />
+          </div>
+        </div>
+        {err && <div style={{ color: "#b91c1c", fontSize: 13, marginTop: 10 }}>{err}</div>}
+        <div style={{ display: "flex", gap: 8, marginTop: 16, justifyContent: "flex-end", flexWrap: "wrap" }}>
+          {already && <button className="btn btn-sm" style={{ color: "#b91c1c", border: "1px solid #fecaca", background: "#fff", marginRight: "auto" }} disabled={busy} onClick={takeDown}>전파 내리기</button>}
+          <button className="btn btn-secondary" onClick={onClose} disabled={busy}>취소</button>
+          <button className="btn btn-primary" onClick={publish} disabled={busy}>{busy ? "처리 중…" : (already ? "수정 공개" : "사고 사례 전파에 올리기")}</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// 캔버스 줄바꿈 헬퍼 — 다음 y 반환
+function wrapText(g, text, x, y, maxW, lh, hangX) {
+  const words = String(text || "").split("");
+  let line = "", cy = y;
+  for (const ch of words) {
+    if (ch === "\n") { g.fillText(line, x, cy); line = ""; cy += lh; continue; }
+    const test = line + ch;
+    if (g.measureText(test).width > maxW && line) { g.fillText(line, x, cy); line = ch; cy += lh; }
+    else line = test;
+  }
+  if (line) { g.fillText(line, x, cy); }
+  return cy;
+}
 
 const IADetail = ({ label, v, full }) => (
   <div style={{ gridColumn: full ? "1 / -1" : "auto", background: "var(--bg-elev)", padding: "8px 12px" }}>

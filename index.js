@@ -563,6 +563,8 @@ async function initDB() {
   // 자료실(library) 카테고리용 — 썸네일 이미지 URL + 하위 분류
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS "thumbUrl" TEXT;`);
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS "subCategory" TEXT;`);
+  // 사고 사례 전파 — 어떤 산업재해 기록에서 나온 카드인지(중복 방지·수정 연동용). 개인정보는 저장 안 함.
+  await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS "sourceAccidentId" INTEGER;`);
   // 게시글 조회수
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS views INTEGER DEFAULT 0;`);
   // 기존 행 중 sortOrder NULL인 것들에 자동 부여 (id 알파벳순으로 10씩)
@@ -3724,6 +3726,90 @@ app.delete('/api/accidents/:id', async (req, res) => {
     res.json({ success: true, deleted: result.rows[0] });
   } catch (e) {
     console.error('DELETE /api/accidents 오류:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────
+// 사고 사례 전파 — 산업재해 기록을 '개인정보 뺀' 카드로 사고 사례 전파(accident-cases)에 공개.
+//   · 열람 권한 있는 사람(관리자·대표자·안전보건책임자·안전관리자)만 실행.
+//   · 재해자명·생년월일·현장(사업장)명은 저장/노출하지 않음(익명).
+//   · sourceAccidentId로 중복 방지(같은 재해는 1장 → 다시 올리면 수정).
+const BROADCAST_CAT = 'accident-cases';
+// 서버가 만드는 기본 문안(개인정보 제외). 발생일은 '월'까지만.
+const buildBroadcastDefault = (a) => {
+  const ym = (() => { const s = String(a.occurredAt || ''); const m = s.match(/(\d{4})-(\d{1,2})/); return m ? `${m[1]}년 ${parseInt(m[2])}월` : ''; })();
+  const sev = (a.severity || '') + (a.isSerious ? ' (중대재해)' : '');
+  const type = a.accidentType || '재해';
+  const lines = [];
+  if (ym) lines.push(`● 발생시기: ${ym}`);
+  if (a.accidentType) lines.push(`● 재해형태: ${a.accidentType}`);
+  if (sev.trim()) lines.push(`● 재해정도: ${sev.trim()}`);
+  if (a.agentObject) lines.push(`● 기인물·가해물: ${a.agentObject}`);
+  if (a.workDescription) lines.push(`● 작업내용: ${a.workDescription}`);
+  if (a.circumstances) lines.push(`\n[ 재해 경위 ]\n${a.circumstances}`);
+  if (a.preventionMeasures) lines.push(`\n[ 재발방지대책 ]\n${a.preventionMeasures}`);
+  return {
+    title: `[사고사례] ${ym ? ym + ' · ' : ''}${type}`,
+    subCategory: a.accidentType || '사고사례',
+    content: lines.join('\n'),
+  };
+};
+
+// 공개(올리기/수정). body로 검토·수정한 title/content/thumbUrl/subCategory를 받되, 개인정보 필드는 무시.
+app.post('/api/accidents/:id/broadcast', async (req, res) => {
+  if (!(await hasAccidentAccess(req))) return res.status(403).json({ error: '권한이 없습니다.' });
+  try {
+    const accId = parseInt(req.params.id);
+    const ar = await pool.query('SELECT * FROM accidents WHERE id=$1', [accId]);
+    if (ar.rowCount === 0) return res.status(404).json({ error: '재해 기록을 찾을 수 없습니다.' });
+    const def = buildBroadcastDefault(ar.rows[0]);
+    const b = req.body || {};
+    const title = String(b.title || def.title).slice(0, 200);
+    const content = String(b.content != null ? b.content : def.content).slice(0, 8000);
+    const subCategory = String(b.subCategory || def.subCategory || '사고사례').slice(0, 60);
+    const thumbUrl = String(b.thumbUrl || '').slice(0, 300000);
+    const authorName = String(b.authorName || '안전보건').slice(0, 60);
+    const now = new Date().toISOString();
+    const ex = await pool.query('SELECT id FROM posts WHERE "categoryId"=$1 AND "sourceAccidentId"=$2 LIMIT 1', [BROADCAST_CAT, accId]);
+    let row;
+    if (ex.rowCount > 0) {
+      const r = await pool.query(
+        `UPDATE posts SET title=$1, content=$2, "subCategory"=$3, "thumbUrl"=$4 WHERE id=$5 RETURNING *`,
+        [title, content, subCategory, thumbUrl, ex.rows[0].id]);
+      row = r.rows[0];
+    } else {
+      const r = await pool.query(
+        `INSERT INTO posts (title, content, "categoryId", "authorName", "createdAt", status, attachments, "thumbUrl", "subCategory", "sourceAccidentId")
+         VALUES ($1,$2,$3,$4,$5,'active','',$6,$7,$8) RETURNING *`,
+        [title, content, BROADCAST_CAT, authorName, now, thumbUrl, subCategory, accId]);
+      row = r.rows[0];
+    }
+    res.json({ success: true, post: row });
+  } catch (e) {
+    console.error('POST /api/accidents/:id/broadcast 오류:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// 어떤 재해가 이미 전파됐는지(버튼 상태 표시용) — sourceAccidentId↔postId 목록.
+app.get('/api/accident-broadcasts', async (req, res) => {
+  if (!(await hasAccidentAccess(req))) return res.status(403).json({ error: '권한이 없습니다.' });
+  try {
+    const r = await pool.query('SELECT id, "sourceAccidentId" FROM posts WHERE "categoryId"=$1 AND "sourceAccidentId" IS NOT NULL', [BROADCAST_CAT]);
+    res.json({ broadcasts: r.rows });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// 전파 내리기(카드 삭제) — 재해 기준으로.
+app.delete('/api/accidents/:id/broadcast', async (req, res) => {
+  if (!(await hasAccidentAccess(req))) return res.status(403).json({ error: '권한이 없습니다.' });
+  try {
+    const r = await pool.query('DELETE FROM posts WHERE "categoryId"=$1 AND "sourceAccidentId"=$2 RETURNING id', [BROADCAST_CAT, parseInt(req.params.id)]);
+    res.json({ success: true, deleted: r.rowCount });
+  } catch (e) {
     res.status(500).json({ error: e.message });
   }
 });

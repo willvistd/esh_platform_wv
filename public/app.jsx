@@ -700,6 +700,27 @@ const api = {
     if (!res.ok) throw new Error(d.error || `삭제 실패 (${res.status})`);
     return d;
   },
+  // 사고 사례 전파 — 산업재해를 개인정보 뺀 카드로 공개
+  async getAccidentBroadcasts() {
+    const res = await fetch(API_BASE + "/accident-broadcasts");
+    if (!res.ok) return [];
+    const d = await res.json().catch(() => ({}));
+    return Array.isArray(d.broadcasts) ? d.broadcasts : [];
+  },
+  async broadcastAccident(id, payload) {
+    const res = await fetch(`${ENDPOINTS.accidents}/${id}/broadcast`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload || {}),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || `공개 실패 (${res.status})`);
+    return d;
+  },
+  async unbroadcastAccident(id) {
+    const res = await fetch(`${ENDPOINTS.accidents}/${id}/broadcast`, { method: "DELETE" });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || `내리기 실패 (${res.status})`);
+    return d;
+  },
   async bulkAccidents(rows) {
     const res = await fetch(`${ENDPOINTS.accidents}/bulk`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows }),
