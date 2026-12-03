@@ -610,6 +610,23 @@ const api = {
     });
     return await res.json();
   },
+  // ── 홈 공지 배너 (관리자 직접 입력) ──
+  async getBanners() {
+    try { const res = await fetch(API_BASE + "/banners"); const d = await res.json(); return Array.isArray(d.banners) ? d.banners : []; }
+    catch { return []; }
+  },
+  async addBanner(b) {
+    const res = await fetch(API_BASE + "/banners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+    return await res.json();
+  },
+  async updateBanner(id, b) {
+    const res = await fetch(API_BASE + "/banners/" + id, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+    return await res.json();
+  },
+  async deleteBanner(id) {
+    const res = await fetch(API_BASE + "/banners/" + id, { method: "DELETE" });
+    return await res.json();
+  },
   async addCategory(cat) {
     const res = await fetch(ENDPOINTS.categories, {
       method: "POST",
@@ -1372,6 +1389,8 @@ function App() {
           <SignupApprovalView onNav={onNav} currentUser={currentUser} />
         ) : route.name === "manage-roles" ? (
           <ManageRolesView />
+        ) : route.name === "manage-banners" ? (
+          <BannerManageView currentUser={currentUser} />
         ) : route.name === "manage-sites" ? (
           <ManageSitesView onNav={onNav} currentUser={currentUser} role={role}
             onUserRefresh={async () => {

@@ -217,6 +217,9 @@ const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCa
           {allow("manage-categories") && (
             <NavLink active={route.name === "manage-categories"} icon="settings" onClick={() => onNav({ name: "manage-categories" })}>카테고리 관리</NavLink>
           )}
+          {allow("manage-categories") && (
+            <NavLink active={route.name === "manage-banners"} icon="image" onClick={() => onNav({ name: "manage-banners" })}>홈 배너 관리</NavLink>
+          )}
           {allow("manage-sites") && (
             <NavLink active={route.name === "manage-sites"} icon="home" onClick={() => onNav({ name: "manage-sites" })}>사업장 관리</NavLink>
           )}

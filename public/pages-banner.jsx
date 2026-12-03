@@ -1,0 +1,230 @@
+// 윌앤비전 - 홈 공지 배너 (관리자 직접 입력) + 관리 화면
+
+const BANNER_COLORS = {
+  blue:  { label: "파랑", bg: "linear-gradient(120deg,#1e5fcf,#3f7ae0)" },
+  red:   { label: "빨강", bg: "linear-gradient(120deg,#c0392b,#e0683a)" },
+  green: { label: "초록", bg: "linear-gradient(120deg,#0f7a63,#17a07e)" },
+  navy:  { label: "남색", bg: "linear-gradient(140deg,#1b2940,#2b3f63)" },
+  amber: { label: "주황", bg: "linear-gradient(120deg,#b45309,#e0922a)" },
+};
+const BANNER_LINKS = [
+  ["", "없음 (클릭해도 이동 안 함)"],
+  ["submissions", "이행사항 제출"],
+  ["serious-disaster", "중대재해처벌법 대응"],
+  ["industrial-accident", "산업재해 관리"],
+  ["safety-board", "안전보건게시판"],
+  ["legal-checker", "법적의무 자동판정"],
+];
+const bannerBg = (c) => (BANNER_COLORS[c] || BANNER_COLORS.blue).bg;
+const todayStr = () => new Date().toISOString().slice(0, 10);
+const bannerIsLive = (b) => {
+  if (!b || !b.active) return false;
+  const t = todayStr();
+  if (b.startAt && String(b.startAt).slice(0, 10) > t) return false;
+  if (b.endAt && String(b.endAt).slice(0, 10) < t) return false;
+  return true;
+};
+
+// ─── 홈에 뜨는 공지 배너 (자동 넘김) ───
+const HomeBanner = ({ onNav }) => {
+  const [banners, setBanners] = React.useState([]);
+  const [i, setI] = React.useState(0);
+  React.useEffect(() => {
+    let ok = true;
+    window.WV_API.getBanners().then((list) => { if (ok) setBanners((list || []).filter(bannerIsLive)); });
+    return () => { ok = false; };
+  }, []);
+  React.useEffect(() => {
+    if (banners.length < 2) return;
+    const t = setInterval(() => setI((x) => (x + 1) % banners.length), 5000);
+    return () => clearInterval(t);
+  }, [banners.length]);
+  if (!banners.length) return null;
+  const idx = Math.min(i, banners.length - 1);
+  const b = banners[idx];
+  const go = (n) => setI(((n % banners.length) + banners.length) % banners.length);
+  const clickable = !!b.linkRoute;
+  return (
+    <div style={{
+      position: "relative", borderRadius: 14, overflow: "hidden", marginBottom: 18,
+      background: bannerBg(b.color), color: "#fff", minHeight: 150,
+      boxShadow: "0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.05)",
+    }}>
+      <div
+        onClick={() => clickable && onNav && onNav({ name: b.linkRoute })}
+        style={{ padding: "26px 30px", display: "flex", flexDirection: "column", gap: 10, cursor: clickable ? "pointer" : "default", minHeight: 150, justifyContent: "center" }}>
+        <div style={{ fontSize: 15, fontWeight: 800, letterSpacing: "-.3px" }}>{b.title || "(제목 없음)"}</div>
+        {b.body && <div style={{ fontSize: 13, opacity: .92, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{b.body}</div>}
+        {clickable && (
+          <span style={{ alignSelf: "flex-start", marginTop: 4, background: "rgba(255,255,255,.95)", color: "#15325f", fontWeight: 800, fontSize: 12, padding: "7px 14px", borderRadius: 999 }}>
+            {b.linkLabel || "자세히 보기"} ›
+          </span>
+        )}
+      </div>
+      {banners.length > 1 && (
+        <>
+          <div style={{ position: "absolute", left: 30, bottom: 14, display: "flex", gap: 6 }}>
+            {banners.map((_, k) => (
+              <button key={k} onClick={() => go(k)} aria-label={(k + 1) + "번 배너"}
+                style={{ width: k === idx ? 20 : 8, height: 8, borderRadius: 999, border: "none", cursor: "pointer", padding: 0, background: k === idx ? "#fff" : "rgba(255,255,255,.5)" }} />
+            ))}
+          </div>
+          <div style={{ position: "absolute", right: 14, bottom: 11, display: "flex", gap: 6 }}>
+            <button onClick={() => go(idx - 1)} aria-label="이전" style={bnavBtn}>‹</button>
+            <button onClick={() => go(idx + 1)} aria-label="다음" style={bnavBtn}>›</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+const bnavBtn = { width: 28, height: 28, borderRadius: 8, border: "none", background: "rgba(255,255,255,.22)", color: "#fff", fontSize: 14, cursor: "pointer" };
+
+// ─── 관리자: 홈 배너 관리 ───
+const emptyBanner = () => ({ title: "", body: "", color: "blue", linkRoute: "", linkLabel: "", startAt: "", endAt: "", sortOrder: 0, active: true });
+
+const BannerManageView = ({ currentUser }) => {
+  const [banners, setBanners] = React.useState([]);
+  const [loading, setLoading] = React.useState(true);
+  const [editing, setEditing] = React.useState(null); // 배너 객체(신규/수정)
+  const [saving, setSaving] = React.useState(false);
+
+  const load = React.useCallback(() => {
+    setLoading(true);
+    window.WV_API.getBanners().then((list) => { setBanners(list || []); setLoading(false); }).catch(() => setLoading(false));
+  }, []);
+  React.useEffect(() => { load(); }, [load]);
+
+  const save = async () => {
+    if (!editing.title.trim()) { alert("배너 제목을 입력해주세요."); return; }
+    setSaving(true);
+    try {
+      const r = editing.id
+        ? await window.WV_API.updateBanner(editing.id, editing)
+        : await window.WV_API.addBanner(editing);
+      if (r && r.success) { setEditing(null); load(); }
+      else alert("저장 실패: " + (r?.error || "다시 시도해주세요."));
+    } catch (e) { alert("서버 연결 실패: " + (e.message || "")); }
+    setSaving(false);
+  };
+  const remove = async (b) => {
+    if (!window.confirm(`"${b.title}" 배너를 삭제하시겠습니까?`)) return;
+    const r = await window.WV_API.deleteBanner(b.id);
+    if (r && r.success) load(); else alert("삭제 실패");
+  };
+  const toggleActive = async (b) => {
+    const r = await window.WV_API.updateBanner(b.id, { ...b, active: !b.active });
+    if (r && r.success) load();
+  };
+
+  const upd = (k, v) => setEditing((s) => ({ ...s, [k]: v }));
+  const fld = { display: "flex", flexDirection: "column", gap: 5 };
+  const lbl = { fontSize: 12.5, fontWeight: 700, color: "var(--fg-2)" };
+
+  return (
+    <div className="content">
+      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 4 }}>
+        <h1 className="content-title">홈 배너 관리</h1>
+        <button className="btn btn-primary btn-sm" style={{ marginLeft: "auto" }} onClick={() => setEditing(emptyBanner())}>＋ 새 배너 추가</button>
+      </div>
+      <div className="content-sub" style={{ marginBottom: 18 }}>
+        홈 화면 상단에 뜨는 공지 배너를 직접 등록·수정합니다. 여러 개면 자동으로 번갈아 표시되고, 노출 기간이 지나면 자동으로 사라집니다.
+      </div>
+
+      {loading ? <div className="meta">불러오는 중…</div> :
+        banners.length === 0 ? (
+          <div className="card" style={{ padding: 28, textAlign: "center", color: "var(--fg-3)" }}>
+            아직 등록된 배너가 없습니다. 오른쪽 위 <b>＋ 새 배너 추가</b>로 첫 배너를 만들어 보세요.
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {banners.map((b) => (
+              <div key={b.id} className="card" style={{ display: "flex", gap: 14, padding: 14, alignItems: "center", opacity: bannerIsLive(b) ? 1 : .55 }}>
+                <div style={{ width: 150, flex: "none", borderRadius: 10, background: bannerBg(b.color), color: "#fff", padding: "14px 14px", minHeight: 74, display: "flex", flexDirection: "column", justifyContent: "center", gap: 3 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.title}</div>
+                  <div style={{ fontSize: 10.5, opacity: .9, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.body}</div>
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: "flex", gap: 7, alignItems: "center", flexWrap: "wrap" }}>
+                    <b style={{ fontSize: 14 }}>{b.title}</b>
+                    {bannerIsLive(b)
+                      ? <span className="chip chip-success"><span className="chip-dot" /> 노출 중</span>
+                      : <span className="chip"><span className="chip-dot" /> {b.active ? "기간 아님" : "숨김"}</span>}
+                  </div>
+                  <div className="meta" style={{ marginTop: 4, fontSize: 12 }}>
+                    {b.linkRoute ? `클릭 시 이동: ${(BANNER_LINKS.find(x => x[0] === b.linkRoute) || [,"설정됨"])[1]}` : "링크 없음"}
+                    {" · "}기간: {b.startAt ? b.startAt.slice(0, 10) : "제한없음"} ~ {b.endAt ? b.endAt.slice(0, 10) : "제한없음"}
+                    {" · "}순서: {b.sortOrder}
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 6, flex: "none" }}>
+                  <button className="btn btn-secondary btn-sm" onClick={() => toggleActive(b)}>{b.active ? "숨기기" : "표시"}</button>
+                  <button className="btn btn-secondary btn-sm" onClick={() => setEditing({ ...b })}>수정</button>
+                  <button className="btn btn-sm" style={{ background: "#fee2e2", color: "#b91c1c", border: "1px solid #fca5a5" }} onClick={() => remove(b)}>삭제</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+      {editing && (
+        <div className="modal-overlay" onClick={() => !saving && setEditing(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }}>
+            <div className="modal-hd">
+              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>{editing.id ? "배너 수정" : "새 배너 추가"}</h2>
+              <button className="btn btn-ghost btn-sm" onClick={() => setEditing(null)}><Icon name="x" size={14} /></button>
+            </div>
+            <div className="modal-bd" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              {/* 미리보기 */}
+              <div style={{ borderRadius: 12, background: bannerBg(editing.color), color: "#fff", padding: "18px 20px", minHeight: 92, display: "flex", flexDirection: "column", justifyContent: "center", gap: 6 }}>
+                <div style={{ fontSize: 15, fontWeight: 800 }}>{editing.title || "(제목 미리보기)"}</div>
+                {editing.body && <div style={{ fontSize: 12.5, opacity: .92, whiteSpace: "pre-wrap" }}>{editing.body}</div>}
+                {editing.linkRoute && <span style={{ alignSelf: "flex-start", marginTop: 2, background: "rgba(255,255,255,.95)", color: "#15325f", fontWeight: 800, fontSize: 11.5, padding: "5px 12px", borderRadius: 999 }}>{editing.linkLabel || "자세히 보기"} ›</span>}
+              </div>
+              <div style={fld}><label style={lbl}>제목 *</label>
+                <input className="field-input" value={editing.title} onChange={(e) => upd("title", e.target.value)} placeholder="예: 12월 정기 안전보건교육 자료 업로드" /></div>
+              <div style={fld}><label style={lbl}>내용 (선택)</label>
+                <textarea className="field-input" rows={2} value={editing.body} onChange={(e) => upd("body", e.target.value)} placeholder="배너에 들어갈 설명 문구" /></div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                <div style={fld}><label style={lbl}>색상</label>
+                  <div style={{ display: "flex", gap: 7 }}>
+                    {Object.keys(BANNER_COLORS).map((c) => (
+                      <button key={c} onClick={() => upd("color", c)} title={BANNER_COLORS[c].label}
+                        style={{ width: 30, height: 30, borderRadius: 8, cursor: "pointer", background: BANNER_COLORS[c].bg, border: editing.color === c ? "3px solid var(--fg-1)" : "2px solid var(--line)" }} />
+                    ))}
+                  </div>
+                </div>
+                <div style={fld}><label style={lbl}>노출 순서 (작을수록 먼저)</label>
+                  <input className="field-input" type="number" value={editing.sortOrder} onChange={(e) => upd("sortOrder", e.target.value)} /></div>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                <div style={fld}><label style={lbl}>클릭 시 이동</label>
+                  <select className="field-input" value={editing.linkRoute} onChange={(e) => upd("linkRoute", e.target.value)}>
+                    {BANNER_LINKS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                  </select></div>
+                <div style={fld}><label style={lbl}>버튼 문구 (선택)</label>
+                  <input className="field-input" value={editing.linkLabel} onChange={(e) => upd("linkLabel", e.target.value)} placeholder="예: 자세히 보기" disabled={!editing.linkRoute} /></div>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                <div style={fld}><label style={lbl}>노출 시작일 (선택)</label>
+                  <input className="field-input" type="date" value={editing.startAt ? editing.startAt.slice(0, 10) : ""} onChange={(e) => upd("startAt", e.target.value)} /></div>
+                <div style={fld}><label style={lbl}>노출 종료일 (선택)</label>
+                  <input className="field-input" type="date" value={editing.endAt ? editing.endAt.slice(0, 10) : ""} onChange={(e) => upd("endAt", e.target.value)} /></div>
+              </div>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600, color: "var(--fg-2)", cursor: "pointer" }}>
+                <input type="checkbox" checked={editing.active} onChange={(e) => upd("active", e.target.checked)} /> 지금 바로 노출 (체크 해제 시 숨김)
+              </label>
+            </div>
+            <div className="modal-ft" style={{ gap: 8 }}>
+              <button className="btn btn-secondary btn-sm" onClick={() => setEditing(null)} disabled={saving}>취소</button>
+              <div style={{ flex: 1 }} />
+              <button className="btn btn-primary btn-sm" onClick={save} disabled={saving}>{saving ? "저장 중…" : "저장"}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+Object.assign(window, { HomeBanner, BannerManageView });
