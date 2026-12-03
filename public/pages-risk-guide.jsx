@@ -10,7 +10,10 @@ const RG_RED = "#e8483c", RG_INK = "#191c20", RG_SUB = "#3b4149", RG_GRAY = "#6b
 const rgEsc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const rgEmBold = (txt) => rgEsc(txt).split("\n").join("<br>").replace(/\*\*([^*]+)\*\*/g, '<b style="color:#e8483c">$1</b>');
 const buildGuideEmailHTML = (g) => {
-  const six = (g.sixWhy || []).map(r => `<tr><td width="110" valign="middle" align="center" style="border:1px solid #dbe7f3;background:#f1f6fb;padding:15px 8px;font-size:17px;font-weight:bold;color:#191c20;white-space:nowrap;">${rgEsc(r.k)}</td><td valign="middle" style="border:1px solid #dbe7f3;border-left:0;background:#ffffff;padding:15px 20px;font-size:15px;color:#3b4149;line-height:1.65;">${rgEmBold(r.v)}</td></tr>`).join("");
+  const roleTbl = (Array.isArray(g.roles) && g.roles.length)
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:11px;"><tbody>${g.roles.map(x => `<tr><td width="150" valign="middle" style="border:1px solid #e3e8ef;background:#f8fafc;padding:8px 10px;font-size:13px;font-weight:bold;color:#191c20;white-space:nowrap;">${rgEsc(x.role)}</td><td valign="middle" style="border:1px solid #e3e8ef;border-left:0;padding:8px 12px;font-size:13px;color:#3b4149;line-height:1.55;">${rgEsc(x.duty)}</td></tr>`).join("")}</tbody></table>`
+    : "";
+  const six = (g.sixWhy || []).map(r => `<tr><td width="110" valign="middle" align="center" style="border:1px solid #dbe7f3;background:#f1f6fb;padding:15px 8px;font-size:17px;font-weight:bold;color:#191c20;white-space:nowrap;">${rgEsc(r.k)}</td><td valign="middle" style="border:1px solid #dbe7f3;border-left:0;background:#ffffff;padding:15px 20px;font-size:15px;color:#3b4149;line-height:1.65;">${rgEmBold(r.v)}${r.k === "누가" ? roleTbl : ""}</td></tr>`).join("");
   const fines = (g.fines || []).map(r => `<tr><td style="border-bottom:1px solid #e5e7eb;padding:10px 0;font-size:16px;color:#191c20;font-weight:bold;">${rgEsc(r.k)}</td><td align="right" style="border-bottom:1px solid #e5e7eb;padding:10px 0;font-size:16px;color:#e8483c;font-weight:bold;">${rgEsc(r.v)}</td></tr>`).join("");
   const faqs = (g.faqs || []).map(f => `<tr><td style="border-bottom:1px solid #e5e7eb;padding:14px 0;"><div style="font-size:16px;font-weight:bold;color:#191c20;line-height:1.6;"><span style="color:#e8483c;">Q</span>&nbsp; ${rgEsc(f.q)}</div><div style="padding-top:5px;font-size:15px;color:#3b4149;line-height:1.65;"><span style="color:#9aa1ab;font-weight:bold;">A</span>&nbsp; ${rgEmBold(f.a)}</div>${f.basis && f.basis.trim() ? `<div style="margin-top:9px;padding:9px 13px;background:#f6f8fb;border-left:3px solid #2563eb;font-size:13px;color:#334155;line-height:1.6;"><b style="color:#2563eb;">근거</b> · ${rgEsc(f.basis)}</div>` : ""}</td></tr>`).join("");
   const tl = (g.timeline || []).map(t => `<td width="25%" valign="top" style="padding:0 6px;"><div style="border-top:2px solid ${t.red ? "#e8483c" : "#191c20"};padding-top:8px;font-size:18px;font-weight:bold;color:${t.red ? "#e8483c" : "#191c20"};">${rgEsc(t.d)}</div><div style="font-size:13px;color:#6b7280;padding-top:2px;">${rgEsc(t.t)}</div><div style="font-size:12px;color:#9aa1ab;">${rgEsc(t.s)}</div></td>`).join("");
@@ -66,6 +69,13 @@ const RG_DEFAULT = {
     { k: "어떻게", v: "**통합 안전보건 플랫폼**에서 윌앤비전 규정 서식으로 작성하고, 결과는 교육·게시·회의로 알린 뒤 **3년간** 보관합니다." },
     { k: "왜", v: "2027. 1. 1.부터 평가·참여·공유·기록 위반은 **과태료** 대상이기 때문입니다." },
   ],
+  // '누가' 칸에 함께 표시되는 역할별 책임 표
+  roles: [
+    { role: "안전보건관리책임자", duty: "위험성평가 실시를 총괄 관리" },
+    { role: "안전·보건관리자", duty: "위험성평가 실시에 관하여 안전보건관리책임자를 보좌 및 지도·조언" },
+    { role: "관리감독자", duty: "유해·위험요인 파악 및 그 결과에 따른 개선조치 시행에 참여" },
+    { role: "근로자", duty: "유해·위험요인 파악, 감소대책의 수립에 해당 작업의 근로자 참여" },
+  ],
   platformText: "부서별·사업장별로 달랐던 서식을 **2027년부터 윌앤비전 위험성평가 규정의 서식**으로 통일합니다. 규정은 사업장 기준에 맞게 수정하여 사용하시면 됩니다.",
   fines: [
     { k: "평가 실시", v: "최대 1,000만원" },
@@ -95,6 +105,7 @@ const RG_DEFAULT = {
 const rgMerge = (saved) => {
   const g = { ...RG_DEFAULT, ...(saved || {}) };
   ["sixWhy", "fines", "timeline", "faqs"].forEach(k => { if (!Array.isArray(g[k]) || !g[k].length) g[k] = RG_DEFAULT[k]; });
+  if (!Array.isArray(g.roles)) g.roles = RG_DEFAULT.roles;
   return g;
 };
 
@@ -190,7 +201,23 @@ const RiskGuideView = ({ onNav, currentUser, role }) => {
           <div style={h2}>위험성평가, 이렇게 하세요</div>
           <div style={{ fontSize: 15.5, color: RG_SUB, lineHeight: 1.6, marginBottom: 14 }}>{rgBold(g.sixIntro)}</div>
           <table style={{ width: "100%", borderCollapse: "collapse" }}><tbody>
-            {g.sixWhy.map((r, i) => (<tr key={i}><td style={cellH}>{r.k}</td><td style={cellB}>{rgBold(r.v)}</td></tr>))}
+            {g.sixWhy.map((r, i) => (
+              <tr key={i}><td style={cellH}>{r.k}</td>
+                <td style={cellB}>
+                  {rgBold(r.v)}
+                  {r.k === "누가" && Array.isArray(g.roles) && g.roles.length > 0 && (
+                    <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 11 }}><tbody>
+                      {g.roles.map((x, j) => (
+                        <tr key={j}>
+                          <td style={{ border: "1px solid #e3e8ef", background: "#f8fafc", padding: "8px 10px", fontSize: 13, fontWeight: 700, color: RG_INK, whiteSpace: "nowrap", verticalAlign: "middle" }}>{x.role}</td>
+                          <td style={{ border: "1px solid #e3e8ef", borderLeft: 0, padding: "8px 12px", fontSize: 13, color: RG_SUB, lineHeight: 1.55 }}>{x.duty}</td>
+                        </tr>
+                      ))}
+                    </tbody></table>
+                  )}
+                </td>
+              </tr>
+            ))}
           </tbody></table>
 
           <div style={h2}>플랫폼에서 작성하세요</div>
@@ -349,6 +376,16 @@ const RiskGuideEditor = ({ initial, onClose, onSaved }) => {
             </div>
           ))}
           <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => addRow("sixWhy", { k: "항목", v: "" })}>＋ 줄 추가</button>
+
+          <div style={{ ...lbl, marginTop: 16, fontWeight: 800, color: "var(--fg-2)" }}>'누가' 칸 아래 역할별 책임 표</div>
+          {(d.roles || []).map((x, i) => (
+            <div key={i} style={{ display: "flex", gap: 6, marginTop: 8, alignItems: "flex-start" }}>
+              <input style={{ ...inp, width: 150, flexShrink: 0 }} value={x.role} onChange={e => setArr("roles", i, "role", e.target.value)} placeholder="역할" />
+              <textarea style={{ ...ta, flex: 1 }} rows={2} value={x.duty} onChange={e => setArr("roles", i, "duty", e.target.value)} placeholder="책임 내용" />
+              <button style={delBtn} onClick={() => delRow("roles", i)}>삭제</button>
+            </div>
+          ))}
+          <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => addRow("roles", { role: "", duty: "" })}>＋ 역할 추가</button>
 
           <div style={secH}>플랫폼에서 작성하세요</div>
           <textarea style={ta} rows={2} value={d.platformText} onChange={e => set("platformText", e.target.value)} />
