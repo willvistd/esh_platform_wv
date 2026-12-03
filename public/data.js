@@ -146,6 +146,7 @@ window.WV_DATA = (() => {
 //   ⚠ 각 항목은 전용 페이지가 있어야 작동 — 임의 추가 불가(이름/순서/표시여부만 관리)
 window.WV_SUBMENUS = [
   { key: "risk-doc",      catId: "risk-assessment", defaultLabel: "위험성평가 서류 작성", nav: { name: "risk-assessment" }, actNames: ["risk-assessment"], actPrefix: "risk-" },
+  { key: "site-opendate", catId: "risk-assessment", defaultLabel: "사업개시일자 찾기",   nav: { name: "site-opendate" }, actNames: ["site-opendate"] },
   { key: "worker-survey", catId: "risk-assessment", defaultLabel: "근무환경 조사표 출력", nav: { name: "tool-worker-survey" }, actNames: ["tool-worker-survey"] },
   { key: "field-insp",    catId: "risk-assessment", defaultLabel: "현장점검 보고서",       nav: { name: "field-inspection" }, actNames: ["field-inspection"] },
   { key: "edu-log",       catId: "training",        defaultLabel: "교육일지 작성/조회",    nav: { name: "education-log" }, actNames: ["education-log", "education-log-new", "education-log-list"] },
