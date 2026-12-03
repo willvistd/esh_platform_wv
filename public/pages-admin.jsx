@@ -1191,11 +1191,16 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   const [mOverI, setMOverI] = React.useState(null);
   const [mSaving, setMSaving] = React.useState(false);
   React.useEffect(() => {
-    const defs = window.WV_MENU_DEFS || [];
+    // 상단 메뉴바(TopNav)의 7개 최상위 메뉴와 동일한 목록을 사용
+    const defs = window.WV_TOPNAV || window.WV_MENU_DEFS || [];
+    const validIds = new Set(defs.map(d => d.id));
     window.WV_API.getMenuOrder().then(order => {
-      const ids = Array.isArray(order) ? order : [];
+      const ids = (Array.isArray(order) ? order : []).filter(id => validIds.has(id));
       const byId = new Map(defs.map(d => [d.id, d]));
-      const ordered = [...ids.filter(id => byId.has(id)).map(id => byId.get(id)), ...defs.filter(d => !ids.includes(d.id))];
+      // 저장된 순서가 새 체계(7개 전부)일 때만 반영, 아니면 기본 순서
+      const ordered = ids.length === defs.length
+        ? ids.map(id => byId.get(id))
+        : [...defs];
       setMenuRows(ordered);
     });
   }, []);
@@ -1346,7 +1351,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
       {/* 고정 '메뉴' 순서 편집 */}
       {menuRows.length > 0 && (
         <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--fg-2)", margin: "0 0 8px" }}>상단 메뉴 순서 <span style={{ fontWeight: 500, color: "var(--fg-3)", fontSize: 12 }}>(대시보드·산업재해·안전보건게시판 등 고정 메뉴)</span></div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--fg-2)", margin: "0 0 8px" }}>상단 메뉴 순서 <span style={{ fontWeight: 500, color: "var(--fg-3)", fontSize: 12 }}>(홈·이행·법령·위험성평가·안전보건 자료·사고·재해·게시판·관리)</span></div>
           <div className="card" style={{ padding: 0, overflow: "hidden" }}>
             <div style={{ padding: "8px 16px", fontSize: 12, color: "var(--fg-3)", borderBottom: "1px solid var(--line)", background: "var(--bg-sunk)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span>💡 끌어서 순서 변경 · 오른쪽 눈 아이콘으로 메뉴를 숨기거나 표시할 수 있어요. 모든 사용자에게 바로 반영됩니다.</span>
