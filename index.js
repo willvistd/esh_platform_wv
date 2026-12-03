@@ -2723,11 +2723,12 @@ app.get('/api/settings/:key', async (req, res) => {
 app.put('/api/settings/:key', async (req, res) => {
   try {
     const val = JSON.stringify(req.body.value ?? null);
-    await pool.query(
-      `INSERT INTO app_settings (key, value) VALUES ($1, $2)
-       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-      [req.params.key, val]
-    );
+    // ON CONFLICT는 app_settings.key에 유니크/PK 제약이 있어야만 동작 →
+    // 제약 유무와 무관하게 되도록 UPDATE 후 없으면 INSERT(업서트)로 처리.
+    const upd = await pool.query('UPDATE app_settings SET value=$2 WHERE key=$1', [req.params.key, val]);
+    if (upd.rowCount === 0) {
+      await pool.query('INSERT INTO app_settings (key, value) VALUES ($1, $2)', [req.params.key, val]);
+    }
     res.json({ success: true });
   } catch (e) {
     console.error('PUT /api/settings 오류:', e);
