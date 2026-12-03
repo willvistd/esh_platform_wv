@@ -69,6 +69,7 @@ window.WV_TOPNAV = [
   { id: "grp-ihaeng",  label: "이행·법령",     icon: "shield" },
   { id: "grp-risk",    label: "위험성평가",     icon: "alert" },
   { id: "grp-data",    label: "안전보건 자료",  icon: "doc" },
+  { id: "worker-feedback", label: "종사자 의견 청취", icon: "comment" },
   { id: "grp-sago",    label: "사고·재해",      icon: "alert" },
   { id: "safety-board", label: "안전보건게시판", icon: "doc" },
   { id: "grp-admin",   label: "관리",          icon: "users" },
@@ -379,8 +380,10 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   // 카테고리: '사고 사례 전파'는 사고·재해 그룹, '위험성평가'는 별도 메뉴, 나머지는 안전보건 자료 그룹
   const ACC = "accident-cases";
   const RISK = "risk-assessment";
+  const WFB = "worker-feedback";
   const catAllowed = categories.filter((c) => allow("cat:" + c.id) && vis("cat:" + c.id));
-  const dataCats = catAllowed.filter((c) => c.id !== ACC && c.id !== RISK);
+  const dataCats = catAllowed.filter((c) => c.id !== ACC && c.id !== RISK && c.id !== WFB);
+  const wfbCat = catAllowed.find((c) => c.id === WFB);
   const accCat = catAllowed.find((c) => c.id === ACC);
   const riskCat = catAllowed.find((c) => c.id === RISK);
   const goCat = (c) => (c.type === "link" && c.url) ? window.open(c.url, "_blank", "noopener,noreferrer") : onNav({ name: "category", id: c.id });
@@ -462,6 +465,9 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     "grp-ihaeng": () => Group("ihaeng", lbl("grp-ihaeng", "이행·법령"), gIhaeng),
     "grp-risk": () => CatGroup("risk", lbl("grp-risk", "위험성평가"), riskCat),
     "grp-data": () => DataGroup(lbl("grp-data", "안전보건 자료")),
+    "worker-feedback": () => wfbCat ? (
+      <a className={"tn-item" + (catOn(wfbCat) ? " on" : "")} onClick={() => { goCat(wfbCat); setOpen(null); }}>{lbl("worker-feedback", "종사자 의견 청취")}</a>
+    ) : null,
     "grp-sago": () => Group("sago", lbl("grp-sago", "사고·재해"), gSago),
     "safety-board": () => vis("safety-board") ? (
       <a className={"tn-item" + (on("safety-board") ? " on" : "")} onClick={() => { onNav({ name: "safety-board" }); setOpen(null); }}>{lbl("safety-board", "안전보건게시판")}</a>
