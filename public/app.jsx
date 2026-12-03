@@ -1006,6 +1006,21 @@ function App() {
       window.__hydrateRiskStore(uid).then(() => setRiskSynced(s => s + 1)).catch(() => {});
     }
   }, [currentUserData && currentUserData.id]);
+  // 이메일 등 외부 링크로 특정 화면 바로 열기: 로그인 후 1회 ?go=<화면> 이동
+  const deepLinkedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (deepLinkedRef.current) return;
+    if (!(currentUserData && currentUserData.id)) return;   // 로그인 후에만
+    try {
+      const go = new URLSearchParams(window.location.search).get("go");
+      const ALLOWED = ["risk-guide", "site-opendate", "dashboard", "safety-board", "legal-checker", "risk-assessment", "industrial-accident", "serious-disaster"];
+      if (go && ALLOWED.includes(go)) {
+        deepLinkedRef.current = true;
+        setRoute({ name: go });
+        const u = new URL(window.location.href); u.searchParams.delete("go"); window.history.replaceState({}, "", u.toString());
+      }
+    } catch (e) {}
+  }, [currentUserData && currentUserData.id]);
   const prevRouteNameRef = React.useRef(null);   // 직전 화면 추적 (위험성평가 허브 진입 판별용)
   const [composing, setComposing] = React.useState(null);
   // search state: TopBar 내부에서 query state 관리 (글로벌 state 불필요)
