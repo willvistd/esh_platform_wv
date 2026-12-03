@@ -494,15 +494,6 @@ const api = {
     });
     return await res.json();
   },
-  // ── 산업재해 접근 허용/해제 (관리자급만) ──
-  async setAccidentAccess(userId, allow) {
-    const res = await fetch(`${ENDPOINTS.users}/${userId}/accident-access`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ allow }),
-    });
-    return await res.json();
-  },
   // ── 본인 비밀번호 변경 (최초 로그인 강제 변경 포함) ──
   async changeMyPassword(newPassword) {
     const res = await fetch(API_BASE + "/me/change-password", {

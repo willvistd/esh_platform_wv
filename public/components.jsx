@@ -154,7 +154,7 @@ const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCa
           "tool-org-chart": () => allow("tool-org-chart") && (
             <NavLink active={route.name === "tool-org-chart"} icon="users" onClick={() => onNav({ name: "tool-org-chart" })}>안전보건 조직도</NavLink>
           ),
-          "industrial-accident": () => (role === "admin" || currentUser?.canAccident) && (
+          "industrial-accident": () => ["admin", "ceo", "hs_chief", "safety"].includes(role) && (
             <NavLink active={route.name === "industrial-accident"} icon="alert" onClick={() => onNav({ name: "industrial-accident" })}>산업재해 관리</NavLink>
           ),
           "serious-disaster": () => (

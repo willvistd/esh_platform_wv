@@ -1795,6 +1795,20 @@ async function initDB() {
     `);
   }
 
+  // ── '사고 사례 전파' 카테고리 시드(1회) ── 중대재해 사이렌 형식의 우리 회사 사고사례 포스터 게시용.
+  //   산업재해 관리(상세 대장)는 담당자만 보지만, 이 카테고리는 전 직원이 열람(전파교육). 업로드는 담당자급만.
+  try {
+    const exist = await pool.query("SELECT 1 FROM categories WHERE id='accident-cases'");
+    if (exist.rowCount === 0) {
+      await pool.query(
+        `INSERT INTO categories (id, name, description, type, icon, "groupName", approval)
+         VALUES ('accident-cases', '사고 사례 전파', '중대재해 사이렌 등 동종·유사 재해 예방을 위한 우리 회사·타사 사고사례 전파 자료', 'library', 'alert', '', false)
+         ON CONFLICT (id) DO NOTHING`
+      );
+      console.log('[DB] 사고 사례 전파 카테고리 시드 완료');
+    }
+  } catch (e) { console.error('사고 사례 전파 카테고리 시드 실패:', e); }
+
   // ── 안전보건교육 종류 시드 (산업안전보건법 시행규칙 [별표 5]) ──
   const eduTypesExisting = await pool.query('SELECT COUNT(*) FROM education_types');
   if (parseInt(eduTypesExisting.rows[0].count) === 0) {
@@ -2137,20 +2151,6 @@ app.post('/api/me/change-password', async (req, res) => {
     res.json({ success: true });
   } catch (e) {
     console.error('POST /api/me/change-password 오류:', e);
-    res.status(500).json({ error: e.message });
-  }
-});
-
-// ── 산업재해 접근 허용/해제 (관리자급만) ──
-app.post('/api/users/:id/accident-access', async (req, res) => {
-  if (deny(isAdminLevel(req), res, '산업재해 접근 설정은 관리자·안전관리자만 가능합니다.')) return;
-  try {
-    const allow = !!req.body.allow;
-    const r = await pool.query('UPDATE users SET "canAccident"=$1 WHERE id=$2 RETURNING id, name, "canAccident"', [allow, req.params.id]);
-    if (r.rowCount === 0) return res.status(404).json({ error: '해당 사용자가 없습니다.' });
-    res.json({ success: true, user: r.rows[0] });
-  } catch (e) {
-    console.error('POST /api/users/:id/accident-access 오류:', e);
     res.status(500).json({ error: e.message });
   }
 });
@@ -3563,17 +3563,9 @@ const fmNorm = (s) => String(s || '')
 // 입력/수정/삭제 = 관리자급(admin/safety)만.
 // 재해자 실명 조회 = 관리자(admin)·안전/보건관리자(safety)·팀 공용/팀장(staff)만. 그 외(현장대리인 등)는 성씨만 보이고 이름은 마스킹.
 const canWriteAccident = (req) => ['admin', 'safety', 'ceo', 'hs_chief'].includes(req.session && req.session.role);
-// ── 산업재해 접근 권한 ── 관리자(admin)는 항상, 그 외는 계정별 canAccident 플래그가 true인 사람만.
-//   (소유자 방침: 재해는 인사팀 일부 담당자만. 열람 전용·사업담당자 등은 기본 불가)
-async function hasAccidentAccess(req) {
-  if (roleOf(req) === 'admin') return true;
-  const uid = req.session && req.session.uid;
-  if (!uid) return false;
-  try {
-    const r = await pool.query('SELECT "canAccident" FROM users WHERE id=$1', [uid]);
-    return !!(r.rows[0] && r.rows[0].canAccident);
-  } catch { return false; }
-}
+// ── 산업재해 접근 권한 ── 대표자·안전보건관리책임자·안전관리자(+시스템관리자)만.
+//   소유자 방침: 그 외에는 원천 차단. (일반 전파는 '사고 사례 전파' 카테고리로)
+const hasAccidentAccess = (req) => ['admin', 'ceo', 'hs_chief', 'safety'].includes(roleOf(req));
 // 재해 대장(명단) 탭 접근권 = 관리자·안전/보건관리자·대표자·팀장(팀 공용). 그 외는 재해율/대시보드만.
 const canSeeRoster = (req) => ['admin', 'safety', 'ceo', 'hs_chief', 'staff'].includes(req.session && req.session.role);
 // 성씨(첫 글자)만 남기고 이름은 전부 ○ 처리. 예: 홍길동 → 홍○○, 홍길 → 홍○
