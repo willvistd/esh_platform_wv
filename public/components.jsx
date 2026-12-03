@@ -62,6 +62,18 @@ window.WV_MENU_DEFS = [
   { id: "safety-board",         label: "안전보건게시판",     icon: "doc" },
 ];
 
+// ─── 상단 메뉴바(TopNav)의 7개 최상위 메뉴 — '카테고리 관리'의 순서/숨김과 공유.
+//   id가 'grp-*'인 것은 드롭다운 묶음(그룹) 전체, 'dashboard'/'safety-board'는 단일 메뉴.
+window.WV_TOPNAV = [
+  { id: "dashboard",   label: "홈",            icon: "home" },
+  { id: "grp-ihaeng",  label: "이행·법령",     icon: "shield" },
+  { id: "grp-risk",    label: "위험성평가",     icon: "alert" },
+  { id: "grp-data",    label: "안전보건 자료",  icon: "doc" },
+  { id: "grp-sago",    label: "사고·재해",      icon: "alert" },
+  { id: "safety-board", label: "안전보건게시판", icon: "doc" },
+  { id: "grp-admin",   label: "관리",          icon: "users" },
+];
+
 const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCategories, menuOrder, menuHidden }) => {
   const myUser = currentUser || D.users.find((u) => u.role === role);
   // 카테고리는 App(라이브 목록)에서 내려주는 prop을 그대로 사용.
@@ -410,6 +422,26 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     );
   };
 
+  // 최상위 메뉴 렌더 맵 — 저장된 순서(menuOrder)·숨김(menuHidden)을 '카테고리 관리'와 공유
+  const TOPREND = {
+    "dashboard": () => (allow("dashboard") && vis("dashboard")) ? (
+      <a className={"tn-item" + (on("dashboard") ? " on" : "")} onClick={() => { onNav({ name: "dashboard" }); setOpen(null); }}>홈</a>
+    ) : null,
+    "grp-ihaeng": () => Group("ihaeng", "이행·법령", gIhaeng),
+    "grp-risk": () => CatGroup("risk", "위험성평가", riskCat),
+    "grp-data": () => DataGroup(),
+    "grp-sago": () => Group("sago", "사고·재해", gSago),
+    "safety-board": () => vis("safety-board") ? (
+      <a className={"tn-item" + (on("safety-board") ? " on" : "")} onClick={() => { onNav({ name: "safety-board" }); setOpen(null); }}>안전보건게시판</a>
+    ) : null,
+    "grp-admin": () => Group("admin", "관리", gAdmin),
+  };
+  const TOPIDS = (window.WV_TOPNAV || []).map((m) => m.id).filter((id) => TOPREND[id]);
+  const savedOrder = Array.isArray(menuOrder) ? menuOrder.filter((id) => TOPREND[id]) : [];
+  // 저장된 순서가 '새 상단 메뉴' 체계(7개 전부)일 때만 적용 — 옛 항목 id가 섞이면 기본 순서 사용
+  const useOrder = savedOrder.length === TOPIDS.length ? savedOrder : TOPIDS;
+  const topMenus = useOrder.filter((id) => !hidden.has(id));
+
   return (
     <header className="tn">
       <div className="tn-top">
@@ -428,17 +460,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
       </div>
       <nav className="tn-menu">
         <div className="tn-in">
-          {allow("dashboard") && vis("dashboard") && (
-            <a className={"tn-item" + (on("dashboard") ? " on" : "")} onClick={() => { onNav({ name: "dashboard" }); setOpen(null); }}>홈</a>
-          )}
-          {Group("ihaeng", "이행·법령", gIhaeng)}
-          {CatGroup("risk", "위험성평가", riskCat)}
-          {DataGroup()}
-          {Group("sago", "사고·재해", gSago)}
-          {vis("safety-board") && (
-            <a className={"tn-item" + (on("safety-board") ? " on" : "")} onClick={() => { onNav({ name: "safety-board" }); setOpen(null); }}>안전보건게시판</a>
-          )}
-          {Group("admin", "관리", gAdmin)}
+          {topMenus.map((id) => <React.Fragment key={id}>{TOPREND[id]()}</React.Fragment>)}
         </div>
       </nav>
     </header>
