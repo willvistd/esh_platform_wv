@@ -237,7 +237,8 @@ const RiskGuideEditor = ({ initial, onClose, onSaved }) => {
     setSaving(true); setErr("");
     try {
       const res = await fetch("/api/settings/risk_guide", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: d }) });
-      if (!res.ok) throw new Error("저장 실패(" + res.status + ")");
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((body && body.error ? "서버 오류: " + body.error : "저장 실패(" + res.status + ")"));
       onSaved(d);
     } catch (e) { setErr(e.message || "저장 실패"); setSaving(false); }
   };
