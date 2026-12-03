@@ -1481,6 +1481,8 @@ function App() {
           <SeriousDisasterHub onNav={onNav} currentUser={currentUser} />
         ) : route.name === "legal-checker" ? (
           <LegalCheckerView onNav={onNav} currentUser={currentUser} initialLawQuery={route.lawQuery || ""} />
+        ) : route.name === "risk-guide" ? (
+          <RiskGuideView onNav={onNav} />
         ) : route.name === "risk-assessment" ? (
           <RiskAssessmentView onNav={onNav} currentUser={currentUser}
             fromRiskFlow={(() => { const p = prevRouteNameRef.current || ""; return p.startsWith("risk-") && p !== "risk-assessment"; })()} />
