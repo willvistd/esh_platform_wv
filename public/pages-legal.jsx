@@ -536,34 +536,22 @@ function LawSmartSearch({ initialQuery = "" }) {
     if (!query) { setErr("검색어를 입력하세요."); return; }
     if (targets.length === 0) { setErr("자료 구분을 하나 이상 선택하세요."); return; }
     setLoading(true); setErr(""); setNeedKey(false); setFType("전체"); setOpenRows({});
-    const allOn = targets.length === CATS.length;
     try {
       let merged = []; const counts = {}; let media = []; let total = 0; let needKeyAny = false; const errs = [];
-      if (allOn) {
-        // 전부 선택 → category=0 한 번으로(효율)
-        const res = await legalFetch(`/api/kosha-search?searchValue=${encodeURIComponent(query)}&category=0&pageNo=1&numOfRows=${disp}`);
-        const d = await res.json();
-        if (d && d.needKey) needKeyAny = true;
-        else if (!d || !d.ok) errs.push((d && d.message) || "오류");
-        else {
-          merged = (d.items || []); media = (d.media || []); total = parseInt(d.totalCount) || 0;
-          Object.assign(counts, d.categoryCount || {});
-        }
-      } else {
-        const results = await Promise.all(targets.map(async (v) => {
-          try {
-            const res = await legalFetch(`/api/kosha-search?searchValue=${encodeURIComponent(query)}&category=${v}&pageNo=1&numOfRows=${disp}`);
-            return { v, d: await res.json() };
-          } catch (e) { return { v, d: { ok: false, message: e.message } }; }
-        }));
-        for (const { v, d } of results) {
-          if (d && d.needKey) { needKeyAny = true; continue; }
-          if (!d || !d.ok) { errs.push(`${catLabel(v)}: ${(d && d.message) || "오류"}`); continue; }
-          counts[v] = parseInt(d.totalCount) || 0;
-          total += counts[v];
-          (d.items || []).forEach(it => merged.push({ ...it, category: it.category || v }));
-          (d.media || []).forEach(m => media.push({ ...m, category: m.category || v }));
-        }
+      // 분류(법령)마다 따로 조회 → 법별 정확한 '해당 건수'를 항상 확보(category=0 한 번으로는 분류별 숫자가 빠짐)
+      const results = await Promise.all(targets.map(async (v) => {
+        try {
+          const res = await legalFetch(`/api/kosha-search?searchValue=${encodeURIComponent(query)}&category=${v}&pageNo=1&numOfRows=${disp}`);
+          return { v, d: await res.json() };
+        } catch (e) { return { v, d: { ok: false, message: e.message } }; }
+      }));
+      for (const { v, d } of results) {
+        if (d && d.needKey) { needKeyAny = true; counts[v] = 0; continue; }
+        if (!d || !d.ok) { errs.push(`${catLabel(v)}: ${(d && d.message) || "오류"}`); counts[v] = 0; continue; }
+        counts[v] = parseInt(d.totalCount) || 0;
+        total += counts[v];
+        (d.items || []).forEach(it => merged.push({ ...it, category: it.category || v }));
+        (d.media || []).forEach(m => media.push({ ...m, category: m.category || v }));
       }
       // 공식 법령(법·령·규칙·기준규칙·중처법·취업제한) → 고시·예규 → KOSHA GUIDE → 미디어 순으로 정렬(핵심 법령이 위로)
       const PRIO = { "1": 1, "2": 2, "3": 3, "4": 4, "8": 5, "9": 6, "11": 7, "5": 8, "7": 9, "6": 10 };
@@ -699,16 +687,21 @@ function LawSmartSearch({ initialQuery = "" }) {
 
       {data && !loading && (
         <div style={card}>
-          {/* 분류별 건수 필터 칩(클라이언트) */}
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", margin: "2px 0 12px" }}>
+          {/* 분류(법령)별 해당 건수 탭 — 선택한 법은 0건도 함께 표시(어느 법에 몇 건인지 한눈에) */}
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", margin: "2px 0 14px", paddingBottom: 12, borderBottom: "1px solid var(--line)" }}>
             <button onClick={() => setFType("전체")} className={"chip" + (fType === "전체" ? " chip-primary" : "")}
               style={{ cursor: "pointer", fontWeight: fType === "전체" ? 700 : 500 }}>전체<b style={{ marginLeft: 5 }}>{totalCount.toLocaleString()}</b></button>
-            {CATS.filter(c => (parseInt(counts[c.v]) || 0) > 0).map(c => (
-              <button key={c.v} onClick={() => setFType(c.v)} className={"chip" + (fType === c.v ? " chip-primary" : "")}
-                style={{ cursor: "pointer", fontWeight: fType === c.v ? 700 : 500 }}>
-                {c.l}<b style={{ marginLeft: 5 }}>{(parseInt(counts[c.v]) || 0).toLocaleString()}</b>
-              </button>
-            ))}
+            {CATS.filter(c => sel[c.v]).map(c => {
+              const n = parseInt(counts[c.v]) || 0;
+              const on = fType === c.v;
+              return (
+                <button key={c.v} onClick={() => n > 0 && setFType(c.v)} className={"chip" + (on ? " chip-primary" : "")}
+                  disabled={n === 0}
+                  style={{ cursor: n > 0 ? "pointer" : "default", fontWeight: on ? 700 : 500, opacity: n === 0 ? 0.45 : 1 }}>
+                  {c.l}<b style={{ marginLeft: 5 }}>{n.toLocaleString()}</b>
+                </button>
+              );
+            })}
           </div>
           {shown.length === 0 && media.length === 0
             ? <div style={{ padding: "28px 0", textAlign: "center", color: "var(--fg-3)", fontSize: 13.5 }}>검색 결과가 없습니다.</div>
