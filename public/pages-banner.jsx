@@ -1,11 +1,12 @@
 // 윌앤비전 - 홈 공지 배너 (관리자 직접 입력) + 관리 화면
 
+// 파스텔톤 — 밝은 배경 + 어두운 글자(ink)
 const BANNER_COLORS = {
-  blue:  { label: "파랑", bg: "linear-gradient(120deg,#1e5fcf,#3f7ae0)" },
-  red:   { label: "빨강", bg: "linear-gradient(120deg,#c0392b,#e0683a)" },
-  green: { label: "초록", bg: "linear-gradient(120deg,#0f7a63,#17a07e)" },
-  navy:  { label: "남색", bg: "linear-gradient(140deg,#1b2940,#2b3f63)" },
-  amber: { label: "주황", bg: "linear-gradient(120deg,#b45309,#e0922a)" },
+  blue:   { label: "하늘", bg: "linear-gradient(120deg,#dbe8ff,#eef4ff)", ink: "#1f4e9c" },
+  red:    { label: "코랄", bg: "linear-gradient(120deg,#ffe1df,#fff1f0)", ink: "#b23b34" },
+  green:  { label: "민트", bg: "linear-gradient(120deg,#d7f1e6,#eafaf3)", ink: "#1b7a5c" },
+  purple: { label: "라벤더", bg: "linear-gradient(120deg,#e7e2fb,#f3f0fe)", ink: "#5a46a8" },
+  amber:  { label: "살구", bg: "linear-gradient(120deg,#ffecce,#fff7ea)", ink: "#a9690f" },
 };
 const BANNER_LINKS = [
   ["", "없음 (클릭해도 이동 안 함)"],
@@ -16,6 +17,7 @@ const BANNER_LINKS = [
   ["legal-checker", "법적의무 자동판정"],
 ];
 const bannerBg = (c) => (BANNER_COLORS[c] || BANNER_COLORS.blue).bg;
+const bannerInk = (c) => (BANNER_COLORS[c] || BANNER_COLORS.blue).ink;
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const bannerIsLive = (b) => {
   if (!b || !b.active) return false;
@@ -44,19 +46,21 @@ const HomeBanner = ({ onNav }) => {
   const b = banners[idx];
   const go = (n) => setI(((n % banners.length) + banners.length) % banners.length);
   const clickable = !!b.linkRoute;
+  const ink = bannerInk(b.color);
   return (
     <div style={{
       position: "relative", borderRadius: 14, overflow: "hidden", marginBottom: 18,
-      background: bannerBg(b.color), color: "#fff", minHeight: 150,
+      background: bannerBg(b.color), color: ink, minHeight: 150,
+      border: "1px solid rgba(0,0,0,.05)",
       boxShadow: "0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.05)",
     }}>
       <div
         onClick={() => clickable && onNav && onNav({ name: b.linkRoute })}
         style={{ padding: "26px 30px", display: "flex", flexDirection: "column", gap: 10, cursor: clickable ? "pointer" : "default", minHeight: 150, justifyContent: "center" }}>
-        <div style={{ fontSize: 15, fontWeight: 800, letterSpacing: "-.3px" }}>{b.title || "(제목 없음)"}</div>
-        {b.body && <div style={{ fontSize: 13, opacity: .92, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{b.body}</div>}
+        <div style={{ fontSize: 16, fontWeight: 800, letterSpacing: "-.3px" }}>{b.title || "(제목 없음)"}</div>
+        {b.body && <div style={{ fontSize: 13, opacity: .86, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{b.body}</div>}
         {clickable && (
-          <span style={{ alignSelf: "flex-start", marginTop: 4, background: "rgba(255,255,255,.95)", color: "#15325f", fontWeight: 800, fontSize: 12, padding: "7px 14px", borderRadius: 999 }}>
+          <span style={{ alignSelf: "flex-start", marginTop: 4, background: ink, color: "#fff", fontWeight: 800, fontSize: 12, padding: "7px 14px", borderRadius: 999 }}>
             {b.linkLabel || "자세히 보기"} ›
           </span>
         )}
@@ -66,19 +70,19 @@ const HomeBanner = ({ onNav }) => {
           <div style={{ position: "absolute", left: 30, bottom: 14, display: "flex", gap: 6 }}>
             {banners.map((_, k) => (
               <button key={k} onClick={() => go(k)} aria-label={(k + 1) + "번 배너"}
-                style={{ width: k === idx ? 20 : 8, height: 8, borderRadius: 999, border: "none", cursor: "pointer", padding: 0, background: k === idx ? "#fff" : "rgba(255,255,255,.5)" }} />
+                style={{ width: k === idx ? 20 : 8, height: 8, borderRadius: 999, border: "none", cursor: "pointer", padding: 0, background: ink, opacity: k === idx ? 1 : .3 }} />
             ))}
           </div>
           <div style={{ position: "absolute", right: 14, bottom: 11, display: "flex", gap: 6 }}>
-            <button onClick={() => go(idx - 1)} aria-label="이전" style={bnavBtn}>‹</button>
-            <button onClick={() => go(idx + 1)} aria-label="다음" style={bnavBtn}>›</button>
+            <button onClick={() => go(idx - 1)} aria-label="이전" style={{ ...bnavBtn, color: ink }}>‹</button>
+            <button onClick={() => go(idx + 1)} aria-label="다음" style={{ ...bnavBtn, color: ink }}>›</button>
           </div>
         </>
       )}
     </div>
   );
 };
-const bnavBtn = { width: 28, height: 28, borderRadius: 8, border: "none", background: "rgba(255,255,255,.22)", color: "#fff", fontSize: 14, cursor: "pointer" };
+const bnavBtn = { width: 28, height: 28, borderRadius: 8, border: "none", background: "rgba(0,0,0,.08)", fontSize: 14, cursor: "pointer" };
 
 // ─── 관리자: 홈 배너 관리 ───
 const emptyBanner = () => ({ title: "", body: "", color: "blue", linkRoute: "", linkLabel: "", startAt: "", endAt: "", sortOrder: 0, active: true });
@@ -140,7 +144,7 @@ const BannerManageView = ({ currentUser }) => {
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {banners.map((b) => (
               <div key={b.id} className="card" style={{ display: "flex", gap: 14, padding: 14, alignItems: "center", opacity: bannerIsLive(b) ? 1 : .55 }}>
-                <div style={{ width: 150, flex: "none", borderRadius: 10, background: bannerBg(b.color), color: "#fff", padding: "14px 14px", minHeight: 74, display: "flex", flexDirection: "column", justifyContent: "center", gap: 3 }}>
+                <div style={{ width: 150, flex: "none", borderRadius: 10, background: bannerBg(b.color), color: bannerInk(b.color), padding: "14px 14px", minHeight: 74, display: "flex", flexDirection: "column", justifyContent: "center", gap: 3 }}>
                   <div style={{ fontSize: 12.5, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.title}</div>
                   <div style={{ fontSize: 10.5, opacity: .9, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.body}</div>
                 </div>
@@ -176,10 +180,10 @@ const BannerManageView = ({ currentUser }) => {
             </div>
             <div className="modal-bd" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               {/* 미리보기 */}
-              <div style={{ borderRadius: 12, background: bannerBg(editing.color), color: "#fff", padding: "18px 20px", minHeight: 92, display: "flex", flexDirection: "column", justifyContent: "center", gap: 6 }}>
+              <div style={{ borderRadius: 12, background: bannerBg(editing.color), color: bannerInk(editing.color), padding: "18px 20px", minHeight: 92, display: "flex", flexDirection: "column", justifyContent: "center", gap: 6 }}>
                 <div style={{ fontSize: 15, fontWeight: 800 }}>{editing.title || "(제목 미리보기)"}</div>
-                {editing.body && <div style={{ fontSize: 12.5, opacity: .92, whiteSpace: "pre-wrap" }}>{editing.body}</div>}
-                {editing.linkRoute && <span style={{ alignSelf: "flex-start", marginTop: 2, background: "rgba(255,255,255,.95)", color: "#15325f", fontWeight: 800, fontSize: 11.5, padding: "5px 12px", borderRadius: 999 }}>{editing.linkLabel || "자세히 보기"} ›</span>}
+                {editing.body && <div style={{ fontSize: 12.5, opacity: .86, whiteSpace: "pre-wrap" }}>{editing.body}</div>}
+                {editing.linkRoute && <span style={{ alignSelf: "flex-start", marginTop: 2, background: bannerInk(editing.color), color: "#fff", fontWeight: 800, fontSize: 11.5, padding: "5px 12px", borderRadius: 999 }}>{editing.linkLabel || "자세히 보기"} ›</span>}
               </div>
               <div style={fld}><label style={lbl}>제목 *</label>
                 <input className="field-input" value={editing.title} onChange={(e) => upd("title", e.target.value)} placeholder="예: 12월 정기 안전보건교육 자료 업로드" /></div>
