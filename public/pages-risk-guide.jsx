@@ -51,7 +51,7 @@ const RG_DEFAULT = {
     { q: "사무직 위주라 위험한 작업이 없는데도 해야 하나요?", a: "네. 업종과 직무에 관계없이 **모든 사업장이 대상**입니다. 사무실 내 넘어짐, 장시간 컴퓨터 작업, 외근 중 교통사고 등도 평가 대상입니다.", basis: "산업안전보건법 제36조제1항 · 사업주는 업무로 인한 유해·위험요인을 찾아내어 위험성의 크기를 평가하여야 한다(업종·규모 제한 없음)." },
     { q: "고객사가 이미 위험성평가를 하는 도급(용역) 사업장도 해야 하나요?", a: "네. **고객사(도급인)와 당사(수급인) 모두 실시 의무**가 있습니다. 각각 실시하거나 공동으로 실시할 수 있으며, 공동 실시할 때도 당사 직원이 참여하고 결과를 보관해야 합니다.", basis: "산업안전보건법 제63조(도급인의 안전조치) 및 사업장 위험성평가에 관한 지침(고용노동부 고시) · 도급인·수급인 각각 또는 공동 실시." },
     { q: "파견 직원만 근무하는 사업장은 따로 할 일이 없나요?", a: "실시는 고객사(사용사업주)가 하지만, **당사 직원이 평가에 참여하고 결과를 공유받았는지** 확인해 주세요.", basis: "파견근로자 보호 등에 관한 법률 제35조 · 산업안전보건법 적용 시 사용사업주를 사업주로 본다." },
-    { q: "새로 개시하는 사업장은 언제 해야 하나요?", a: "해당 사업장에서 **작업을 시작하기 전까지 최초평가**를 실시하고, 이후 매년 1회 이상 정기평가를 실시합니다.", basis: "사업장 위험성평가에 관한 지침 제15조 · 최초평가(작업 시작 전)·정기평가(매년 1회 이상)." },
+    { q: "새로 개시하는 사업장은 언제 해야 하나요?", a: "해당 사업장에서 **작업을 시작하기 전까지 최초평가**를 실시하고, 이후 매년 1회 이상 정기평가를 실시합니다.", basis: "사업장 위험성평가에 관한 지침 제15조 · 최초평가(작업 시작 전)·정기평가(매년 1회 이상).", tool: "site-open-date" },
     { q: "수시평가는 어떤 경우에 하나요?", a: "설비·원재료를 새로 들이거나 바꿀 때, 작업 방법·절차가 바뀔 때, 산업재해가 발생했을 때 **관련 작업을 시작하기 전까지** 실시합니다.", basis: "사업장 위험성평가에 관한 지침 제15조(수시평가) · 설비·원재료 변경, 작업방법 변경, 산업재해 발생 등." },
     { q: "근로자 참여와 결과 공유는 어떻게 증빙하나요?", a: "플랫폼의 **위험성평가 회의록, 개선결과 사진대지, 결과 전파교육 기록**으로 남기면 됩니다. 참석자 서명이 있는 명단도 함께 보관해 주세요.", basis: "산업안전보건법 제36조제2항(근로자 참여)·제3항(결과 기록 3년 보존)." },
   ],
@@ -63,6 +63,47 @@ const rgMerge = (saved) => {
   const g = { ...RG_DEFAULT, ...(saved || {}) };
   ["sixWhy", "fines", "timeline", "faqs"].forEach(k => { if (!Array.isArray(g[k]) || !g[k].length) g[k] = RG_DEFAULT[k]; });
   return g;
+};
+
+// ── 내 사업장 개시일자 찾기 위젯(FAQ 안에서 사용) ──
+const SiteOpenDateLookup = () => {
+  const [sites, setSites] = React.useState(null);
+  const [q, setQ] = React.useState("");
+  React.useEffect(() => {
+    (window.WV_API.getSites ? window.WV_API.getSites() : Promise.resolve([]))
+      .then(s => setSites(Array.isArray(s) ? s : [])).catch(() => setSites([]));
+  }, []);
+  const term = q.trim();
+  const results = (!sites || !term) ? [] : sites.filter(s => String(s.사업장명 || s.name || "").includes(term)).slice(0, 10);
+  return (
+    <div style={{ marginTop: 12, padding: "14px 16px", background: "#eef4ff", border: "1px solid #c7dafc", borderRadius: 10 }}>
+      <div style={{ fontSize: 14, fontWeight: 800, color: "#1e40af", marginBottom: 8 }}>🔎 내 사업장 개시일자 찾아보기</div>
+      <input value={q} onChange={e => setQ(e.target.value)} placeholder="사업장 이름을 입력하세요 (예: 글락소)"
+        style={{ width: "100%", border: "1px solid #c7dafc", borderRadius: 8, padding: "9px 12px", fontSize: 14, boxSizing: "border-box", background: "#fff" }} />
+      {sites === null && <div style={{ fontSize: 13, color: "#64748b", marginTop: 8 }}>사업장 목록 불러오는 중…</div>}
+      {term && sites && (
+        results.length === 0
+          ? <div style={{ fontSize: 13, color: "#64748b", marginTop: 8 }}>'{term}'에 해당하는 사업장이 없습니다.</div>
+          : <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+            {results.map(s => {
+              const nm = s.사업장명 || s.name || "(이름 없음)";
+              const od = s.openDate, on = s.openNo;
+              return (
+                <div key={s.id} style={{ background: "#fff", border: "1px solid #dbe7f3", borderRadius: 8, padding: "10px 12px" }}>
+                  <div style={{ fontWeight: 700, fontSize: 14, color: "#191c20" }}>{nm}</div>
+                  <div style={{ fontSize: 13, color: "#3b4149", marginTop: 3 }}>
+                    개시일자 : {od ? <b style={{ color: "#1e40af" }}>{od}</b> : <span style={{ color: "#9aa1ab" }}>미등록</span>}
+                    {on ? <span style={{ color: "#6b7280" }}>　·　개시번호 {on}</span> : null}
+                  </div>
+                  {od && <div style={{ fontSize: 12, color: "#6b7280", marginTop: 3 }}>→ 이 사업장은 작업 시작 전까지 최초 위험성평가를 실시하세요.</div>}
+                </div>
+              );
+            })}
+          </div>
+      )}
+      <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 8 }}>※ 개시일자는 사업장 관리 자료 기준입니다. 다르면 사업장 관리에서 확인·수정해 주세요.</div>
+    </div>
+  );
 };
 
 const RiskGuideView = ({ onNav, currentUser, role }) => {
@@ -156,6 +197,7 @@ const RiskGuideView = ({ onNav, currentUser, role }) => {
                           <b style={{ color: "#2563eb" }}>근거</b> · {f.basis}
                         </div>
                       )}
+                      {f.tool === "site-open-date" && <SiteOpenDateLookup />}
                     </div>
                   )}
                 </div>
@@ -261,6 +303,10 @@ const RiskGuideEditor = ({ initial, onClose, onSaved }) => {
               <label style={lbl}>질문(Q)</label><input style={inp} value={f.q} onChange={e => setArr("faqs", i, "q", e.target.value)} />
               <label style={lbl}>답변(A)</label><textarea style={ta} rows={3} value={f.a} onChange={e => setArr("faqs", i, "a", e.target.value)} />
               <label style={lbl}>근거</label><textarea style={ta} rows={2} value={f.basis} onChange={e => setArr("faqs", i, "basis", e.target.value)} />
+              <label style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 6, marginTop: 10, color: "var(--fg-2)" }}>
+                <input type="checkbox" checked={f.tool === "site-open-date"} onChange={e => setArr("faqs", i, "tool", e.target.checked ? "site-open-date" : "")} />
+                이 질문에 <b>‘내 사업장 개시일자 찾기’</b> 기능 넣기
+              </label>
             </div>
           ))}
           <button className="btn btn-secondary btn-sm" style={{ marginTop: 10 }} onClick={() => addRow("faqs", { q: "", a: "", basis: "" })}>＋ 질문 추가</button>
