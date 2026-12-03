@@ -6554,6 +6554,9 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
   const [envSuggestRow, setEnvSuggestRow] = React.useState(-1);
   // 위험성 감소대책 추천 드롭다운
   const [measureSuggestRow, setMeasureSuggestRow] = React.useState(-1);
+  // 위험성 '낮음' 행에서 '직접 입력'을 눌러 감소대책 입력칸을 연 행들
+  const [measureOpen, setMeasureOpen] = React.useState(() => new Set());
+  const openMeasure = (i) => setMeasureOpen(s => { const n = new Set(s); n.add(i); return n; });
   // 현재 안전보건조치 추천 드롭다운
   const [safetySuggestRow, setSafetySuggestRow] = React.useState(-1);
   // 세부작업 목록 드롭다운
@@ -7048,6 +7051,11 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
           위험성평가표 &nbsp;
           {tableType && <span style={{ fontSize: 13, fontWeight: 600, color: "#dc2626" }}>({tableType})</span>}
         </h2>
+        <div className="no-print" style={{ display: "flex", alignItems: "flex-start", gap: 9, background: "#ecfdf5", border: "1.5px solid #6ee7b7", borderRadius: 10, padding: "11px 14px", marginBottom: 12, fontSize: 13.5, color: "#065f46", lineHeight: 1.6 }}>
+          <span style={{ fontSize: 17 }}>💡</span>
+          <div><b style={{ color: "#047857" }}>현재 위험성이 '낮음'(1~2점)이면 위험성 감소대책을 수립하지 않아도 됩니다.</b><br />
+          '낮음'으로 평가된 행은 감소대책·개선후위험성 칸에 안내가 표시됩니다. (인쇄물에는 빈칸으로 나옵니다)</div>
+        </div>
         <div className="risk-table-area" style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, minWidth: 1700, tableLayout: "fixed" }}>
             <colgroup>
@@ -7077,8 +7085,8 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
                 <th rowSpan={2} style={{ padding: "7px 5px", border: "1px solid var(--line)", fontWeight: 600, fontSize: 13, textAlign: "center" }}>예상<br/>재해</th>
                 <th rowSpan={2} style={{ padding: "7px 5px", border: "1px solid var(--line)", fontWeight: 600, fontSize: 13, textAlign: "center" }}>현재<br/>안전보건조치</th>
                 <th colSpan={3} style={{ padding: "6px 5px", border: "1px solid var(--line)", fontWeight: 600, fontSize: 13, textAlign: "center", background: "#fef9f9" }}>현재 위험성</th>
-                <th rowSpan={2} style={{ padding: "7px 5px", border: "1px solid var(--line)", fontWeight: 600, fontSize: 13, textAlign: "center" }}>위험성<br/>감소대책</th>
-                <th colSpan={3} style={{ padding: "6px 5px", border: "1px solid var(--line)", fontWeight: 600, fontSize: 13, textAlign: "center", background: "#f6fef9" }}>개선 후 위험성</th>
+                <th rowSpan={2} style={{ padding: "7px 5px", border: "1px solid var(--line)", fontWeight: 600, fontSize: 13, textAlign: "center" }}>위험성<br/>감소대책<span className="no-print" style={{ display: "block", fontWeight: 600, fontSize: 9.5, color: "#059669", marginTop: 2, lineHeight: 1.3 }}>'낮음'이면 생략 가능</span></th>
+                <th colSpan={3} style={{ padding: "6px 5px", border: "1px solid var(--line)", fontWeight: 600, fontSize: 13, textAlign: "center", background: "#f6fef9" }}>개선 후 위험성<span className="no-print" style={{ display: "block", fontWeight: 600, fontSize: 9.5, color: "#059669", marginTop: 2, lineHeight: 1.3 }}>'낮음'이면 생략 가능</span></th>
                 <th rowSpan={2} style={{ padding: "7px 5px", border: "1px solid var(--line)", fontWeight: 600, fontSize: 13, textAlign: "center" }}>개선<br/>예정일</th>
                 <th rowSpan={2} style={{ padding: "7px 5px", border: "1px solid var(--line)", fontWeight: 600, fontSize: 13, textAlign: "center" }}>완료일</th>
                 <th rowSpan={2} className="th-assignee" style={{ padding: "7px 5px", border: "1px solid var(--line)", fontWeight: 600, fontSize: 13, textAlign: "center" }}>담당자</th>
@@ -7446,6 +7454,14 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
                     </TD>
                     {/* 감소대책: 추천 드롭다운 + 자유 입력 */}
                     <TD>
+                      {cur.label === "낮음" && !(row.감소대책 || "").trim() && !measureOpen.has(i) ? (
+                        <div className="no-print" style={{ display: "flex", alignItems: "flex-start", gap: 6, background: "#f0fdf4", border: "1.5px dashed #86efac", borderRadius: 8, padding: "7px 9px", color: "#166534", fontSize: 11.5, fontWeight: 700, textAlign: "left", lineHeight: 1.4 }}>
+                          <span style={{ fontSize: 13 }}>✓</span>
+                          <div>현재 위험성 '낮음' · 감소대책 수립 생략 가능
+                            <a onClick={() => openMeasure(i)} style={{ display: "block", marginTop: 2, fontWeight: 600, fontSize: 10.5, color: "#2563eb", cursor: "pointer", textDecoration: "underline" }}>그래도 직접 입력하기</a>
+                          </div>
+                        </div>
+                      ) : (
                       <div className="measure-suggest-wrap" style={{ position: "relative", width: "100%", display: "flex", alignItems: "center", minHeight: "100%" }}>
                         <textarea value={row.감소대책} rows={1}
                           onChange={e => { updRow(i, "감소대책", e.target.value); autoGrow(e.target); }}
@@ -7508,6 +7524,7 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
                           );
                         })()}
                       </div>
+                      )}
                     </TD>
                     {/* 개선 후 위험성 */}
                     <TD bg="#f6fef9">
@@ -7522,6 +7539,7 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
                     </TD>
                     <TD bg="#f6fef9" center bold color={aft.color}>
                       {aft.label}<br /><span style={{ fontWeight: 400, fontSize: 10 }}>({aft.score})</span>
+                      {cur.label === "낮음" && <span className="no-print" style={{ display: "block", marginTop: 3, fontWeight: 700, fontSize: 9.5, color: "#15803d" }}>생략 가능</span>}
                     </TD>
                     {/* 개선예정일/완료일: input[type=date]는 YYYY-MM-DD로 강제표시되어 좁은 칸에서 잘림.
                         → input 텍스트는 투명화하고 그 위에 YY-MM-DD 형식의 span을 오버레이.
