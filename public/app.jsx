@@ -1483,6 +1483,8 @@ function App() {
           <LegalCheckerView onNav={onNav} currentUser={currentUser} initialLawQuery={route.lawQuery || ""} />
         ) : route.name === "risk-guide" ? (
           <RiskGuideView onNav={onNav} currentUser={currentUser} role={role} />
+        ) : route.name === "site-opendate" ? (
+          <SiteOpenDateView onNav={onNav} />
         ) : route.name === "risk-assessment" ? (
           <RiskAssessmentView onNav={onNav} currentUser={currentUser}
             fromRiskFlow={(() => { const p = prevRouteNameRef.current || ""; return p.startsWith("risk-") && p !== "risk-assessment"; })()} />

@@ -65,6 +65,15 @@ const rgMerge = (saved) => {
   return g;
 };
 
+// 사업장 검색 매칭(이름·담당자·개시번호, 공백/대소문자 무시)
+const rgSiteName = (s) => String(s.사업장명 || s.name || "");
+const rgSiteMatch = (s, term) => {
+  const t = term.replace(/\s+/g, "").toLowerCase();
+  if (!t) return false;
+  const hay = [rgSiteName(s), s.담당자 || s.manager || "", s.openNo || ""].join(" ").replace(/\s+/g, "").toLowerCase();
+  return hay.includes(t);
+};
+
 // ── 내 사업장 개시일자 찾기 위젯(FAQ 안에서 사용) ──
 const SiteOpenDateLookup = () => {
   const [sites, setSites] = React.useState(null);
@@ -74,7 +83,7 @@ const SiteOpenDateLookup = () => {
       .then(s => setSites(Array.isArray(s) ? s : [])).catch(() => setSites([]));
   }, []);
   const term = q.trim();
-  const results = (!sites || !term) ? [] : sites.filter(s => String(s.사업장명 || s.name || "").includes(term)).slice(0, 10);
+  const results = (!sites || !term) ? [] : sites.filter(s => rgSiteMatch(s, term)).slice(0, 10);
   return (
     <div style={{ marginTop: 12, padding: "14px 16px", background: "#eef4ff", border: "1px solid #c7dafc", borderRadius: 10 }}>
       <div style={{ fontSize: 14, fontWeight: 800, color: "#1e40af", marginBottom: 8 }}>🔎 내 사업장 개시일자 찾아보기</div>
@@ -325,4 +334,78 @@ const RiskGuideEditor = ({ initial, onClose, onSaved }) => {
   );
 };
 
-Object.assign(window, { RiskGuideView, RiskGuideEditor });
+// ── 사업개시일자 찾기 (전용 페이지) ──
+//   위험성평가 하위메뉴 '사업개시일자 찾기'(nav: site-opendate)
+//   · 기본으로 전체 사업장 표시 + 이름·담당자·개시번호로 검색
+const SiteOpenDateView = ({ onNav }) => {
+  const [sites, setSites] = React.useState(null);
+  const [q, setQ] = React.useState("");
+  const [err, setErr] = React.useState("");
+  React.useEffect(() => {
+    (window.WV_API.getSites ? window.WV_API.getSites() : Promise.resolve([]))
+      .then(s => setSites(Array.isArray(s) ? s : []))
+      .catch(e => { setErr("사업장 목록을 불러오지 못했습니다."); setSites([]); });
+  }, []);
+  const term = q.trim();
+  const list = React.useMemo(() => {
+    if (!sites) return [];
+    const base = term ? sites.filter(s => rgSiteMatch(s, term)) : sites;
+    return [...base].sort((a, b) => rgSiteName(a).localeCompare(rgSiteName(b), "ko"));
+  }, [sites, term]);
+  const withDate = sites ? sites.filter(s => s.openDate).length : 0;
+
+  const th = { textAlign: "left", fontSize: 12.5, fontWeight: 700, color: "var(--fg-3)", padding: "9px 12px", borderBottom: "2px solid var(--line)", whiteSpace: "nowrap", background: "var(--bg-sunk)" };
+  const td = { fontSize: 14, color: "var(--fg)", padding: "10px 12px", borderBottom: "1px solid var(--line)", verticalAlign: "middle" };
+
+  return (
+    <div className="content" style={{ maxWidth: 900 }}>
+      <div className="bcr" onClick={() => onNav({ name: "dashboard" })}><Icon name="arrow-left" size={14} /> 대시보드</div>
+      <div className="content-hd">
+        <div>
+          <h1 className="content-title">사업개시일자 찾기</h1>
+          <div className="content-sub">사업장의 <b>개시일자(사업 성립일)</b>와 <b>개시번호</b>를 확인합니다. 신규 사업장은 작업 시작 전까지 최초 위험성평가를 실시해야 합니다.</div>
+        </div>
+      </div>
+
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="사업장 이름 · 담당자 · 개시번호로 검색"
+          style={{ flex: "1 1 260px", minWidth: 200, border: "1px solid var(--line)", borderRadius: 8, padding: "10px 13px", fontSize: 14, background: "var(--bg-elev)", color: "var(--fg)", boxSizing: "border-box" }} />
+        <span className="meta" style={{ fontSize: 12.5 }}>{sites === null ? "불러오는 중…" : `${list.length}건 표시 · 개시일자 등록 ${withDate}곳`}</span>
+      </div>
+
+      {err && <div style={{ background: "#fef2f2", color: "#b91c1c", padding: "8px 12px", borderRadius: 8, fontSize: 13, marginBottom: 12 }}>{err}</div>}
+
+      <div className="card" style={{ padding: 0, overflow: "hidden" }}>
+        <div style={{ overflowX: "auto", maxHeight: "68vh", overflowY: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 620 }}>
+            <thead><tr>
+              <th style={{ ...th, position: "sticky", top: 0 }}>사업장</th>
+              <th style={{ ...th, position: "sticky", top: 0 }}>담당자</th>
+              <th style={{ ...th, position: "sticky", top: 0 }}>개시일자</th>
+              <th style={{ ...th, position: "sticky", top: 0 }}>개시번호</th>
+            </tr></thead>
+            <tbody>
+              {sites === null ? (
+                <tr><td style={{ ...td, textAlign: "center", color: "var(--fg-3)" }} colSpan={4}>불러오는 중…</td></tr>
+              ) : list.length === 0 ? (
+                <tr><td style={{ ...td, textAlign: "center", color: "var(--fg-3)", padding: 28 }} colSpan={4}>{term ? `'${term}'에 해당하는 사업장이 없습니다.` : "사업장이 없습니다."}</td></tr>
+              ) : list.map(s => (
+                <tr key={s.id}>
+                  <td style={{ ...td, fontWeight: 600 }}>{rgSiteName(s) || "(이름 없음)"}</td>
+                  <td style={{ ...td, whiteSpace: "nowrap", color: "var(--fg-2)" }}>{s.담당자 || s.manager || "-"}</td>
+                  <td style={{ ...td, whiteSpace: "nowrap" }}>{s.openDate ? <b style={{ color: "#1e40af" }}>{s.openDate}</b> : <span style={{ color: "var(--fg-4)" }}>미등록</span>}</td>
+                  <td style={{ ...td, whiteSpace: "nowrap", color: "var(--fg-2)", fontVariantNumeric: "tabular-nums" }}>{s.openNo || "-"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div style={{ fontSize: 12, color: "var(--fg-4)", marginTop: 10, lineHeight: 1.6 }}>
+        ※ 개시일자·개시번호는 사업장 관리 자료 기준입니다. 값이 다르거나 비어 있으면 <b>사업장 관리</b>에서 확인·수정해 주세요.
+      </div>
+    </div>
+  );
+};
+
+Object.assign(window, { RiskGuideView, RiskGuideEditor, SiteOpenDateLookup, SiteOpenDateView });
