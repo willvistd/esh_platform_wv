@@ -370,10 +370,11 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   React.useEffect(() => {
     // 그룹(메뉴) 바깥을 클릭하면 닫기. 그룹 내부 클릭은 각자 핸들러가 처리.
     const h = (e) => { if (e.target.closest && e.target.closest(".tn-grp")) return; setOpen(null); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(null); };
     document.addEventListener("click", h);
-    return () => document.removeEventListener("click", h);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("click", h); document.removeEventListener("keydown", esc); };
   }, []);
-  const toggle = (k) => setOpen((o) => (o === k ? null : k));
 
   // 카테고리 하위메뉴 설정 로드(사이드바와 동일 소스). 캐시 → DB 순.
   const [subCfg, setSubCfg] = React.useState(() => {
@@ -436,55 +437,81 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const gAdmin = fixedFor("grp-admin");
   const dataFixed = fixedFor("grp-data"); // '안전보건 자료'로 옮겨온 고정 항목
 
-  const Group = (key, title, items) => items.length ? (
-    <div className={"tn-grp" + (open === key ? " open" : "") + (items.some((x) => x.on) ? " on" : "")}>
-      <a className="tn-item" onClick={() => toggle(key)}>{title} <span className="tn-car">▾</span></a>
-      <div className="tn-dd" onClick={(e) => e.stopPropagation()}>
-        {items.map((x) => <a key={x.id} className={x.on ? "on" : ""} onClick={() => { x.go(); setOpen(null); }}>{x.label}</a>)}
+  // ── 메가메뉴: 메뉴바 아래로 '전체 폭 패널'이 펼쳐짐 ──
+  //   왼쪽: 회색 세로 목록(섹션) / 오른쪽: 선택한 섹션의 제목 + 하위 항목(여러 칸).
+  //   섹션이 없는 메뉴(이행·법령 등)는 오른쪽 제목+항목 격자만 표시.
+  //   cfg: { sections:[{id,label,on,go,direct,items:[{label,go,on}]}] } 또는 { items:[...], headGo }
+  const [megaSel, setMegaSel] = React.useState({});   // { 메뉴key: 선택된 섹션 id }
+  const Mega = (key, title, cfg) => {
+    const secs = cfg.sections || null;
+    const isOpen = open === key;
+    const active = secs ? secs.some((s) => s.on) : (cfg.items || []).some((x) => x.on) || !!cfg.on;
+    let curId = null, cur = null;
+    if (secs) {
+      curId = (megaSel[key] && secs.some((s) => s.id === megaSel[key])) ? megaSel[key] : (secs.find((s) => s.on) || secs[0]).id;
+      cur = secs.find((s) => s.id === curId);
+    }
+    const list = secs ? cur.items : cfg.items;
+    const head = secs ? cur.label : title;
+    const headGo = secs ? cur.go : cfg.headGo;
+    const go = (fn) => { fn(); setOpen(null); };
+    return (
+      <div className={"tn-grp" + (isOpen ? " open" : "") + (active ? " on" : "")}>
+        <a className="tn-item" onClick={() => setOpen(key)} onMouseEnter={() => setOpen(key)}>{title} <span className="tn-car">▾</span></a>
+        {isOpen && (
+          <div className="tn-mega" onClick={(e) => e.stopPropagation()}>
+            <div className={"tn-mega-in" + (secs ? "" : " flat")}>
+              {secs && (
+                <div className="tn-mega-side">
+                  {secs.map((s) => (
+                    <a key={s.id} className={(s.id === curId ? "sel" : "") + (s.on ? " on" : "")}
+                      onMouseEnter={() => setMegaSel((p) => ({ ...p, [key]: s.id }))}
+                      onClick={() => { setMegaSel((p) => ({ ...p, [key]: s.id })); if (s.direct) go(s.go); }}>{s.label}</a>
+                  ))}
+                </div>
+              )}
+              <div className="tn-mega-main">
+                <div className={"tn-mega-title" + (headGo ? " link" : "")} onClick={headGo ? () => go(headGo) : undefined}>
+                  {head}{headGo && <span className="tn-mega-arrow"> ›</span>}
+                </div>
+                <ul className="tn-mega-list">
+                  {list.map((x, i) => (
+                    <li key={x.id || i}><a className={x.on ? "on" : ""} onClick={() => go(x.go)}>{x.label}</a></li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
-    </div>
-  ) : null;
+    );
+  };
+  // 하위메뉴 항목(s: WV_SUB.resolve 결과) → 메가메뉴 항목
+  const subItem = (s) => ({ label: s.label + (s.external ? " ↗" : ""), go: () => goSub(s), on: !!(s.act && s.act(route)) });
 
-  // 하위메뉴 1개 항목(카테고리 보기/서식 생성 등) 렌더
-  const subLink = (s, i) => (
-    <a key={i} className={(s.act && s.act(route)) ? "on" : ""} onClick={() => goSub(s)}>{s.label}{s.external ? " ↗" : ""}</a>
-  );
+  const Group = (key, title, items) => items.length
+    ? Mega(key, title, { items: items.map((x) => ({ id: x.id, label: x.label, go: x.go, on: x.on })) })
+    : null;
   // 하위메뉴를 가진 단일 카테고리를 상단 메뉴로(예: 위험성평가)
   const CatGroup = (key, title, cat) => {
     if (!cat) return null;
     const subs = getSubs(cat);
-    const items = subs || [{ label: "게시판 보기", nav: { name: "category", id: cat.id }, act: () => catOn(cat) }];
-    const active = catOn(cat) || items.some((s) => s.act && s.act(route));
-    return (
-      <div className={"tn-grp" + (open === key ? " open" : "") + (active ? " on" : "")}>
-        <a className="tn-item" onClick={() => toggle(key)}>{title} <span className="tn-car">▾</span></a>
-        <div className="tn-dd" onClick={(e) => e.stopPropagation()}>{items.map(subLink)}</div>
-      </div>
-    );
+    const items = subs ? subs.map(subItem) : [{ label: "게시판 보기", go: () => goCat(cat), on: catOn(cat) }];
+    return Mega(key, title, { items, headGo: () => goCat(cat), on: catOn(cat) });
   };
-  // '안전보건 자료': 카테고리별로 묶고, 하위메뉴가 있으면 그 아래에 들여쓰기로 표시
+  // '안전보건 자료': 왼쪽에 카테고리 목록, 오른쪽에 선택한 카테고리의 하위메뉴
   const DataGroup = (title) => {
     if (!dataCats.length && !dataFixed.length) return null;
-    const active = dataCats.some((c) => catOn(c) || (getSubs(c) || []).some((s) => s.act && s.act(route))) || dataFixed.some((x) => x.on);
-    return (
-      <div className={"tn-grp" + (open === "data" ? " open" : "") + (active ? " on" : "")}>
-        <a className="tn-item" onClick={() => toggle("data")}>{title || "안전보건 자료"} <span className="tn-car">▾</span></a>
-        <div className="tn-dd tn-dd-wide" onClick={(e) => e.stopPropagation()}>
-          {dataCats.map((c) => {
-            const subs = getSubs(c);
-            if (!subs) return <a key={c.id} className={catOn(c) ? "on" : ""} onClick={() => { goCat(c); setOpen(null); }}>{c.name}</a>;
-            return (
-              <div key={c.id} className="tn-dd-sec">
-                <a className={"tn-dd-sec-h" + (catOn(c) ? " on" : "")} onClick={() => { goCat(c); setOpen(null); }}>{c.name}</a>
-                {subs.map(subLink)}
-              </div>
-            );
-          })}
-          {/* 다른 상단 메뉴에서 옮겨온 기능 항목 */}
-          {dataFixed.map((x) => <a key={x.id} className={x.on ? "on" : ""} onClick={() => { x.go(); setOpen(null); }}>{x.label}</a>)}
-        </div>
-      </div>
-    );
+    const sections = [
+      ...dataCats.map((c) => {
+        const subs = getSubs(c);
+        const items = subs ? subs.map(subItem) : [{ label: "게시판 보기", go: () => goCat(c), on: catOn(c) }];
+        return { id: c.id, label: c.name, go: () => goCat(c), on: catOn(c) || items.some((x) => x.on), items };
+      }),
+      // 다른 상단 메뉴에서 옮겨온 기능 항목 — 누르면 바로 이동
+      ...dataFixed.map((x) => ({ id: "fx-" + x.id, label: x.label, go: x.go, on: x.on, direct: true, items: [{ label: "바로가기", go: x.go, on: x.on }] })),
+    ];
+    return Mega("data", title || "안전보건 자료", { sections });
   };
 
   // 승격 카테고리 한 개를 상단 메뉴로 렌더 — 하위메뉴 있으면 드롭다운, 없으면 단일 링크
@@ -519,8 +546,9 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const topMenus = useOrder.filter((id) => !hidden.has(id));
 
   return (
-    <header className="tn">
-      <div className="tn-top">
+    <>
+    <header className="tn" onMouseLeave={() => setOpen(null)}>
+      <div className="tn-top" onMouseEnter={() => setOpen(null)}>
         <div className="tn-brand" onClick={() => onNav({ name: "dashboard" })}>
           <img src="assets/logo-will-vision2.png" alt="윌앤비전" />
           <b>윌앤비전 통합 안전보건 플랫폼</b>
@@ -540,6 +568,8 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
         </div>
       </nav>
     </header>
+    {open && <div className="tn-dim" onClick={() => setOpen(null)} />}
+    </>
   );
 };
 
