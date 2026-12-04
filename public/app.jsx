@@ -5,8 +5,38 @@
 // fetch를 한 곳에서 감싸므로 개별 호출부는 수정 불필요.
 (() => {
   const origFetch = window.fetch.bind(window);
+  // ── 조회(GET) 자동 재시도 ──
+  //   서버가 막 깨어나는 중이거나 DB가 잠깐 바쁘면 500/네트워크 오류가 나서 목록이 '빈 화면'처럼 보였음.
+  //   → 같은 요청을 잠시 간격을 두고 최대 3번 다시 보냄. 끝내 실패하면 'wv-net-error' 알림(화면 아래 안내 표시).
+  const RETRY_WAIT = [700, 1600, 3200];
+  let netBad = false;
+  const isApiGet = (input, init) => {
+    try {
+      const url = typeof input === "string" ? input : (input && input.url) || "";
+      const method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
+      return method === "GET" && url.startsWith("/api") && !url.startsWith("/api/login") && !url.startsWith("/api/logout");
+    } catch (e) { return false; }
+  };
+  const fetchWithRetry = async (input, init) => {
+    if (!isApiGet(input, init)) return origFetch(input, init);
+    let last = null, lastErr = null;
+    for (let i = 0; i <= RETRY_WAIT.length; i++) {
+      try {
+        const r = await origFetch(input, init);
+        if (r.status < 500) {
+          if (netBad) { netBad = false; try { window.dispatchEvent(new Event("wv-net-ok")); } catch (e) {} }
+          return r;
+        }
+        last = r; lastErr = null;
+      } catch (e) { lastErr = e; last = null; }
+      if (i < RETRY_WAIT.length) await new Promise((ok) => setTimeout(ok, RETRY_WAIT[i]));
+    }
+    if (!netBad) { netBad = true; try { window.dispatchEvent(new Event("wv-net-error")); } catch (e) {} }
+    if (last) return last;
+    throw lastErr;
+  };
   window.fetch = async (input, init) => {
-    const res = await origFetch(input, init);
+    const res = await fetchWithRetry(input, init);
     try {
       const url = typeof input === "string" ? input : (input && input.url) || "";
       // 로그인돼 있다고 여기는 상태(wv_user 존재)에서만 세션만료 처리 → 리로드.
@@ -1055,6 +1085,13 @@ function App() {
     return [];
   });
   const [catRefreshKey, setCatRefreshKey] = React.useState(0);
+  // 서버 조회가 재시도 끝에도 실패하면 화면 아래에 안내(목록이 '비어 보일' 수 있는 상황을 알려줌)
+  const [netErr, setNetErr] = React.useState(false);
+  React.useEffect(() => {
+    const bad = () => setNetErr(true), ok = () => setNetErr(false);
+    window.addEventListener("wv-net-error", bad); window.addEventListener("wv-net-ok", ok);
+    return () => { window.removeEventListener("wv-net-error", bad); window.removeEventListener("wv-net-ok", ok); };
+  }, []);
   // 사이드바 고정 메뉴 순서(관리자가 드래그로 저장) — 캐시 우선, 그다음 DB
   const MENU_ORDER_CACHE = "wv_menu_order";
   const [menuOrder, setMenuOrder] = React.useState(() => {
@@ -1388,6 +1425,12 @@ function App() {
   return (
     <div className="app has-topnav" data-mood={t.mood} data-dark={t.dark}
          style={{ "--fs": `${t.fontSize}px` }}>
+      {netErr && (
+        <div style={{ position: "fixed", left: "50%", bottom: 18, transform: "translateX(-50%)", zIndex: 300, background: "#1f2937", color: "#fff", padding: "11px 16px", borderRadius: 12, boxShadow: "0 8px 24px rgba(0,0,0,.3)", fontSize: 13.5, display: "flex", gap: 12, alignItems: "center", maxWidth: "92vw" }}>
+          <span>서버 응답이 늦거나 실패해서 일부 목록이 비어 보일 수 있습니다. 등록한 자료가 지워진 것은 아닙니다.</span>
+          <button onClick={() => window.location.reload()} style={{ flex: "none", background: "#fff", color: "#111827", border: 0, borderRadius: 8, padding: "6px 12px", fontWeight: 700, cursor: "pointer" }}>다시 불러오기</button>
+        </div>
+      )}
       <TopNav route={route} onNav={onNav} role={role} currentUser={displayUser} onLogout={logout} categories={liveCategories} menuOrder={menuOrder} menuHidden={menuHidden} menuLabels={menuLabels} promotedCats={promotedCats} menuMoves={menuMoves} />
       <main className="main">
         {previewing && (
