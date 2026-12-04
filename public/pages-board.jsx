@@ -1,7 +1,7 @@
 // 윌앤비전 - Category list / Post detail / Compose page
 
 // ─── Category view (list of posts in a category)
-const CategoryView = ({ catId, view, onNav, onCompose, role, currentUser, categories }) => {
+const CategoryView = ({ catId, view, onNav, onCompose, role, currentUser, categories, initDept, initSub }) => {
   const D = window.WV_DATA;
   // 백엔드에서 가져온 categories 우선, 없으면 D.categories fallback
   const allCategories = (categories && categories.length > 0) ? categories : D.categories;
@@ -21,7 +21,7 @@ const CategoryView = ({ catId, view, onNav, onCompose, role, currentUser, catego
 
   // 🎯 자료실(library) 타입: 안전보건표지·포스터 → 썸네일 카드 그리드
   if (cat.type === "library") {
-    return <LibraryView cat={cat} onNav={onNav} role={role} currentUser={currentUser} />;
+    return <LibraryView cat={cat} onNav={onNav} role={role} currentUser={currentUser} initDept={initDept} initSub={initSub} />;
   }
   const [filter, setFilter] = React.useState("all");
   const [sort, setSort] = React.useState("recent");
@@ -1128,7 +1128,7 @@ const PdfThumb = ({ url }) => {
 //   - 관리자/안전관리자만 업로드·삭제, 직원은 다운로드만
 // ═══════════════════════════════════════════════════════════════
 // 교육자료 등 자료실 부서 구분(본부 기준) — 소유자 지정
-const EDU_DEPTS = ["공통", "CRM 사업본부", "HR 사업본부", "FM 사업본부", "물류사업본부", "윌비모터스", "동부캐리어"];
+const EDU_DEPTS = window.WV_EDU_DEPTS;
 
 // 유튜브 URL에서 영상 ID 추출(watch/youtu.be/embed/shorts 등 지원)
 const ytId = (url) => {
@@ -1141,14 +1141,14 @@ const ytId = (url) => {
 const ytThumb = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
 const ytEmbed = (id) => `https://www.youtube-nocookie.com/embed/${id}`;
 
-const LibraryView = ({ cat, onNav, role, currentUser }) => {
+const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
   const D = window.WV_DATA;
   const can = D.can[role] || D.can["staff"];
   const [items, setItems] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
   const [search, setSearch] = React.useState("");
-  const [subFilter, setSubFilter] = React.useState("전체");
-  const [deptFilter, setDeptFilter] = React.useState("전체");   // 부서 묶기
+  const [subFilter, setSubFilter] = React.useState(initSub || "전체");
+  const [deptFilter, setDeptFilter] = React.useState(initDept || "전체");   // 부서 묶기(메뉴에서 부서·교육종류를 눌러 들어오면 그 분류로 시작)
   const [showUpload, setShowUpload] = React.useState(false);
   const [editItem, setEditItem] = React.useState(null);
   const [detailItem, setDetailItem] = React.useState(null);     // 카드 클릭 → 본문 보기

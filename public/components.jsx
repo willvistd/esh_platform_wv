@@ -460,18 +460,46 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   //   섹션이 없는 메뉴(이행·법령 등)는 오른쪽 제목+항목 격자만 표시.
   //   cfg: { sections:[{id,label,on,go,direct,items:[{label,go,on}]}] } 또는 { items:[...], headGo }
   const [megaSel, setMegaSel] = React.useState({});   // { 메뉴key: 선택된 섹션 id }
+  // 자료실 분류(부서 > 교육종류) — 서버가 자료 개수와 함께 집계해서 알려줌. 실패하면 기존 값 유지.
+  const [tax, setTax] = React.useState({});
+  React.useEffect(() => {
+    let off = false;
+    fetch("/api/posts-taxonomy").then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!off && d && d.taxonomy && typeof d.taxonomy === "object") setTax(d.taxonomy); }).catch(() => {});
+    return () => { off = true; };
+  }, []);
+  const koSort = (a, b) => a.localeCompare(b, "ko");
+  // 카테고리 c의 '부서 > 교육종류' 묶음 목록 (자료가 없으면 빈 배열)
+  const taxGroups = (c) => {
+    const t = tax[c.id]; if (!t) return [];
+    const order = window.WV_EDU_DEPTS || [];
+    const rank = (d) => { const i = order.indexOf(d); return i < 0 ? 999 : i; };
+    const here = route.name === "category" && route.id === c.id;
+    return Object.keys(t).sort((a, b) => (rank(a) - rank(b)) || koSort(a, b)).map((d) => ({
+      id: "dept-" + c.id + "-" + d, label: d, count: t[d].n,
+      go: () => onNav({ name: "category", id: c.id, dept: d }),
+      on: here && route.dept === d && !route.sub,
+      items: Object.keys(t[d].subs).sort(koSort).map((sub) => ({
+        label: sub, n: t[d].subs[sub],
+        go: () => onNav({ name: "category", id: c.id, dept: d, sub }),
+        on: here && route.dept === d && route.sub === sub,
+      })),
+    }));
+  };
   const Mega = (key, title, cfg) => {
     const secs = cfg.sections || null;
+    const real = secs ? secs.filter((s) => !s.sep) : null;      // sep = 왼쪽 목록의 구분 제목(선택 불가)
     const isOpen = open === key;
-    const active = (secs ? secs.some((s) => s.on) : (cfg.items || []).some((x) => x.on)) || !!cfg.on;
+    const active = (real ? real.some((s) => s.on) : (cfg.items || []).some((x) => x.on)) || !!cfg.on;
     let curId = null, cur = null;
-    if (secs) {
-      curId = (megaSel[key] && secs.some((s) => s.id === megaSel[key])) ? megaSel[key] : (secs.find((s) => s.on) || secs[0]).id;
-      cur = secs.find((s) => s.id === curId);
+    if (real && real.length) {
+      curId = (megaSel[key] && real.some((s) => s.id === megaSel[key])) ? megaSel[key] : (real.find((s) => s.on) || real[0]).id;
+      cur = real.find((s) => s.id === curId);
     }
-    const list = secs ? cur.items : cfg.items;
-    const head = secs ? cur.label : title;
-    const headGo = secs ? cur.go : cfg.headGo;
+    const list = cur ? (cur.items || []) : (cfg.items || []);
+    const groups = cur ? (cur.groups || []) : [];
+    const head = cur ? cur.label : title;
+    const headGo = cur ? cur.go : cfg.headGo;
     const go = (fn) => { fn(); setOpen(null); };
     return (
       <div className={"tn-grp" + (isOpen ? " open" : "") + (active ? " on" : "")}>
@@ -481,10 +509,14 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
             <div className={"tn-mega-in" + (secs ? "" : " flat")}>
               {secs && (
                 <div className="tn-mega-side">
-                  {secs.map((s) => (
+                  {secs.map((s, i) => s.sep ? (
+                    <div key={"sep" + i} className="tn-mega-sep">{s.label}</div>
+                  ) : (
                     <a key={s.id} className={(s.id === curId ? "sel" : "") + (s.on ? " on" : "")}
                       onMouseEnter={() => setMegaSel((p) => ({ ...p, [key]: s.id }))}
-                      onClick={() => { setMegaSel((p) => ({ ...p, [key]: s.id })); if (s.direct) go(s.go); }}>{s.label}</a>
+                      onClick={() => { setMegaSel((p) => ({ ...p, [key]: s.id })); if (s.direct) go(s.go); }}>
+                      {s.label}{s.count != null && <span className="tn-mega-cnt">{s.count}</span>}
+                    </a>
                   ))}
                 </div>
               )}
@@ -492,11 +524,38 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
                 <div className={"tn-mega-title" + (headGo ? " link" : "")} onClick={headGo ? () => go(headGo) : undefined}>
                   {head}{headGo && <span className="tn-mega-arrow"> ›</span>}
                 </div>
-                <ul className="tn-mega-list">
-                  {list.map((x, i) => (
-                    <li key={x.id || i}><a className={x.on ? "on" : ""} onClick={() => go(x.go)}>{x.label}</a></li>
-                  ))}
-                </ul>
+                {cur && cur.direct ? (
+                  <a className="tn-mega-open" onClick={() => go(cur.go)}>「{cur.label}」 열기 ›</a>
+                ) : (
+                  <>
+                    {list.length > 0 && (
+                      <ul className="tn-mega-list">
+                        {list.map((x, i) => (
+                          <li key={x.id || i}><a className={x.on ? "on" : ""} onClick={() => go(x.go)}>{x.label}</a></li>
+                        ))}
+                      </ul>
+                    )}
+                    {groups.length > 0 && (
+                      <>
+                        <div className="tn-mega-cap">부서별 자료 · 교육종류</div>
+                        <div className="tn-mega-groups">
+                          {groups.map((g) => (
+                            <div key={g.id} className="tn-mega-grp">
+                              <a className={"tn-mega-grp-h" + (g.on ? " on" : "")} onClick={() => go(g.go)}>
+                                {g.label}{g.count != null && <span className="tn-mega-cnt">{g.count}</span>}
+                              </a>
+                              <ul>
+                                {g.items.map((x, i) => (
+                                  <li key={i}><a className={x.on ? "on" : ""} onClick={() => go(x.go)}>{x.label}{x.n != null && <span className="tn-mega-cnt">{x.n}</span>}</a></li>
+                                ))}
+                              </ul>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -510,7 +569,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   // 단순 항목 목록 → 왼쪽 목록(섹션) 형태로 변환. 항목을 누르면 바로 이동, 오른쪽엔 제목과 '바로가기'.
   const flatSections = (items) => items.map((x, i) => ({
     id: x.id || ("f" + i), label: x.label, on: !!x.on, go: x.go, direct: true,
-    items: [{ label: "바로가기", go: x.go, on: !!x.on }],
+    items: [],
   }));
   const Group = (key, title, items) => items.length
     ? Mega(key, title, { sections: flatSections(items) })
@@ -521,7 +580,15 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     const subs = getSubs(cat);
     const list = subs ? subs.map((s) => ({ label: s.label + (s.external ? " ↗" : ""), go: () => goSub(s), on: !!(s.act && s.act(route)) }))
       : [{ label: "게시판 보기", go: () => goCat(cat), on: catOn(cat) }];
-    return Mega(key, title, { sections: flatSections(list), on: catOn(cat) });
+    const secs = flatSections(list);
+    const dg = taxGroups(cat);
+    // 하위메뉴(바로가기) 아래에 '부서' 구분 제목과 부서 목록 → 부서를 고르면 오른쪽에 교육종류
+    const deptSecs = dg.length ? [
+      { sep: true, label: "부서별 자료" },
+      ...dg.map((g) => ({ id: g.id, label: g.label, count: g.count, on: g.on || g.items.some((x) => x.on), go: g.go,
+        items: [{ label: "전체 보기", go: g.go, on: g.on }, ...g.items.map((x) => ({ label: x.label + " (" + x.n + ")", go: x.go, on: x.on }))] })),
+    ] : [];
+    return Mega(key, title, { sections: [...secs, ...deptSecs], on: catOn(cat) });
   };
   // '안전보건 자료': 왼쪽에 카테고리 목록, 오른쪽에 선택한 카테고리의 하위메뉴
   const DataGroup = (title) => {
@@ -530,10 +597,11 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
       ...dataCats.map((c) => {
         const subs = getSubs(c);
         const items = subs ? subs.map(subItem) : [{ label: "게시판 보기", go: () => goCat(c), on: catOn(c) }];
-        return { id: c.id, label: c.name, go: () => goCat(c), on: catOn(c) || items.some((x) => x.on), items };
+        const groups = taxGroups(c);
+        return { id: c.id, label: c.name, go: () => goCat(c), on: catOn(c) || items.some((x) => x.on) || groups.some((g) => g.on || g.items.some((x) => x.on)), items, groups };
       }),
       // 다른 상단 메뉴에서 옮겨온 기능 항목 — 누르면 바로 이동
-      ...dataFixed.map((x) => ({ id: "fx-" + x.id, label: x.label, go: x.go, on: x.on, direct: true, items: [{ label: "바로가기", go: x.go, on: x.on }] })),
+      ...dataFixed.map((x) => ({ id: "fx-" + x.id, label: x.label, go: x.go, on: x.on, direct: true, items: [] })),
     ];
     return Mega("data", title || "안전보건 자료", { sections });
   };

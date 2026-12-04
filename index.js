@@ -2728,6 +2728,29 @@ app.delete('/api/posts/:id', async (req, res) => {
 });
 
 // ── Categories ──
+// 자료실 분류 집계 — 카테고리 > 부서 > 교육종류(상단 메뉴 3단계 표시용). 자료 개수만 돌려줌(본문·첨부 없음).
+//   응답: { taxonomy: { [카테고리id]: { [부서]: { n, subs: { [교육종류]: 개수 } } } } }
+app.get('/api/posts-taxonomy', async (req, res) => {
+  try {
+    const r = await pool.query(
+      `SELECT "categoryId", COALESCE(departments,'') AS departments, COALESCE("subCategory",'') AS sub, COUNT(*)::int AS n
+         FROM posts WHERE COALESCE(status,'') <> 'deleted' GROUP BY 1,2,3`);
+    const out = {};
+    for (const row of r.rows) {
+      const sub = String(row.sub).trim();
+      const depts = String(row.departments).split(',').map(s => s.trim()).filter(Boolean);
+      if (!depts.length && !sub) continue;               // 부서·교육종류 정보가 없는 자료는 분류에 넣지 않음
+      const cat = (out[row.categoryId] = out[row.categoryId] || {});
+      for (const d of (depts.length ? depts : ['부서 미지정'])) {
+        const g = (cat[d] = cat[d] || { n: 0, subs: {} });
+        g.n += row.n;
+        if (sub) g.subs[sub] = (g.subs[sub] || 0) + row.n;
+      }
+    }
+    res.json({ taxonomy: out });
+  } catch (e) { console.error('GET /api/posts-taxonomy 오류:', e); res.status(500).json({ error: e.message }); }
+});
+
 app.get('/api/categories', async (req, res) => {
   // sortOrder NULL은 맨 뒤, 같으면 id 알파벳순
   const result = await pool.query(
