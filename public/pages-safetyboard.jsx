@@ -1,6 +1,79 @@
 // 윌앤비전 - 안전보건게시판 (벽면 게시판형)
 //   · 사진 속 실물 게시판처럼 칸마다 제목 + 부착된 PDF. 클릭하면 열기/다운로드.
 //   · 조회: 모든 사용자 / 수정·업로드·추가·삭제: 관리자급만(서버가 canEdit로 알려줌)
+const SB_CSS = `
+        .sb-board {
+          background: linear-gradient(135deg,#e9edf3,#f6f8fb);
+          border: 10px solid; border-image: linear-gradient(145deg,#cfd6e0,#9aa6b8,#e7ecf3,#aab4c4) 1;
+          border-radius: 10px; padding: 0 0 22px; box-shadow: 0 14px 34px rgba(20,30,50,.18);
+        }
+        .sb-board-head {
+          display:flex; align-items:center; justify-content:space-between;
+          background: linear-gradient(180deg,#6b7280,#4b5563); color:#fff;
+          padding: 11px 20px; border-radius: 2px; margin: 10px 12px 18px;
+          box-shadow: inset 0 1px 0 rgba(255,255,255,.2);
+        }
+        .sb-board-title { font-size: 20px; font-weight: 800; letter-spacing: 1px; }
+        .sb-board-org { font-size: 13px; font-weight: 700; opacity: .9; }
+        .sb-grid {
+          display: grid; gap: 16px; padding: 0 18px;
+          grid-template-columns: repeat(4, minmax(0,1fr));
+        }
+        .sb-slot { display:flex; flex-direction:column; align-items:center; }
+        .sb-slot-title, .sb-slot-title-input {
+          width: 100%; text-align:center; font-size: 13px; font-weight: 700; color:#fff;
+          background: linear-gradient(180deg,#6b7280,#525a66); border-radius: 7px;
+          padding: 7px 8px; margin-bottom: 11px; box-shadow: 0 2px 5px rgba(0,0,0,.18);
+        }
+        .sb-slot-title-input { border: 2px solid #f59e0b; outline:none; }
+        .sb-paper {
+          position: relative; width: 100%; aspect-ratio: 3/4;
+          background: repeating-linear-gradient(45deg,#fff,#fff 10px,#fafafa 10px,#fafafa 20px);
+          border: 1px solid #d5dae2; border-radius: 3px;
+          box-shadow: 0 4px 10px rgba(20,30,50,.12); display:flex;
+          align-items:center; justify-content:center; overflow:hidden;
+        }
+        .sb-paper.has-file { border-color:#c3d0e4; }
+        .sb-pin { position:absolute; top:7px; left:50%; transform:translateX(-50%);
+          width:13px; height:13px; border-radius:50%;
+          background: radial-gradient(circle at 35% 30%,#ff8a8a,#d4473b); box-shadow:0 2px 3px rgba(0,0,0,.3); }
+        .sb-doc { display:flex; flex-direction:column; align-items:center; justify-content:center;
+          gap:9px; text-decoration:none; width:100%; height:100%; padding:14px; color:#1f2733; }
+        .sb-doc:hover { background: rgba(37,99,235,.05); }
+        .sb-doc-icon { background:#d4473b; color:#fff; font-weight:800; font-size:13px; letter-spacing:1px;
+          padding:9px 11px; border-radius:6px; box-shadow:0 2px 5px rgba(212,71,59,.4); }
+        .sb-doc-name { font-size:12px; font-weight:700; text-align:center; line-height:1.4;
+          display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; word-break:break-all; }
+        .sb-doc-hint { font-size:11px; color:#2563eb; font-weight:600; }
+        .sb-doc-thumb { position:absolute; inset:0; display:block; text-decoration:none; }
+        .sb-thumb { width:100%; height:100%; object-fit:cover; object-position:top center; display:block; }
+        .sb-doc-thumb:hover .sb-thumb { filter:brightness(.93); }
+        .sb-thumb-badge { position:absolute; top:6px; right:6px; background:#d4473b; color:#fff;
+          font-size:10px; font-weight:800; letter-spacing:.5px; padding:2px 6px; border-radius:4px; box-shadow:0 1px 3px rgba(0,0,0,.3); }
+        .sb-thumb-hint { position:absolute; left:0; right:0; bottom:0; text-align:center;
+          font-size:11px; font-weight:700; color:#fff; background:linear-gradient(transparent,rgba(0,0,0,.55)); padding:10px 4px 5px; }
+        .sb-empty { display:flex; align-items:center; justify-content:center; width:100%; height:100%; }
+        .sb-empty-txt { color:#aab2bf; font-size:12.5px; }
+        .sb-upload-btn { background:#fff; border:1.5px dashed #94a3b8; color:#475569; font-weight:700;
+          font-size:12.5px; border-radius:8px; padding:9px 12px; cursor:pointer; }
+        .sb-upload-btn:hover { border-color:#2563eb; color:#2563eb; }
+        .sb-slot-actions { display:flex; gap:5px; margin-top:9px; flex-wrap:wrap; justify-content:center; }
+        .sb-slot-actions button { font-size:11.5px; padding:4px 9px; border-radius:6px; border:1px solid var(--line);
+          background:var(--card-bg,#fff); color:var(--fg,#333); cursor:pointer; font-weight:600; }
+        .sb-slot-actions .sb-del { color:#b91c1c; border-color:#fca5a5; }
+        @media (max-width: 980px) { .sb-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+        @media (max-width: 520px) { .sb-grid { grid-template-columns: 1fr; } .sb-board-title{font-size:17px;} }
+      
+        .sb-home .sb-grid { grid-template-columns: repeat(5, minmax(0,1fr)); }
+        .sb-home .sb-slot { cursor: default; }
+        .sb-home-more { text-align:center; margin-top:16px; }
+        .sb-home-more button { background:#fff; border:1px solid #cbd5e1; border-radius:999px; padding:8px 20px;
+          font-size:13px; font-weight:700; color:#334155; cursor:pointer; }
+        .sb-home-more button:hover { border-color:#2563eb; color:#2563eb; }
+        @media (max-width: 980px) { .sb-home .sb-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+        @media (max-width: 520px) { .sb-home .sb-grid { grid-template-columns: 1fr; } }
+`;
+
 const SafetyBoardView = ({ onNav, currentUser }) => {
   const [items, setItems] = React.useState([]);
   const [canEdit, setCanEdit] = React.useState(false);
@@ -182,70 +255,66 @@ const SafetyBoardView = ({ onNav, currentUser }) => {
         </div>
       )}
 
-      <style>{`
-        .sb-board {
-          background: linear-gradient(135deg,#e9edf3,#f6f8fb);
-          border: 10px solid; border-image: linear-gradient(145deg,#cfd6e0,#9aa6b8,#e7ecf3,#aab4c4) 1;
-          border-radius: 10px; padding: 0 0 22px; box-shadow: 0 14px 34px rgba(20,30,50,.18);
-        }
-        .sb-board-head {
-          display:flex; align-items:center; justify-content:space-between;
-          background: linear-gradient(180deg,#6b7280,#4b5563); color:#fff;
-          padding: 11px 20px; border-radius: 2px; margin: 10px 12px 18px;
-          box-shadow: inset 0 1px 0 rgba(255,255,255,.2);
-        }
-        .sb-board-title { font-size: 20px; font-weight: 800; letter-spacing: 1px; }
-        .sb-board-org { font-size: 13px; font-weight: 700; opacity: .9; }
-        .sb-grid {
-          display: grid; gap: 16px; padding: 0 18px;
-          grid-template-columns: repeat(4, minmax(0,1fr));
-        }
-        .sb-slot { display:flex; flex-direction:column; align-items:center; }
-        .sb-slot-title, .sb-slot-title-input {
-          width: 100%; text-align:center; font-size: 13px; font-weight: 700; color:#fff;
-          background: linear-gradient(180deg,#6b7280,#525a66); border-radius: 7px;
-          padding: 7px 8px; margin-bottom: 11px; box-shadow: 0 2px 5px rgba(0,0,0,.18);
-        }
-        .sb-slot-title-input { border: 2px solid #f59e0b; outline:none; }
-        .sb-paper {
-          position: relative; width: 100%; aspect-ratio: 3/4;
-          background: repeating-linear-gradient(45deg,#fff,#fff 10px,#fafafa 10px,#fafafa 20px);
-          border: 1px solid #d5dae2; border-radius: 3px;
-          box-shadow: 0 4px 10px rgba(20,30,50,.12); display:flex;
-          align-items:center; justify-content:center; overflow:hidden;
-        }
-        .sb-paper.has-file { border-color:#c3d0e4; }
-        .sb-pin { position:absolute; top:7px; left:50%; transform:translateX(-50%);
-          width:13px; height:13px; border-radius:50%;
-          background: radial-gradient(circle at 35% 30%,#ff8a8a,#d4473b); box-shadow:0 2px 3px rgba(0,0,0,.3); }
-        .sb-doc { display:flex; flex-direction:column; align-items:center; justify-content:center;
-          gap:9px; text-decoration:none; width:100%; height:100%; padding:14px; color:#1f2733; }
-        .sb-doc:hover { background: rgba(37,99,235,.05); }
-        .sb-doc-icon { background:#d4473b; color:#fff; font-weight:800; font-size:13px; letter-spacing:1px;
-          padding:9px 11px; border-radius:6px; box-shadow:0 2px 5px rgba(212,71,59,.4); }
-        .sb-doc-name { font-size:12px; font-weight:700; text-align:center; line-height:1.4;
-          display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; word-break:break-all; }
-        .sb-doc-hint { font-size:11px; color:#2563eb; font-weight:600; }
-        .sb-doc-thumb { position:absolute; inset:0; display:block; text-decoration:none; }
-        .sb-thumb { width:100%; height:100%; object-fit:cover; object-position:top center; display:block; }
-        .sb-doc-thumb:hover .sb-thumb { filter:brightness(.93); }
-        .sb-thumb-badge { position:absolute; top:6px; right:6px; background:#d4473b; color:#fff;
-          font-size:10px; font-weight:800; letter-spacing:.5px; padding:2px 6px; border-radius:4px; box-shadow:0 1px 3px rgba(0,0,0,.3); }
-        .sb-thumb-hint { position:absolute; left:0; right:0; bottom:0; text-align:center;
-          font-size:11px; font-weight:700; color:#fff; background:linear-gradient(transparent,rgba(0,0,0,.55)); padding:10px 4px 5px; }
-        .sb-empty { display:flex; align-items:center; justify-content:center; width:100%; height:100%; }
-        .sb-empty-txt { color:#aab2bf; font-size:12.5px; }
-        .sb-upload-btn { background:#fff; border:1.5px dashed #94a3b8; color:#475569; font-weight:700;
-          font-size:12.5px; border-radius:8px; padding:9px 12px; cursor:pointer; }
-        .sb-upload-btn:hover { border-color:#2563eb; color:#2563eb; }
-        .sb-slot-actions { display:flex; gap:5px; margin-top:9px; flex-wrap:wrap; justify-content:center; }
-        .sb-slot-actions button { font-size:11.5px; padding:4px 9px; border-radius:6px; border:1px solid var(--line);
-          background:var(--card-bg,#fff); color:var(--fg,#333); cursor:pointer; font-weight:600; }
-        .sb-slot-actions .sb-del { color:#b91c1c; border-color:#fca5a5; }
-        @media (max-width: 980px) { .sb-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-        @media (max-width: 520px) { .sb-grid { grid-template-columns: 1fr; } .sb-board-title{font-size:17px;} }
-      `}</style>
+      <style>{SB_CSS}</style>
     </div>
   );
 };
-Object.assign(window, { SafetyBoardView });
+
+// 홈 화면용 — 게시판 앞 5칸만 한 줄로 보여주고 '전체 보기'로 게시판 페이지 이동 (읽기 전용)
+const SafetyBoardHome = ({ onNav }) => {
+  const [items, setItems] = React.useState(null);
+  React.useEffect(() => {
+    let off = false;
+    fetch("/api/safety-board").then(r => r.json())
+      .then(d => { if (!off) setItems(Array.isArray(d.items) ? d.items : []); })
+      .catch(() => { if (!off) setItems([]); });
+    return () => { off = true; };
+  }, []);
+  if (!items || items.length === 0) return null;   // 불러오는 중/칸이 없으면 홈에 표시하지 않음
+  const shown = items.slice(0, 5);
+  const go = () => onNav({ name: "safety-board" });
+  return (
+    <>
+      <SectionHd title="안전보건게시판" sub="사내 게시 자료 · 칸을 누르면 PDF가 열립니다"
+        action={<button className="btn btn-ghost btn-sm" onClick={go}>전체 보기 <Icon name="arrow" size={12} /></button>} />
+      <style>{SB_CSS}</style>
+      <div className="sb-board sb-home">
+        <div className="sb-board-head">
+          <span className="sb-board-title">안전보건게시판</span>
+          <span className="sb-board-org">윌앤비전</span>
+        </div>
+        <div className="sb-grid">
+          {shown.map(it => (
+            <div key={it.id} className="sb-slot">
+              <div className="sb-slot-title">{it.title || "(제목 없음)"}</div>
+              <div className={"sb-paper" + (it.fileUrl ? " has-file" : "")}>
+                <span className="sb-pin" />
+                {it.fileUrl ? (
+                  it.thumbUrl ? (
+                    <a className="sb-doc-thumb" href={it.fileUrl} target="_blank" rel="noopener noreferrer" title={(it.fileName || "자료") + " · 클릭하여 열기"}>
+                      <img className="sb-thumb" src={it.thumbUrl} alt={it.fileName || "자료"} loading="lazy" />
+                      <span className="sb-thumb-badge">PDF</span>
+                      <span className="sb-thumb-hint">클릭하여 열기</span>
+                    </a>
+                  ) : (
+                    <a className="sb-doc" href={it.fileUrl} target="_blank" rel="noopener noreferrer">
+                      <div className="sb-doc-icon">PDF</div>
+                      <div className="sb-doc-name">{it.fileName || "자료"}</div>
+                      <div className="sb-doc-hint">클릭하여 열기</div>
+                    </a>
+                  )
+                ) : (
+                  <div className="sb-empty"><span className="sb-empty-txt">자료 준비중</span></div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="sb-home-more">
+          <button onClick={go}>게시판 전체 보기 ({items.length}칸) ›</button>
+        </div>
+      </div>
+    </>
+  );
+};
+Object.assign(window, { SafetyBoardView, SafetyBoardHome });
