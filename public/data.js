@@ -75,6 +75,23 @@ window.WV_DATA = (() => {
 
   // 개별 설정(menuOverrides)에 새 권한 항목(게시판·산업재해·중대재해·홈배너)이 들어간 이후 저장분 표시.
   //   이 표시가 없는 옛 저장분은 새 항목을 '예전 규칙대로' 허용 → 기존 계정이 갑자기 메뉴를 잃지 않게 함.
+  // 저장된 상단 메뉴 순서(saved)와 현재 존재하는 메뉴(defaults, 기본 순서)를 합친다.
+  //   · 저장 순서 중 지금 없는 메뉴는 빼고, 저장 순서에 없던 새 메뉴는 '기본 순서상 바로 앞 메뉴' 뒤에 끼워 넣는다.
+  //   → 카테고리를 상단으로 올리거나 내려도 관리자가 정해 둔 나머지 순서는 그대로 유지된다.
+  //   (예전엔 메뉴 개수가 다르면 저장 순서 전체를 버리고 기본 순서로 되돌렸음)
+  window.WV_mergeMenuOrder = (saved, defaults) => {
+    const want = new Set(defaults);
+    const out = [];
+    (Array.isArray(saved) ? saved : []).forEach((id) => { if (want.has(id) && !out.includes(id)) out.push(id); });
+    defaults.forEach((id, i) => {
+      if (out.includes(id)) return;
+      let at = 0;
+      for (let j = i - 1; j >= 0; j--) { const k = out.indexOf(defaults[j]); if (k >= 0) { at = k + 1; break; } }
+      out.splice(at, 0, id);
+    });
+    return out;
+  };
+
   window.WV_PERM_V2 = "perm:v2";
   window.WV_IA_ROLES = ["admin", "ceo", "hs_chief", "safety"];   // 산업재해 관리를 보던 역할(예전 고정 규칙)
   window.WV_permLegacyAdd = (set, role) => {

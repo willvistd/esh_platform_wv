@@ -398,6 +398,12 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
+  // 카테고리 관리에서 하위메뉴를 저장하면 새로고침 없이 바로 반영
+  React.useEffect(() => {
+    const h = (e) => { if (e && e.detail && typeof e.detail === "object") setSubCfg(e.detail); };
+    window.addEventListener("wv-submenus", h);
+    return () => window.removeEventListener("wv-submenus", h);
+  }, []);
   const getSubs = (c) => {
     const list = window.WV_SUB.listFor(c, subCfg);
     const items = list.filter((it) => it.enabled !== false).map((it) => window.WV_SUB.resolve(it, c, categories)).filter(Boolean);
@@ -561,9 +567,8 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   // 기본 순서: 홈(안전보건게시판 포함) · 이행·법령 · [승격 카테고리들] · 안전보건 자료 · 사고·재해 · 관리
   const baseOrder = ["dashboard", "grp-ihaeng", ...promotedList.map((c) => "pcat:" + c.id), "grp-data", "grp-sago", "grp-admin"];
   const TOPIDS = baseOrder.filter((id) => TOPREND[id]);
-  const savedOrder = Array.isArray(menuOrder) ? menuOrder.filter((id) => TOPREND[id]) : [];
-  // 저장된 순서가 현재 상단 메뉴 전부를 담고 있을 때만 적용 — 아니면 기본 순서
-  const useOrder = savedOrder.length === TOPIDS.length ? savedOrder : TOPIDS;
+  // 저장된 순서를 기준으로, 새로 생긴 메뉴는 기본 위치에 끼워 넣음(저장 순서가 통째로 무시되지 않게)
+  const useOrder = window.WV_mergeMenuOrder(menuOrder, TOPIDS);
   const topMenus = useOrder.filter((id) => !hidden.has(id));
 
   return (
