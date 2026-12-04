@@ -524,9 +524,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
                 <div className={"tn-mega-title" + (headGo ? " link" : "")} onClick={headGo ? () => go(headGo) : undefined}>
                   {head}{headGo && <span className="tn-mega-arrow"> ›</span>}
                 </div>
-                {cur && cur.direct ? (
-                  <a className="tn-mega-open" onClick={() => go(cur.go)}>「{cur.label}」 열기 ›</a>
-                ) : (
+                {cur && cur.direct ? null : (
                   <>
                     {list.length > 0 && (
                       <ul className="tn-mega-list">
