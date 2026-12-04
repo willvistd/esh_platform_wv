@@ -1185,6 +1185,24 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
     catch (e) { alert("메뉴 이동 저장 실패: " + (e.message || e)); }
     setMSaving(false);
   };
+  // ── 카테고리 순서 드래그(트리 안에서) ──
+  const [catDrag, setCatDrag] = React.useState(null);   // { id } 끌고 있는 카테고리
+  const [catOver, setCatOver] = React.useState(null);
+  const reorderCatByIds = async (dragId, dropId) => {
+    if (!dragId || dragId === dropId) return;
+    const arr = [...cats];
+    const from = arr.findIndex(c => c.id === dragId);
+    const to = arr.findIndex(c => c.id === dropId);
+    if (from < 0 || to < 0) return;
+    const [m] = arr.splice(from, 1); arr.splice(to, 0, m);
+    setCats(arr);
+    window.WV_DATA.categories.splice(0, window.WV_DATA.categories.length, ...arr);
+    if (onCategoryUpdate) onCategoryUpdate([...arr]);
+    setReorderSaving(true);
+    try { await window.WV_API.reorderCategories(arr.map(c => c.id)); }
+    catch (e) { alert("순서 저장 실패: " + (e.message || e)); }
+    setReorderSaving(false);
+  };
   const [cats, setCats] = React.useState(D.categories);
   const [loading, setLoading] = React.useState(true);
   const [adding, setAdding] = React.useState(false);
@@ -1419,35 +1437,38 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
       <div className="content-hd">
         <div>
           <h1 className="content-title">카테고리 관리</h1>
-          <div className="content-sub">관리자가 직접 카테고리를 추가·수정·삭제할 수 있습니다.</div>
+          <div className="content-sub">상단 메뉴와 그 안의 카테고리·기능을 한 곳에서 관리합니다. 메뉴를 펼쳐(하위) 카테고리를 추가·수정·삭제·배치하세요.</div>
         </div>
         <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> 카테고리 추가</button>
       </div>
 
-      {/* 고정 '메뉴' 순서 편집 */}
+      {/* 메뉴 구성 — 상단 메뉴 + 그 안의 카테고리·기능을 한 곳에서 관리 */}
       {menuRows.length > 0 && (
         <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--fg-2)", margin: "0 0 8px" }}>상단 메뉴 순서 <span style={{ fontWeight: 500, color: "var(--fg-3)", fontSize: 12 }}>(홈·이행·법령·위험성평가·안전보건 자료·사고·재해·게시판·관리)</span></div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--fg-2)", margin: "0 0 8px" }}>메뉴 구성 <span style={{ fontWeight: 500, color: "var(--fg-3)", fontSize: 12 }}>(상단 메뉴 · 그 안의 카테고리 · 기능을 한 곳에서 관리)</span></div>
           <div className="card" style={{ padding: 0, overflow: "hidden" }}>
             <div style={{ padding: "8px 16px", fontSize: 12, color: "var(--fg-3)", borderBottom: "1px solid var(--line)", background: "var(--bg-sunk)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span>💡 끌어서 순서 변경 · <b>하위</b>=그 안 항목 관리(펼친 뒤 <span style={{ fontFamily: "monospace" }}>⋮⋮</span> 항목을 끌어 다른 상단 메뉴 위에 놓으면 그 메뉴로 이동) · <b>수정</b>=이름 바꾸기 · <b>삭제</b>=메뉴바에서 숨김. 모든 사용자에게 바로 반영됩니다.</span>
-              {mSaving && <span style={{ color: "var(--primary)" }}>저장 중…</span>}
+              <span>💡 상단 메뉴를 끌어 순서 변경 · <b>하위 N</b>을 눌러 펼치면 그 안의 카테고리·기능을 관리합니다. 펼친 뒤 카테고리는 <b>수정·삭제·하위메뉴·⬆상단</b>, 기능 항목은 <span style={{ fontFamily: "monospace" }}>⋮⋮</span>로 끌어 다른 상단 메뉴로 이동할 수 있어요. 모든 사용자에게 바로 반영됩니다.</span>
+              {(mSaving || reorderSaving || promoSaving) && <span style={{ color: "var(--primary)" }}>저장 중…</span>}
             </div>
             {menuRows.map((m, i) => {
+              const isPcat = m.id.startsWith("pcat:");
+              const pcatObj = isPcat ? cats.find(c => c.id === m.id.slice(5)) : null;
               const hidden = menuHidden.includes(m.id);
               const kids = childrenOf(m.id);
               const expanded = expandedMenu === m.id;
-              const renaming = renamingId === m.id;
+              const renaming = renamingId === m.id && !isPcat;
+              const canExpand = kids.length > 0 || (isPcat && pcatObj);
               return (
               <React.Fragment key={m.id}>
               {(() => {
                 const childTarget = childDrag && MOVE_TARGETS.includes(m.id) && parentOfChild(childDrag.id) !== m.id;
                 return (
-              <div draggable={!renaming && !childDrag}
+              <div draggable={!renaming && !childDrag && !catDrag}
                 onDragStart={(e) => { setMDragI(i); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", String(i)); } catch (_) {} }}
-                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (childDrag) { if (childOverTop !== m.id) setChildOverTop(m.id); } else if (mOverI !== i) setMOverI(i); }}
+                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (childDrag) { if (childOverTop !== m.id) setChildOverTop(m.id); } else if (!catDrag && mOverI !== i) setMOverI(i); }}
                 onDragLeave={() => setMOverI(null)}
-                onDrop={(e) => { e.preventDefault(); if (childDrag) { moveChild(childDrag.id, m.id); setChildDrag(null); setChildOverTop(null); } else { menuDrop(i); } }}
+                onDrop={(e) => { e.preventDefault(); if (childDrag) { moveChild(childDrag.id, m.id); setChildDrag(null); setChildOverTop(null); } else if (!catDrag) { menuDrop(i); } }}
                 onDragEnd={() => { setMDragI(null); setMOverI(null); }}
                 style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 16px",
                   borderBottom: "1px solid var(--line)", cursor: renaming ? "default" : "grab",
@@ -1464,37 +1485,91 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
                     onBlur={(e) => saveLabel(m.id, e.target.value)}
                     style={{ fontSize: 14, fontWeight: 600, padding: "4px 8px", border: "2px solid var(--primary)", borderRadius: 6, width: 180 }} />
                 ) : (
-                  <span style={{ fontWeight: 600, fontSize: 14, opacity: hidden ? 0.4 : 1, textDecoration: hidden ? "line-through" : "none" }}>{menuName(m.id, m.label)}</span>
+                  <span style={{ fontWeight: 600, fontSize: 14, opacity: hidden ? 0.4 : 1, textDecoration: hidden ? "line-through" : "none" }}>{isPcat ? (pcatObj ? pcatObj.name : m.label) : menuName(m.id, m.label)}</span>
                 )}
+                {isPcat && <span style={{ fontSize: 10.5, fontWeight: 700, color: "#4f46e5", background: "#eef2ff", border: "1px solid #c7d2fe", borderRadius: 999, padding: "1px 8px" }}>상단 메뉴(카테고리)</span>}
                 {hidden && <span style={{ fontSize: 11, fontWeight: 700, color: "var(--fg-4)", background: "var(--bg-sunk)", border: "1px solid var(--line)", borderRadius: 999, padding: "1px 8px" }}>숨김</span>}
                 <div style={{ marginLeft: "auto", display: "flex", gap: 4, flexShrink: 0 }} onMouseDown={(e) => e.stopPropagation()}>
-                  {kids.length > 0 && (
+                  {canExpand && (
                     <button type="button" className="btn btn-ghost btn-sm" draggable={false}
                       onClick={(e) => { e.stopPropagation(); setExpandedMenu(expanded ? null : m.id); }}
                       style={{ color: expanded ? "var(--primary)" : undefined }}>
-                      <Icon name={expanded ? "chevron-down" : "chevron-right"} size={12} /> 하위 {kids.length}
+                      <Icon name={expanded ? "chevron-down" : "chevron-right"} size={12} /> {isPcat ? "하위메뉴" : "하위 " + kids.length}
                     </button>
                   )}
-                  <button type="button" className="btn btn-ghost btn-sm" title="이름 바꾸기" draggable={false}
-                    onClick={(e) => { e.stopPropagation(); setRenamingId(renaming ? null : m.id); }}><Icon name="edit" size={12} /> 수정</button>
-                  <button type="button" className="btn btn-ghost btn-sm" title={hidden ? "메뉴바에 다시 표시" : "메뉴바에서 숨기기"} draggable={false}
-                    onClick={(e) => { e.stopPropagation(); toggleMenuHidden(m.id); }}
-                    style={{ color: hidden ? "var(--primary)" : "#dc2626" }}>
-                    {hidden ? <><Icon name="eye" size={12} /> 복구</> : <><Icon name="trash" size={12} /> 삭제</>}
-                  </button>
+                  {isPcat ? (
+                    <>
+                      <button type="button" className="btn btn-ghost btn-sm" title="상단 메뉴에서 내려 '안전보건 자료' 안으로 되돌리기" draggable={false}
+                        disabled={promoSaving} onClick={(e) => { e.stopPropagation(); if (pcatObj) togglePromote(pcatObj.id); }}
+                        style={{ color: "#4f46e5", fontWeight: 700 }}>⬇ 내리기</button>
+                      {pcatObj && <button type="button" className="btn btn-ghost btn-sm" title="카테고리 수정" draggable={false}
+                        onClick={(e) => { e.stopPropagation(); startEdit(pcatObj); }}><Icon name="edit" size={12} /> 수정</button>}
+                      {pcatObj && <button type="button" className="btn btn-ghost btn-sm" title="카테고리 삭제" draggable={false}
+                        onClick={(e) => { e.stopPropagation(); remove(pcatObj); }} style={{ color: "#dc2626" }}><Icon name="trash" size={12} /> 삭제</button>}
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" className="btn btn-ghost btn-sm" title="이름 바꾸기" draggable={false}
+                        onClick={(e) => { e.stopPropagation(); setRenamingId(renaming ? null : m.id); }}><Icon name="edit" size={12} /> 수정</button>
+                      <button type="button" className="btn btn-ghost btn-sm" title={hidden ? "메뉴바에 다시 표시" : "메뉴바에서 숨기기"} draggable={false}
+                        onClick={(e) => { e.stopPropagation(); toggleMenuHidden(m.id); }}
+                        style={{ color: hidden ? "var(--primary)" : "#dc2626" }}>
+                        {hidden ? <><Icon name="eye" size={12} /> 복구</> : <><Icon name="trash" size={12} /> 삭제</>}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
                 );
               })()}
-              {expanded && (
+              {/* 펼침 — 기본 그룹: 그 안의 카테고리·기능 항목 / 승격 카테고리: 그 카테고리의 하위메뉴 편집 */}
+              {expanded && !isPcat && (
                 <div style={{ padding: "6px 16px 12px 44px", background: "var(--bg-sunk)", borderBottom: "1px solid var(--line)" }}>
                   <div style={{ fontSize: 11.5, color: "var(--fg-3)", margin: "4px 0 8px" }}>
-                    「{menuName(m.id, m.label)}」 메뉴 안에 들어가는 항목입니다. 옮길 항목을 끌어서 다른 상단 메뉴 위에 놓으면 그 메뉴로 이동합니다. (카테고리는 ⬆상단 버튼 사용) · 숨기면 이 메뉴 드롭다운에서 빠집니다.
+                    「{menuName(m.id, m.label)}」 메뉴에 들어가는 항목입니다. <b>카테고리</b>는 수정·삭제·하위메뉴·⬆상단, <b>기능 항목</b>은 <span style={{ fontFamily: "monospace" }}>⋮⋮</span>로 끌어 다른 상단 메뉴로 이동할 수 있어요.
                   </div>
+                  {kids.length === 0 && <div style={{ fontSize: 12, color: "var(--fg-3)", padding: "2px 0 6px" }}>항목이 없습니다.</div>}
                   {kids.map(k => {
+                    // ── 카테고리 항목 ──
+                    if (k.cat) {
+                      const catId = k.id.replace(/^cat:/, "");
+                      const catObj = cats.find(x => x.id === catId);
+                      const cExpanded = expandedCat === catId;
+                      const subCount = catObj ? subListFor(catObj).length : 0;
+                      const cDragging = catDrag && catDrag.id === catId;
+                      const over = catDrag && catOver === catId && catDrag.id !== catId;
+                      return (
+                        <React.Fragment key={k.id}>
+                        <div draggable
+                          onDragStart={(e) => { e.stopPropagation(); setCatDrag({ id: catId }); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", "cat:" + catId); } catch (_) {} }}
+                          onDragOver={(e) => { if (catDrag) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = "move"; if (catOver !== catId) setCatOver(catId); } }}
+                          onDrop={(e) => { if (catDrag) { e.preventDefault(); e.stopPropagation(); reorderCatByIds(catDrag.id, catId); setCatDrag(null); setCatOver(null); } }}
+                          onDragEnd={() => { setCatDrag(null); setCatOver(null); }}
+                          style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", background: "var(--bg-elev)", border: "1px solid var(--line)", borderRadius: 8, marginBottom: 6, opacity: cDragging ? 0.4 : 1, cursor: "grab", outline: over ? "2px solid var(--primary)" : "none", outlineOffset: -2 }}>
+                          <span title="끌어서 순서 변경" style={{ color: "var(--fg-4)", fontFamily: "monospace", fontWeight: 700, userSelect: "none" }}>⋮⋮</span>
+                          <div className="cat-card-icon" style={{ width: 26, height: 26 }}><Icon name={CAT_ICON[catId] || (catObj && catObj.icon) || "doc"} size={13} /></div>
+                          <span style={{ fontSize: 13, fontWeight: 600 }}>{catObj ? catObj.name : k.label}</span>
+                          {catObj && <span style={{ fontSize: 11, color: "var(--fg-4)" }}>자료 {catObj.count ?? 0}</span>}
+                          <div style={{ marginLeft: "auto", display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                            <button className="btn btn-ghost btn-sm" title="하위메뉴 편집" onClick={(e) => { e.stopPropagation(); setExpandedCat(cExpanded ? null : catId); }}
+                              style={{ color: cExpanded ? "var(--primary)" : undefined }}><Icon name={cExpanded ? "chevron-down" : "chevron-right"} size={11} /> 하위 {subCount}</button>
+                            <button className="btn btn-ghost btn-sm" title="이 카테고리를 상단 메뉴로 올리기" disabled={promoSaving}
+                              onClick={(e) => { e.stopPropagation(); togglePromote(catId); }} style={{ color: "var(--fg-2)", fontWeight: 700 }}>⬆ 상단</button>
+                            {catObj && <button className="btn btn-ghost btn-sm" title="수정" onClick={(e) => { e.stopPropagation(); startEdit(catObj); }}><Icon name="edit" size={11} /></button>}
+                            {catObj && <button className="btn btn-ghost btn-sm" title="삭제" onClick={(e) => { e.stopPropagation(); remove(catObj); }} style={{ color: "#dc2626" }}><Icon name="trash" size={11} /></button>}
+                          </div>
+                        </div>
+                        {cExpanded && catObj && (
+                          <CategorySubmenuInline cat={catObj} list={subListFor(catObj)} cats={cats}
+                            onChange={(nl) => setSubList(catObj.id, nl)} onSave={saveSubs} saving={subSaving} msg={subMsg} />
+                        )}
+                        </React.Fragment>
+                      );
+                    }
+                    // ── 기능(고정) 항목 ──
                     const kh = menuHidden.includes(k.id);
                     const kren = renamingId === k.id;
-                    const movable = !k.cat && !!FXP[k.id];           // 고정 항목만 옮길 수 있음
+                    const movable = !!FXP[k.id];
                     const isMoved = movable && parentOfChild(k.id) !== FXP[k.id];
                     const dragging = childDrag && childDrag.id === k.id;
                     return (
@@ -1512,14 +1587,14 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
                         ) : (
                           <span style={{ fontSize: 13, fontWeight: 600, opacity: kh ? 0.4 : 1, textDecoration: kh ? "line-through" : "none" }}>{menuName(k.id, k.label)}</span>
                         )}
-                        {k.cat && <span style={{ fontSize: 10, fontWeight: 700, color: "var(--primary)", background: "var(--primary-soft,#eef3ff)", borderRadius: 8, padding: "1px 6px" }}>카테고리</span>}
+                        <span style={{ fontSize: 10, fontWeight: 700, color: "var(--fg-4)", background: "var(--bg-sunk)", border: "1px solid var(--line)", borderRadius: 8, padding: "1px 6px" }}>기능</span>
                         {isMoved && <span style={{ fontSize: 10, fontWeight: 700, color: "#15803d", background: "#dcfce7", border: "1px solid #86efac", borderRadius: 8, padding: "1px 6px" }}>옮겨옴</span>}
                         {kh && <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--fg-4)" }}>숨김</span>}
                         <div style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
                           {isMoved && <button type="button" className="btn btn-ghost btn-sm" title="원래 메뉴로 되돌리기"
                             onClick={() => moveChild(k.id, FXP[k.id])} style={{ color: "#15803d", fontWeight: 700 }}>↩ 원위치</button>}
-                          {!k.cat && <button type="button" className="btn btn-ghost btn-sm" title="이름 바꾸기"
-                            onClick={() => setRenamingId(kren ? null : k.id)}><Icon name="edit" size={11} /></button>}
+                          <button type="button" className="btn btn-ghost btn-sm" title="이름 바꾸기"
+                            onClick={() => setRenamingId(kren ? null : k.id)}><Icon name="edit" size={11} /></button>
                           <button type="button" className="btn btn-ghost btn-sm" title={kh ? "다시 표시" : "숨기기"}
                             onClick={() => toggleMenuHidden(k.id)} style={{ color: kh ? "var(--primary)" : "#dc2626" }}>
                             {kh ? "복구" : "숨김"}
@@ -1530,96 +1605,20 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
                   })}
                 </div>
               )}
+              {expanded && isPcat && pcatObj && (
+                <div style={{ padding: "6px 16px 10px 44px", background: "var(--bg-sunk)", borderBottom: "1px solid var(--line)" }}>
+                  <div style={{ fontSize: 11.5, color: "var(--fg-3)", margin: "4px 0 2px" }}>
+                    「{pcatObj.name}」 상단 메뉴의 하위메뉴(드롭다운에 보이는 항목)입니다.
+                  </div>
+                  <CategorySubmenuInline cat={pcatObj} list={subListFor(pcatObj)} cats={cats}
+                    onChange={(nl) => setSubList(pcatObj.id, nl)} onSave={saveSubs} saving={subSaving} msg={subMsg} />
+                </div>
+              )}
               </React.Fragment>
             );})}
           </div>
         </div>
       )}
-
-      <div className="card" style={{ padding: 0, overflow: "hidden" }}>
-        {/* 드래그 안내 + 저장 상태 */}
-        <div style={{
-          padding: "8px 16px", fontSize: 12, color: "var(--fg-3)",
-          borderBottom: "1px solid var(--line)", background: "var(--bg-sunk)",
-          display: "flex", justifyContent: "space-between", alignItems: "center",
-        }}>
-          <span>💡 좌측 핸들(<span style={{ fontFamily: "monospace" }}>⋮⋮</span>)을 잡아 끌어 순서 변경(자동 저장) · <b style={{ color: "#4f46e5" }}>⬆ 상단</b> 버튼으로 그 카테고리를 상단 메뉴로 올리거나 내릴 수 있어요.</span>
-          {(reorderSaving || promoSaving) && <span style={{ color: "var(--primary)" }}>저장 중…</span>}
-        </div>
-        <div className="cat-mng-hd">
-          <div>이름</div>
-          <div>설명</div>
-          <div>자료 수</div>
-          <div>액션</div>
-        </div>
-        {cats.map((c, i) => {
-          const isPromoted = PROMOTED_TOP.includes(c.id);
-          const isDragging = dragIndex === i;
-          const isDropTarget = dragOverIndex === i && dragIndex !== null && dragIndex !== i;
-          const subCount = subListFor(c).length;
-          const expanded = expandedCat === c.id;
-          return (
-            <React.Fragment key={c.id}>
-            <div
-              className="cat-mng-row"
-              draggable
-              onDragStart={handleDragStart(i)}
-              onDragOver={handleDragOver(i)}
-              onDragLeave={() => setDragOverIndex(null)}
-              onDrop={handleDrop(i)}
-              onDragEnd={handleDragEnd}
-              style={{
-                opacity: isDragging ? 0.4 : 1,
-                borderTop: isDropTarget && i < (dragIndex ?? 0) ? "3px solid var(--primary)" : undefined,
-                borderBottom: isDropTarget && i > (dragIndex ?? 0) ? "3px solid var(--primary)" : undefined,
-                cursor: "grab",
-                transition: "opacity 0.15s",
-              }}
-            >
-              <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                {/* 드래그 핸들 */}
-                <span
-                  style={{
-                    cursor: "grab", color: "var(--fg-3)", fontFamily: "monospace",
-                    fontSize: 14, fontWeight: 700, userSelect: "none",
-                    padding: "0 4px",
-                  }}
-                  title="드래그하여 순서 변경"
-                >⋮⋮</span>
-                <div className="cat-card-icon" style={{ width: 30, height: 30 }}>
-                  <Icon name={CAT_ICON[c.id] || c.icon} size={14} />
-                </div>
-                <div style={{ fontWeight: 500, fontSize: 13.5 }}>{c.name}</div>
-                {isPromoted && <span style={{ fontSize: 10.5, fontWeight: 700, color: "#4f46e5", background: "#eef2ff", border: "1px solid #c7d2fe", borderRadius: 999, padding: "1px 8px" }}>상단 메뉴</span>}
-              </div>
-              <div className="meta" style={{whiteSpace: "normal", lineHeight: 1.4}}>{c.desc}</div>
-              <div className="mono" style={{ color: "var(--fg-2)" }}>{c.count}</div>
-              <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                <button className="btn btn-ghost btn-sm" title="하위메뉴 편집"
-                  onClick={(e) => { e.stopPropagation(); setExpandedCat(expanded ? null : c.id); }}
-                  style={{ color: expanded ? "var(--primary)" : undefined }}>
-                  <Icon name={expanded ? "chevron-down" : "chevron-right"} size={12} /> 하위 {subCount}
-                </button>
-                <button className="btn btn-ghost btn-sm" title={isPromoted ? "상단 메뉴에서 내려 '안전보건 자료' 안으로 되돌리기" : "이 카테고리를 상단 메뉴로 올리기"}
-                  disabled={promoSaving}
-                  onClick={(e) => { e.stopPropagation(); togglePromote(c.id); }}
-                  style={{ color: isPromoted ? "#4f46e5" : "var(--fg-2)", fontWeight: 700 }}>
-                  {isPromoted ? "⬇ 내리기" : "⬆ 상단"}
-                </button>
-                <button className="btn btn-ghost btn-sm" title="수정" onClick={() => startEdit(c)}><Icon name="edit" size={12} /></button>
-                <button className="btn btn-ghost btn-sm" title="삭제" onClick={() => remove(c)}
-                  style={{ color: "#dc2626" }}><Icon name="trash" size={12} /></button>
-              </div>
-            </div>
-            {expanded && (
-              <CategorySubmenuInline cat={c} list={subListFor(c)} cats={cats}
-                onChange={(newList) => setSubList(c.id, newList)}
-                onSave={saveSubs} saving={subSaving} msg={subMsg} />
-            )}
-            </React.Fragment>
-          );
-        })}
-      </div>
 
       {adding && (
         <div className="modal-overlay" onClick={() => setAdding(false)}>
