@@ -356,6 +356,8 @@ const Dashboard = ({ role, currentUser, onNav }) => {
       )}
 
       {/* ─── 이행해야 할 사항 (Hero 직후 최상단) ─── */}
+      <SafetyBoardHome onNav={onNav} />
+
       <SectionHd
         title="이행해야 할 사항"
         sub="마감일 기준 정렬"
