@@ -1148,9 +1148,21 @@ const CategorySubmenuInline = ({ cat, list, cats, onChange, onSave, saving, msg 
 
 // ─── 카테고리 관리 (관리자)
 // 상단 메뉴로 올라간 카테고리 — 하단 '카테고리' 목록에선 숨기고, 위 '상단 메뉴 순서'에서 관리
-const PROMOTED_TOP = ["risk-assessment", "worker-feedback"];
-const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMenuHiddenChange, onMenuLabelsChange }) => {
+const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMenuHiddenChange, onMenuLabelsChange, promotedCats, onPromotedChange }) => {
   const D = window.WV_DATA;
+  // 상단 메뉴로 올린 카테고리 id 목록(관리자 지정). 설정 없으면 기본값.
+  const PROMOTED_TOP = Array.isArray(promotedCats) ? promotedCats : (window.WV_PROMOTED_DEFAULT || []);
+  const [promoSaving, setPromoSaving] = React.useState(false);
+  const togglePromote = async (catId) => {
+    const next = PROMOTED_TOP.includes(catId) ? PROMOTED_TOP.filter(x => x !== catId) : [...PROMOTED_TOP, catId];
+    setPromoSaving(true);
+    try {
+      await window.WV_API.savePromotedCats(next);
+      try { localStorage.setItem("wv_promoted_cats", JSON.stringify(next)); } catch (e) {}
+      if (onPromotedChange) onPromotedChange(next);
+    } catch (e) { alert("상단 메뉴 설정 저장 실패: " + (e.message || e)); }
+    setPromoSaving(false);
+  };
   const [cats, setCats] = React.useState(D.categories);
   const [loading, setLoading] = React.useState(true);
   const [adding, setAdding] = React.useState(false);
@@ -1192,20 +1204,24 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   const [mDragI, setMDragI] = React.useState(null);
   const [mOverI, setMOverI] = React.useState(null);
   const [mSaving, setMSaving] = React.useState(false);
+  // 상단 메뉴 정의: 기본(WV_TOPNAV) + 승격 카테고리(이행·법령 뒤에 삽입)
+  const menuDefs = React.useMemo(() => {
+    const base = window.WV_TOPNAV || [];
+    const promoDefs = PROMOTED_TOP.map(id => { const c = cats.find(x => x.id === id); return c ? { id: "pcat:" + c.id, label: c.name, icon: "doc", promoted: true } : null; }).filter(Boolean);
+    const out = [];
+    base.forEach(m => { out.push(m); if (m.id === "grp-ihaeng") out.push(...promoDefs); });
+    return out;
+  }, [cats, promotedCats]);
   React.useEffect(() => {
-    // 상단 메뉴바(TopNav)의 7개 최상위 메뉴와 동일한 목록을 사용
-    const defs = window.WV_TOPNAV || window.WV_MENU_DEFS || [];
+    const defs = menuDefs;
     const validIds = new Set(defs.map(d => d.id));
     window.WV_API.getMenuOrder().then(order => {
       const ids = (Array.isArray(order) ? order : []).filter(id => validIds.has(id));
       const byId = new Map(defs.map(d => [d.id, d]));
-      // 저장된 순서가 새 체계(7개 전부)일 때만 반영, 아니면 기본 순서
-      const ordered = ids.length === defs.length
-        ? ids.map(id => byId.get(id))
-        : [...defs];
+      const ordered = ids.length === defs.length ? ids.map(id => byId.get(id)) : [...defs];
       setMenuRows(ordered);
     });
-  }, []);
+  }, [menuDefs]);
   const menuDrop = async (i) => {
     if (mDragI === null || mDragI === i) { setMDragI(null); setMOverI(null); return; }
     const next = [...menuRows]; const [m] = next.splice(mDragI, 1); next.splice(i, 0, m);
@@ -1254,9 +1270,11 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   // 상단 메뉴의 하위 항목 목록(grp-data는 라이브 카테고리로 동적 생성)
   const childrenOf = (topId) => {
     if (topId === "grp-data") {
-      return cats.filter(c => c.id !== "accident-cases" && c.id !== "risk-assessment" && c.id !== "worker-feedback")
+      return cats.filter(c => c.id !== "accident-cases" && !PROMOTED_TOP.includes(c.id))
         .map(c => ({ id: "cat:" + c.id, label: c.name, cat: true }));
     }
+    // 승격 카테고리(pcat:*)의 하위메뉴는 아래 '카테고리' 목록에서 편집 → 여기선 하위 없음
+    if (topId.startsWith("pcat:")) return [];
     return (window.WV_TOPNAV_CHILDREN && window.WV_TOPNAV_CHILDREN[topId]) || [];
   };
 
@@ -1435,24 +1453,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
                   <div style={{ fontSize: 11.5, color: "var(--fg-3)", margin: "4px 0 8px" }}>
                     「{menuName(m.id, m.label)}」 메뉴 안에 들어가는 항목입니다. 숨기면 이 메뉴 드롭다운에서 빠집니다.
                   </div>
-                  {/* 상단 메뉴로 올라온 카테고리는 여기서 하위메뉴를 직접 편집 */}
-                  {kids.filter(k => k.cat).map(k => {
-                    const catId = k.id.replace(/^cat:/, "");
-                    const c = cats.find(x => x.id === catId);
-                    if (!c || !PROMOTED_TOP.includes(catId)) return null;
-                    const list = subListFor(c);
-                    if (!list.length) return null;
-                    return (
-                      <div key={"ed-" + catId} style={{ border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg-elev)", marginBottom: 8, overflow: "hidden" }}>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: "var(--fg-2)", padding: "8px 12px", borderBottom: "1px solid var(--line)" }}>「{c.name}」 하위메뉴 편집</div>
-                        <CategorySubmenuInline cat={c} list={list} cats={cats}
-                          onChange={(newList) => setSubList(c.id, newList)} onSave={saveSubs} saving={subSaving} msg={subMsg} />
-                      </div>
-                    );
-                  })}
                   {kids.map(k => {
-                    // 상단 메뉴로 올라온 카테고리는 위 편집기로 관리하므로 중복 행 숨김
-                    if (k.cat && PROMOTED_TOP.includes(k.id.replace(/^cat:/, ""))) return null;
                     const kh = menuHidden.includes(k.id);
                     const kren = renamingId === k.id;
                     return (
@@ -1494,8 +1495,8 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
           borderBottom: "1px solid var(--line)", background: "var(--bg-sunk)",
           display: "flex", justifyContent: "space-between", alignItems: "center",
         }}>
-          <span>💡 좌측 핸들(<span style={{ fontFamily: "monospace" }}>⋮⋮</span>)을 잡아 끌어 순서를 변경하세요. 변경 즉시 자동 저장됩니다. <span style={{ color: "var(--fg-4)" }}>· 위험성평가·종사자 의견 청취는 상단 메뉴로 올라가 위 「상단 메뉴 순서」에서 관리합니다.</span></span>
-          {reorderSaving && <span style={{ color: "var(--primary)" }}>저장 중…</span>}
+          <span>💡 좌측 핸들(<span style={{ fontFamily: "monospace" }}>⋮⋮</span>)을 잡아 끌어 순서 변경(자동 저장) · <b style={{ color: "#4f46e5" }}>⬆ 상단</b> 버튼으로 그 카테고리를 상단 메뉴로 올리거나 내릴 수 있어요.</span>
+          {(reorderSaving || promoSaving) && <span style={{ color: "var(--primary)" }}>저장 중…</span>}
         </div>
         <div className="cat-mng-hd">
           <div>이름</div>
@@ -1504,8 +1505,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
           <div>액션</div>
         </div>
         {cats.map((c, i) => {
-          // 상단 메뉴로 올라간 카테고리(위험성평가·종사자 의견 청취)는 이 목록에서 숨김 → 위 '상단 메뉴 순서'에서 관리
-          if (PROMOTED_TOP.includes(c.id)) return null;
+          const isPromoted = PROMOTED_TOP.includes(c.id);
           const isDragging = dragIndex === i;
           const isDropTarget = dragOverIndex === i && dragIndex !== null && dragIndex !== i;
           const subCount = subListFor(c).length;
@@ -1542,6 +1542,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
                   <Icon name={CAT_ICON[c.id] || c.icon} size={14} />
                 </div>
                 <div style={{ fontWeight: 500, fontSize: 13.5 }}>{c.name}</div>
+                {isPromoted && <span style={{ fontSize: 10.5, fontWeight: 700, color: "#4f46e5", background: "#eef2ff", border: "1px solid #c7d2fe", borderRadius: 999, padding: "1px 8px" }}>상단 메뉴</span>}
               </div>
               <div className="meta" style={{whiteSpace: "normal", lineHeight: 1.4}}>{c.desc}</div>
               <div className="mono" style={{ color: "var(--fg-2)" }}>{c.count}</div>
@@ -1550,6 +1551,12 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
                   onClick={(e) => { e.stopPropagation(); setExpandedCat(expanded ? null : c.id); }}
                   style={{ color: expanded ? "var(--primary)" : undefined }}>
                   <Icon name={expanded ? "chevron-down" : "chevron-right"} size={12} /> 하위 {subCount}
+                </button>
+                <button className="btn btn-ghost btn-sm" title={isPromoted ? "상단 메뉴에서 내려 '안전보건 자료' 안으로 되돌리기" : "이 카테고리를 상단 메뉴로 올리기"}
+                  disabled={promoSaving}
+                  onClick={(e) => { e.stopPropagation(); togglePromote(c.id); }}
+                  style={{ color: isPromoted ? "#4f46e5" : "var(--fg-2)", fontWeight: 700 }}>
+                  {isPromoted ? "⬇ 내리기" : "⬆ 상단"}
                 </button>
                 <button className="btn btn-ghost btn-sm" title="수정" onClick={() => startEdit(c)}><Icon name="edit" size={12} /></button>
                 <button className="btn btn-ghost btn-sm" title="삭제" onClick={() => remove(c)}
