@@ -2142,6 +2142,22 @@ async function initDB() {
     }
   } catch (e) { console.error('메뉴 순서 이관 실패:', e); }
 
+  // ── 사업장 관리를 상단 메뉴로(1회) — 소유자 요청. 이후 카테고리 관리에서 올리기/내리기 자유 ──
+  try {
+    const done = await pool.query("SELECT 1 FROM app_settings WHERE key='menu_manage_sites_top_v1'");
+    if (done.rowCount === 0) {
+      const r = await pool.query("SELECT value FROM app_settings WHERE key='menu_moves'");
+      let mv = {};
+      if (r.rowCount) { try { mv = JSON.parse(r.rows[0].value) || {}; } catch (e) { mv = {}; } }
+      if (!mv['manage-sites']) {
+        mv['manage-sites'] = 'top';
+        if (r.rowCount) await pool.query("UPDATE app_settings SET value=$1 WHERE key='menu_moves'", [JSON.stringify(mv)]);
+        else await pool.query("INSERT INTO app_settings (key, value) VALUES ('menu_moves', $1)", [JSON.stringify(mv)]);
+      }
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('menu_manage_sites_top_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) { console.error('사업장 관리 상단 메뉴 설정 실패:', e); }
+
   console.log('DB 초기화 완료!');
 }
 

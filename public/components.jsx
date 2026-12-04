@@ -446,6 +446,8 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const movesObj = (menuMoves && typeof menuMoves === "object") ? menuMoves : {};
   const parentOfFixed = (id) => movesObj[id] || FXP[id];
   const fixedFor = (topId) => FX_ORDER.filter((id) => FXD[id] && parentOfFixed(id) === topId).map((id) => FXD[id]);
+  // 관리자가 '상단 메뉴로 올린' 기능 항목(예: 사업장 관리) — 드롭다운 없이 그 자체가 상단 메뉴
+  const fixedTop = fixedFor("top");
 
   const gIhaeng = fixedFor("grp-ihaeng");
   const gSago = [
@@ -630,8 +632,13 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   };
   // 승격 카테고리를 동적 상단 메뉴로 등록 (id: 'pcat:<카테고리id>')
   promotedList.forEach((c) => { TOPREND["pcat:" + c.id] = () => promoMenu(c); });
+  fixedTop.forEach((x) => {
+    TOPREND["fx:" + x.id] = () => (
+      <a className={"tn-item" + (x.on ? " on" : "")} onMouseEnter={() => setOpen(null)} onClick={() => { x.go(); setOpen(null); }}>{lbl("fx:" + x.id, x.label)}</a>
+    );
+  });
   // 기본 순서: 홈(안전보건게시판 포함) · 이행·법령 · [승격 카테고리들] · 안전보건 자료 · 사고·재해 · 관리
-  const baseOrder = ["dashboard", "grp-ihaeng", ...promotedList.map((c) => "pcat:" + c.id), "grp-data", "grp-sago", "grp-admin"];
+  const baseOrder = ["dashboard", "grp-ihaeng", ...promotedList.map((c) => "pcat:" + c.id), "grp-data", "grp-sago", ...fixedTop.map((x) => "fx:" + x.id), "grp-admin"];
   const TOPIDS = baseOrder.filter((id) => TOPREND[id]);
   // 저장된 순서를 기준으로, 새로 생긴 메뉴는 기본 위치에 끼워 넣음(저장 순서가 통째로 무시되지 않게)
   const useOrder = window.WV_mergeMenuOrder(menuOrder, TOPIDS);
