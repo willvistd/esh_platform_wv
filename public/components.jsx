@@ -64,16 +64,17 @@ window.WV_MENU_DEFS = [
 
 // ─── 상단 메뉴바(TopNav)의 7개 최상위 메뉴 — '카테고리 관리'의 순서/숨김과 공유.
 //   id가 'grp-*'인 것은 드롭다운 묶음(그룹) 전체, 'dashboard'/'safety-board'는 단일 메뉴.
+//   승격된 카테고리(위험성평가·종사자 의견 청취 등)는 promoted_cats 설정에 따라 동적으로 끼워넣음.
 window.WV_TOPNAV = [
   { id: "dashboard",   label: "홈",            icon: "home" },
   { id: "grp-ihaeng",  label: "이행·법령",     icon: "shield" },
-  { id: "grp-risk",    label: "위험성평가",     icon: "alert" },
   { id: "grp-data",    label: "안전보건 자료",  icon: "doc" },
-  { id: "worker-feedback", label: "종사자 의견 청취", icon: "comment" },
   { id: "grp-sago",    label: "사고·재해",      icon: "alert" },
   { id: "safety-board", label: "안전보건게시판", icon: "doc" },
   { id: "grp-admin",   label: "관리",          icon: "users" },
 ];
+// 처음 설정이 없을 때 기본으로 상단 메뉴에 올라가는 카테고리
+window.WV_PROMOTED_DEFAULT = ["risk-assessment", "worker-feedback"];
 
 // 각 상단 메뉴 안에 들어가는 '하위 항목'(그 메뉴 드롭다운의 내용) — 관리 화면의 '하위 설정'용.
 //   id가 'cat:xxx'이면 카테고리(하위메뉴는 카테고리 목록에서 편집), 그 외는 고정 기능 메뉴.
@@ -83,9 +84,6 @@ window.WV_TOPNAV_CHILDREN = {
     { id: "submissions", label: "이행사항 제출" },
     { id: "legal-checker", label: "법적의무 자동판정" },
     { id: "tool-org-chart", label: "안전보건 조직도" },
-  ],
-  "grp-risk": [
-    { id: "cat:risk-assessment", label: "위험성평가", cat: true },
   ],
   "grp-sago": [
     { id: "cat:accident-cases", label: "사고 사례 전파", cat: true },
@@ -332,7 +330,7 @@ const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCa
 };
 
 // ─── 상단 가로 네비게이션 (사이드바 대체) — 그룹 클릭 시 아래로 펼침 ───
-const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCategories, menuOrder, menuHidden, menuLabels }) => {
+const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCategories, menuOrder, menuHidden, menuLabels, promotedCats }) => {
   const myUser = currentUser || D.users.find((u) => u.role === role);
   const categories = propCategories || [];
   const allowedMenus = new Set(
@@ -377,15 +375,16 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     return items.length ? items : null;
   };
 
-  // 카테고리: '사고 사례 전파'는 사고·재해 그룹, '위험성평가'는 별도 메뉴, 나머지는 안전보건 자료 그룹
+  // 카테고리 분배: '사고 사례 전파'는 사고·재해 그룹, '승격 카테고리'는 각자 상단 메뉴, 나머지는 안전보건 자료 그룹
   const ACC = "accident-cases";
-  const RISK = "risk-assessment";
-  const WFB = "worker-feedback";
+  // 상단 메뉴로 올린 카테고리 목록(관리자 지정). 설정이 없으면 기본값.
+  const promoted = Array.isArray(promotedCats) ? promotedCats : (window.WV_PROMOTED_DEFAULT || []);
+  const promotedSet = new Set(promoted);
   const catAllowed = categories.filter((c) => allow("cat:" + c.id) && vis("cat:" + c.id));
-  const dataCats = catAllowed.filter((c) => c.id !== ACC && c.id !== RISK && c.id !== WFB);
-  const wfbCat = catAllowed.find((c) => c.id === WFB);
+  const dataCats = catAllowed.filter((c) => c.id !== ACC && !promotedSet.has(c.id));
   const accCat = catAllowed.find((c) => c.id === ACC);
-  const riskCat = catAllowed.find((c) => c.id === RISK);
+  // 승격 카테고리(존재·권한 있는 것만), 지정된 순서대로
+  const promotedList = promoted.map((id) => catAllowed.find((c) => c.id === id)).filter(Boolean);
   const goCat = (c) => (c.type === "link" && c.url) ? window.open(c.url, "_blank", "noopener,noreferrer") : onNav({ name: "category", id: c.id });
   const catOn = (c) => route.name === "category" && route.id === c.id;
   const goSub = (s) => { if (s.external && s.url) window.open(s.url, "_blank", "noopener,noreferrer"); else onNav(s.nav); setOpen(null); };
@@ -457,26 +456,34 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     );
   };
 
+  // 승격 카테고리 한 개를 상단 메뉴로 렌더 — 하위메뉴 있으면 드롭다운, 없으면 단일 링크
+  const promoMenu = (c) => {
+    const subs = getSubs(c);
+    const title = lbl("pcat:" + c.id, c.name);
+    if (subs && subs.length) return CatGroup("pc-" + c.id, title, c);
+    return <a className={"tn-item" + (catOn(c) ? " on" : "")} onClick={() => { goCat(c); setOpen(null); }}>{title}</a>;
+  };
+
   // 최상위 메뉴 렌더 맵 — 저장된 순서(menuOrder)·숨김(menuHidden)을 '카테고리 관리'와 공유
   const TOPREND = {
     "dashboard": () => (allow("dashboard") && vis("dashboard")) ? (
       <a className={"tn-item" + (on("dashboard") ? " on" : "")} onClick={() => { onNav({ name: "dashboard" }); setOpen(null); }}>{lbl("dashboard", "홈")}</a>
     ) : null,
     "grp-ihaeng": () => Group("ihaeng", lbl("grp-ihaeng", "이행·법령"), gIhaeng),
-    "grp-risk": () => CatGroup("risk", lbl("grp-risk", "위험성평가"), riskCat),
     "grp-data": () => DataGroup(lbl("grp-data", "안전보건 자료")),
-    "worker-feedback": () => wfbCat ? (
-      <a className={"tn-item" + (catOn(wfbCat) ? " on" : "")} onClick={() => { goCat(wfbCat); setOpen(null); }}>{lbl("worker-feedback", "종사자 의견 청취")}</a>
-    ) : null,
     "grp-sago": () => Group("sago", lbl("grp-sago", "사고·재해"), gSago),
     "safety-board": () => vis("safety-board") ? (
       <a className={"tn-item" + (on("safety-board") ? " on" : "")} onClick={() => { onNav({ name: "safety-board" }); setOpen(null); }}>{lbl("safety-board", "안전보건게시판")}</a>
     ) : null,
     "grp-admin": () => Group("admin", lbl("grp-admin", "관리"), gAdmin),
   };
-  const TOPIDS = (window.WV_TOPNAV || []).map((m) => m.id).filter((id) => TOPREND[id]);
+  // 승격 카테고리를 동적 상단 메뉴로 등록 (id: 'pcat:<카테고리id>')
+  promotedList.forEach((c) => { TOPREND["pcat:" + c.id] = () => promoMenu(c); });
+  // 기본 순서: 홈 · 이행·법령 · [승격 카테고리들] · 안전보건 자료 · 사고·재해 · 게시판 · 관리
+  const baseOrder = ["dashboard", "grp-ihaeng", ...promotedList.map((c) => "pcat:" + c.id), "grp-data", "grp-sago", "safety-board", "grp-admin"];
+  const TOPIDS = baseOrder.filter((id) => TOPREND[id]);
   const savedOrder = Array.isArray(menuOrder) ? menuOrder.filter((id) => TOPREND[id]) : [];
-  // 저장된 순서가 '새 상단 메뉴' 체계(7개 전부)일 때만 적용 — 옛 항목 id가 섞이면 기본 순서 사용
+  // 저장된 순서가 현재 상단 메뉴 전부를 담고 있을 때만 적용 — 아니면 기본 순서
   const useOrder = savedOrder.length === TOPIDS.length ? savedOrder : TOPIDS;
   const topMenus = useOrder.filter((id) => !hidden.has(id));
 
