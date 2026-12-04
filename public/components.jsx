@@ -100,6 +100,24 @@ window.WV_TOPNAV_CHILDREN = {
   ],
 };
 
+// 고정(기능) 하위 항목의 '원래 상단 메뉴'와 기본 이름 — 카테고리(cat:*)는 제외.
+//   관리자가 '카테고리 관리'에서 드래그로 다른 상단 메뉴로 옮길 수 있는 항목들의 목록이기도 함.
+//   WV_TOPNAV_CHILDREN에서 자동 도출(코드 한 곳만 수정하면 됨).
+(function () {
+  const P = {}, L = {}, ORDER = [];
+  Object.keys(window.WV_TOPNAV_CHILDREN).forEach((top) => {
+    (window.WV_TOPNAV_CHILDREN[top] || []).forEach((ch) => {
+      if (ch.cat || String(ch.id).startsWith("cat:")) return; // 카테고리는 '상단 올리기'로 처리
+      P[ch.id] = top; L[ch.id] = ch.label; ORDER.push(ch.id);
+    });
+  });
+  window.WV_FIXED_PARENT = P;   // { 항목id: 원래 상단메뉴id }
+  window.WV_FIXED_LABEL = L;    // { 항목id: 기본 이름 }
+  window.WV_FIXED_ORDER = ORDER;
+  // 하위 항목을 담을 수 있는 상단 메뉴(드롭다운형). 단일 링크(홈·게시판)와 승격 카테고리는 제외.
+  window.WV_MOVE_TARGETS = ["grp-ihaeng", "grp-data", "grp-sago", "grp-admin"];
+})();
+
 
 const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCategories, menuOrder, menuHidden }) => {
   const myUser = currentUser || D.users.find((u) => u.role === role);
@@ -330,7 +348,7 @@ const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCa
 };
 
 // ─── 상단 가로 네비게이션 (사이드바 대체) — 그룹 클릭 시 아래로 펼침 ───
-const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCategories, menuOrder, menuHidden, menuLabels, promotedCats }) => {
+const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCategories, menuOrder, menuHidden, menuLabels, promotedCats, menuMoves }) => {
   const myUser = currentUser || D.users.find((u) => u.role === role);
   const categories = propCategories || [];
   const allowedMenus = new Set(
@@ -389,23 +407,34 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const catOn = (c) => route.name === "category" && route.id === c.id;
   const goSub = (s) => { if (s.external && s.url) window.open(s.url, "_blank", "noopener,noreferrer"); else onNav(s.nav); setOpen(null); };
 
-  const gIhaeng = [
-    allow("submissions") && vis("submissions") && { id: "submissions", label: lbl("submissions", can.approve ? "이행사항 제출 현황" : "이행사항 제출"), go: () => onNav({ name: "submissions" }), on: on("submissions") },
-    allow("legal-checker") && vis("legal-checker") && { id: "legal-checker", label: lbl("legal-checker", "법적의무 자동판정"), go: () => onNav({ name: "legal-checker" }), on: on("legal-checker") },
-    allow("tool-org-chart") && vis("tool-org-chart") && { id: "tool-org-chart", label: lbl("tool-org-chart", "안전보건 조직도"), go: () => onNav({ name: "tool-org-chart" }), on: on("tool-org-chart") },
-  ].filter(Boolean);
+  // 고정(기능) 하위 항목 descriptor — 권한·숨김에 걸리면 false. id로 접근.
+  const FXD = {
+    "submissions": (allow("submissions") && vis("submissions")) && { id: "submissions", label: lbl("submissions", can.approve ? "이행사항 제출 현황" : "이행사항 제출"), go: () => onNav({ name: "submissions" }), on: on("submissions") },
+    "legal-checker": (allow("legal-checker") && vis("legal-checker")) && { id: "legal-checker", label: lbl("legal-checker", "법적의무 자동판정"), go: () => onNav({ name: "legal-checker" }), on: on("legal-checker") },
+    "tool-org-chart": (allow("tool-org-chart") && vis("tool-org-chart")) && { id: "tool-org-chart", label: lbl("tool-org-chart", "안전보건 조직도"), go: () => onNav({ name: "tool-org-chart" }), on: on("tool-org-chart") },
+    "industrial-accident": (["admin", "ceo", "hs_chief", "safety"].includes(role) && vis("industrial-accident")) && { id: "industrial-accident", label: lbl("industrial-accident", "산업재해 관리"), go: () => onNav({ name: "industrial-accident" }), on: on("industrial-accident") },
+    "serious-disaster": vis("serious-disaster") && { id: "serious-disaster", label: lbl("serious-disaster", "중대재해처벌법 대응"), go: () => onNav({ name: "serious-disaster" }), on: on("serious-disaster") },
+    "manage-categories": (allow("manage-categories") && vis("manage-categories")) && { id: "manage-categories", label: lbl("manage-categories", "카테고리 관리"), go: () => onNav({ name: "manage-categories" }), on: on("manage-categories") },
+    "manage-banners": (allow("manage-categories") && vis("manage-banners")) && { id: "manage-banners", label: lbl("manage-banners", "홈 배너 관리"), go: () => onNav({ name: "manage-banners" }), on: on("manage-banners") },
+    "manage-sites": (allow("manage-sites") && vis("manage-sites")) && { id: "manage-sites", label: lbl("manage-sites", "사업장 관리"), go: () => onNav({ name: "manage-sites" }), on: on("manage-sites") },
+    "manage-approvals": (allow("manage-approvals") && vis("manage-approvals")) && { id: "manage-approvals", label: lbl("manage-approvals", "가입 승인 관리"), go: () => onNav({ name: "manage-approvals" }), on: on("manage-approvals") },
+    "manage-users": (allow("manage-users") && vis("manage-users")) && { id: "manage-users", label: lbl("manage-users", "계정 목록 관리"), go: () => onNav({ name: "manage-users" }), on: on("manage-users") },
+    "manage-roles": (allow("manage-roles") && vis("manage-roles")) && { id: "manage-roles", label: lbl("manage-roles", "권한 역할 관리"), go: () => onNav({ name: "manage-roles" }), on: on("manage-roles") },
+  };
+  // 관리자가 옮긴 설정(menu_moves) 적용 → 각 상단 메뉴에 들어갈 고정 항목 계산
+  const FXP = window.WV_FIXED_PARENT || {};
+  const FX_ORDER = window.WV_FIXED_ORDER || Object.keys(FXP);
+  const movesObj = (menuMoves && typeof menuMoves === "object") ? menuMoves : {};
+  const parentOfFixed = (id) => movesObj[id] || FXP[id];
+  const fixedFor = (topId) => FX_ORDER.filter((id) => FXD[id] && parentOfFixed(id) === topId).map((id) => FXD[id]);
+
+  const gIhaeng = fixedFor("grp-ihaeng");
   const gSago = [
     accCat && { id: "cat-acc", label: accCat.name, go: () => goCat(accCat), on: catOn(accCat) },
-    ["admin", "ceo", "hs_chief", "safety"].includes(role) && vis("industrial-accident") && { id: "industrial-accident", label: lbl("industrial-accident", "산업재해 관리"), go: () => onNav({ name: "industrial-accident" }), on: on("industrial-accident") },
-    vis("serious-disaster") && { id: "serious-disaster", label: lbl("serious-disaster", "중대재해처벌법 대응"), go: () => onNav({ name: "serious-disaster" }), on: on("serious-disaster") },
+    ...fixedFor("grp-sago"),
   ].filter(Boolean);
-  const gAdmin = [];
-  if (allow("manage-categories") && vis("manage-categories")) gAdmin.push({ id: "manage-categories", label: lbl("manage-categories", "카테고리 관리"), go: () => onNav({ name: "manage-categories" }), on: on("manage-categories") });
-  if (allow("manage-categories") && vis("manage-banners")) gAdmin.push({ id: "manage-banners", label: lbl("manage-banners", "홈 배너 관리"), go: () => onNav({ name: "manage-banners" }), on: on("manage-banners") });
-  if (allow("manage-sites") && vis("manage-sites")) gAdmin.push({ id: "manage-sites", label: lbl("manage-sites", "사업장 관리"), go: () => onNav({ name: "manage-sites" }), on: on("manage-sites") });
-  if (allow("manage-approvals") && vis("manage-approvals")) gAdmin.push({ id: "manage-approvals", label: lbl("manage-approvals", "가입 승인 관리"), go: () => onNav({ name: "manage-approvals" }), on: on("manage-approvals") });
-  if (allow("manage-users") && vis("manage-users")) gAdmin.push({ id: "manage-users", label: lbl("manage-users", "계정 목록 관리"), go: () => onNav({ name: "manage-users" }), on: on("manage-users") });
-  if (allow("manage-roles") && vis("manage-roles")) gAdmin.push({ id: "manage-roles", label: lbl("manage-roles", "권한 역할 관리"), go: () => onNav({ name: "manage-roles" }), on: on("manage-roles") });
+  const gAdmin = fixedFor("grp-admin");
+  const dataFixed = fixedFor("grp-data"); // '안전보건 자료'로 옮겨온 고정 항목
 
   const Group = (key, title, items) => items.length ? (
     <div className={"tn-grp" + (open === key ? " open" : "") + (items.some((x) => x.on) ? " on" : "")}>
@@ -435,8 +464,8 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   };
   // '안전보건 자료': 카테고리별로 묶고, 하위메뉴가 있으면 그 아래에 들여쓰기로 표시
   const DataGroup = (title) => {
-    if (!dataCats.length) return null;
-    const active = dataCats.some((c) => catOn(c) || (getSubs(c) || []).some((s) => s.act && s.act(route)));
+    if (!dataCats.length && !dataFixed.length) return null;
+    const active = dataCats.some((c) => catOn(c) || (getSubs(c) || []).some((s) => s.act && s.act(route))) || dataFixed.some((x) => x.on);
     return (
       <div className={"tn-grp" + (open === "data" ? " open" : "") + (active ? " on" : "")}>
         <a className="tn-item" onClick={() => toggle("data")}>{title || "안전보건 자료"} <span className="tn-car">▾</span></a>
@@ -451,6 +480,8 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
               </div>
             );
           })}
+          {/* 다른 상단 메뉴에서 옮겨온 기능 항목 */}
+          {dataFixed.map((x) => <a key={x.id} className={x.on ? "on" : ""} onClick={() => { x.go(); setOpen(null); }}>{x.label}</a>)}
         </div>
       </div>
     );

@@ -1148,7 +1148,7 @@ const CategorySubmenuInline = ({ cat, list, cats, onChange, onSave, saving, msg 
 
 // ─── 카테고리 관리 (관리자)
 // 상단 메뉴로 올라간 카테고리 — 하단 '카테고리' 목록에선 숨기고, 위 '상단 메뉴 순서'에서 관리
-const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMenuHiddenChange, onMenuLabelsChange, promotedCats, onPromotedChange }) => {
+const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMenuHiddenChange, onMenuLabelsChange, promotedCats, onPromotedChange, menuMoves, onMenuMovesChange }) => {
   const D = window.WV_DATA;
   // 상단 메뉴로 올린 카테고리 id 목록(관리자 지정). 설정 없으면 기본값.
   const PROMOTED_TOP = Array.isArray(promotedCats) ? promotedCats : (window.WV_PROMOTED_DEFAULT || []);
@@ -1162,6 +1162,28 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
       if (onPromotedChange) onPromotedChange(next);
     } catch (e) { alert("상단 메뉴 설정 저장 실패: " + (e.message || e)); }
     setPromoSaving(false);
+  };
+  // ── 하위 항목을 다른 상단 메뉴로 '옮기기'(드래그) — menu_moves ──
+  //   { 항목id: 옮긴 상단메뉴id }. 카테고리(cat:*)는 '상단 올리기(⬆)'로 처리하므로 제외.
+  const MOVES = (menuMoves && typeof menuMoves === "object") ? menuMoves : {};
+  const FXP = window.WV_FIXED_PARENT || {};
+  const FXL = window.WV_FIXED_LABEL || {};
+  const MOVE_TARGETS = window.WV_MOVE_TARGETS || ["grp-ihaeng", "grp-data", "grp-sago", "grp-admin"];
+  const parentOfChild = (id) => MOVES[id] || FXP[id];
+  const [childDrag, setChildDrag] = React.useState(null);     // { id } 드래그 중인 하위 항목
+  const [childOverTop, setChildOverTop] = React.useState(null);
+  const moveChild = async (childId, toTop) => {
+    if (!FXP[childId]) return;                                 // 옮길 수 없는 항목(카테고리 등)
+    if (!MOVE_TARGETS.includes(toTop)) { alert("이 메뉴에는 하위 항목을 넣을 수 없어요.\n(이행·법령 / 안전보건 자료 / 사고·재해 / 관리 메뉴로만 옮길 수 있습니다)"); return; }
+    if (parentOfChild(childId) === toTop) return;             // 이미 그 메뉴에 있음
+    const next = { ...MOVES };
+    if (toTop === FXP[childId]) delete next[childId]; else next[childId] = toTop;
+    try { localStorage.setItem("wv_menu_moves", JSON.stringify(next)); } catch (e) {}
+    if (onMenuMovesChange) onMenuMovesChange(next);            // 메뉴바 즉시 반영
+    setMSaving(true);
+    try { await window.WV_API.saveMenuMoves(next); }
+    catch (e) { alert("메뉴 이동 저장 실패: " + (e.message || e)); }
+    setMSaving(false);
   };
   const [cats, setCats] = React.useState(D.categories);
   const [loading, setLoading] = React.useState(true);
@@ -1269,13 +1291,21 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   const menuName = (id, fallback) => (menuLabels[id] && String(menuLabels[id]).trim()) || fallback;
   // 상단 메뉴의 하위 항목 목록(grp-data는 라이브 카테고리로 동적 생성)
   const childrenOf = (topId) => {
+    // 옮겨온(moved-in) 고정 항목: 원래는 다른 메뉴였는데 이 메뉴로 옮겨진 것
+    const movedIn = Object.keys(FXP)
+      .filter(id => FXP[id] !== topId && parentOfChild(id) === topId)
+      .map(id => ({ id, label: FXL[id] || id, moved: true }));
     if (topId === "grp-data") {
-      return cats.filter(c => c.id !== "accident-cases" && !PROMOTED_TOP.includes(c.id))
+      const catKids = cats.filter(c => c.id !== "accident-cases" && !PROMOTED_TOP.includes(c.id))
         .map(c => ({ id: "cat:" + c.id, label: c.name, cat: true }));
+      return [...catKids, ...movedIn];
     }
     // 승격 카테고리(pcat:*)의 하위메뉴는 아래 '카테고리' 목록에서 편집 → 여기선 하위 없음
     if (topId.startsWith("pcat:")) return [];
-    return (window.WV_TOPNAV_CHILDREN && window.WV_TOPNAV_CHILDREN[topId]) || [];
+    const base = ((window.WV_TOPNAV_CHILDREN && window.WV_TOPNAV_CHILDREN[topId]) || [])
+      // 카테고리(cat:*)는 그대로, 고정 항목은 '현재 이 메뉴 소속'인 것만 (다른 데로 옮겨갔으면 제외)
+      .filter(ch => (ch.cat || String(ch.id).startsWith("cat:")) ? true : parentOfChild(ch.id) === topId);
+    return [...base, ...movedIn];
   };
 
   const handleDragStart = (i) => (e) => {
@@ -1400,7 +1430,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
           <div style={{ fontSize: 13, fontWeight: 700, color: "var(--fg-2)", margin: "0 0 8px" }}>상단 메뉴 순서 <span style={{ fontWeight: 500, color: "var(--fg-3)", fontSize: 12 }}>(홈·이행·법령·위험성평가·안전보건 자료·사고·재해·게시판·관리)</span></div>
           <div className="card" style={{ padding: 0, overflow: "hidden" }}>
             <div style={{ padding: "8px 16px", fontSize: 12, color: "var(--fg-3)", borderBottom: "1px solid var(--line)", background: "var(--bg-sunk)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span>💡 끌어서 순서 변경 · <b>하위</b>=그 안 항목 관리 · <b>수정</b>=이름 바꾸기 · <b>삭제</b>=메뉴바에서 숨김(기본 메뉴라 완전삭제 대신 숨김). 모든 사용자에게 바로 반영됩니다.</span>
+              <span>💡 끌어서 순서 변경 · <b>하위</b>=그 안 항목 관리(펼친 뒤 <span style={{ fontFamily: "monospace" }}>⋮⋮</span> 항목을 끌어 다른 상단 메뉴 위에 놓으면 그 메뉴로 이동) · <b>수정</b>=이름 바꾸기 · <b>삭제</b>=메뉴바에서 숨김. 모든 사용자에게 바로 반영됩니다.</span>
               {mSaving && <span style={{ color: "var(--primary)" }}>저장 중…</span>}
             </div>
             {menuRows.map((m, i) => {
@@ -1410,16 +1440,22 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
               const renaming = renamingId === m.id;
               return (
               <React.Fragment key={m.id}>
-              <div draggable={!renaming}
+              {(() => {
+                const childTarget = childDrag && MOVE_TARGETS.includes(m.id) && parentOfChild(childDrag.id) !== m.id;
+                return (
+              <div draggable={!renaming && !childDrag}
                 onDragStart={(e) => { setMDragI(i); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", String(i)); } catch (_) {} }}
-                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (mOverI !== i) setMOverI(i); }}
+                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (childDrag) { if (childOverTop !== m.id) setChildOverTop(m.id); } else if (mOverI !== i) setMOverI(i); }}
                 onDragLeave={() => setMOverI(null)}
-                onDrop={(e) => { e.preventDefault(); menuDrop(i); }}
+                onDrop={(e) => { e.preventDefault(); if (childDrag) { moveChild(childDrag.id, m.id); setChildDrag(null); setChildOverTop(null); } else { menuDrop(i); } }}
                 onDragEnd={() => { setMDragI(null); setMOverI(null); }}
                 style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 16px",
                   borderBottom: "1px solid var(--line)", cursor: renaming ? "default" : "grab",
                   opacity: mDragI === i ? 0.4 : 1,
-                  background: (mOverI === i && mDragI !== null && mDragI !== i) ? "var(--primary-soft,#eef3ff)" : (expanded ? "var(--bg-sunk)" : "transparent") }}>
+                  outline: (childDrag && childOverTop === m.id && childTarget) ? "2px solid #16a34a" : "none", outlineOffset: -2,
+                  background: (childDrag && childOverTop === m.id && childTarget) ? "#dcfce7"
+                    : (mOverI === i && mDragI !== null && mDragI !== i) ? "var(--primary-soft,#eef3ff)"
+                    : (expanded ? "var(--bg-sunk)" : "transparent") }}>
                 <span style={{ fontFamily: "monospace", color: "var(--fg-4)" }}>⋮⋮</span>
                 <Icon name={m.icon} size={16} style={{ opacity: hidden ? 0.4 : 1 }} />
                 {renaming ? (
@@ -1448,17 +1484,26 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
                   </button>
                 </div>
               </div>
+                );
+              })()}
               {expanded && (
                 <div style={{ padding: "6px 16px 12px 44px", background: "var(--bg-sunk)", borderBottom: "1px solid var(--line)" }}>
                   <div style={{ fontSize: 11.5, color: "var(--fg-3)", margin: "4px 0 8px" }}>
-                    「{menuName(m.id, m.label)}」 메뉴 안에 들어가는 항목입니다. 숨기면 이 메뉴 드롭다운에서 빠집니다.
+                    「{menuName(m.id, m.label)}」 메뉴 안에 들어가는 항목입니다. 옮길 항목을 끌어서 다른 상단 메뉴 위에 놓으면 그 메뉴로 이동합니다. (카테고리는 ⬆상단 버튼 사용) · 숨기면 이 메뉴 드롭다운에서 빠집니다.
                   </div>
                   {kids.map(k => {
                     const kh = menuHidden.includes(k.id);
                     const kren = renamingId === k.id;
+                    const movable = !k.cat && !!FXP[k.id];           // 고정 항목만 옮길 수 있음
+                    const isMoved = movable && parentOfChild(k.id) !== FXP[k.id];
+                    const dragging = childDrag && childDrag.id === k.id;
                     return (
-                      <div key={k.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", background: "var(--bg-elev)", border: "1px solid var(--line)", borderRadius: 8, marginBottom: 6 }}>
-                        <span style={{ color: "var(--fg-4)" }}>·</span>
+                      <div key={k.id}
+                        draggable={movable && !kren}
+                        onDragStart={movable ? (e) => { e.stopPropagation(); setChildDrag({ id: k.id }); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", "child:" + k.id); } catch (_) {} } : undefined}
+                        onDragEnd={() => { setChildDrag(null); setChildOverTop(null); }}
+                        style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", background: "var(--bg-elev)", border: "1px solid var(--line)", borderRadius: 8, marginBottom: 6, opacity: dragging ? 0.4 : 1, cursor: movable ? "grab" : "default" }}>
+                        <span title={movable ? "끌어서 다른 상단 메뉴로 이동" : ""} style={{ color: "var(--fg-4)", fontFamily: "monospace", fontWeight: 700, userSelect: "none" }}>{movable ? "⋮⋮" : "·"}</span>
                         {kren ? (
                           <input autoFocus defaultValue={menuName(k.id, k.label)}
                             onKeyDown={(e) => { if (e.key === "Enter") saveLabel(k.id, e.target.value); if (e.key === "Escape") setRenamingId(null); }}
@@ -1468,8 +1513,11 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
                           <span style={{ fontSize: 13, fontWeight: 600, opacity: kh ? 0.4 : 1, textDecoration: kh ? "line-through" : "none" }}>{menuName(k.id, k.label)}</span>
                         )}
                         {k.cat && <span style={{ fontSize: 10, fontWeight: 700, color: "var(--primary)", background: "var(--primary-soft,#eef3ff)", borderRadius: 8, padding: "1px 6px" }}>카테고리</span>}
+                        {isMoved && <span style={{ fontSize: 10, fontWeight: 700, color: "#15803d", background: "#dcfce7", border: "1px solid #86efac", borderRadius: 8, padding: "1px 6px" }}>옮겨옴</span>}
                         {kh && <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--fg-4)" }}>숨김</span>}
                         <div style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
+                          {isMoved && <button type="button" className="btn btn-ghost btn-sm" title="원래 메뉴로 되돌리기"
+                            onClick={() => moveChild(k.id, FXP[k.id])} style={{ color: "#15803d", fontWeight: 700 }}>↩ 원위치</button>}
                           {!k.cat && <button type="button" className="btn btn-ghost btn-sm" title="이름 바꾸기"
                             onClick={() => setRenamingId(kren ? null : k.id)}><Icon name="edit" size={11} /></button>}
                           <button type="button" className="btn btn-ghost btn-sm" title={kh ? "다시 표시" : "숨기기"}

@@ -632,6 +632,17 @@ const api = {
     });
     return await res.json();
   },
+  // 상단 메뉴 하위 항목을 다른 상단 메뉴로 옮긴 설정 (app_settings: menu_moves) — { 항목id: 옮긴 상단메뉴id }
+  async getMenuMoves() {
+    try { const res = await fetch(API_BASE + "/settings/menu_moves"); const d = await res.json(); return (d.value && typeof d.value === "object") ? d.value : {}; }
+    catch { return {}; }
+  },
+  async saveMenuMoves(moves) {
+    const res = await fetch(API_BASE + "/settings/menu_moves", {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: moves }),
+    });
+    return await res.json();
+  },
   // ── 홈 공지 배너 (관리자 직접 입력) ──
   async getBanners() {
     try { const res = await fetch(API_BASE + "/banners"); const d = await res.json(); return Array.isArray(d.banners) ? d.banners : []; }
@@ -1094,6 +1105,18 @@ function App() {
       setPromotedCats(v); try { localStorage.setItem(PROMO_CACHE, JSON.stringify(v)); } catch (e) {}
     });
   }, [catRefreshKey]);
+  // 상단 메뉴 하위 항목을 다른 상단 메뉴로 옮긴 설정 — 캐시 우선, 그다음 DB.
+  const MENU_MOVES_CACHE = "wv_menu_moves";
+  const [menuMoves, setMenuMoves] = React.useState(() => {
+    try { const c = JSON.parse(localStorage.getItem(MENU_MOVES_CACHE) || "null"); if (c && typeof c === "object") return c; } catch (e) {}
+    return {};
+  });
+  React.useEffect(() => {
+    window.WV_API.getMenuMoves().then(mv => {
+      const v = (mv && typeof mv === "object") ? mv : {};
+      setMenuMoves(v); try { localStorage.setItem(MENU_MOVES_CACHE, JSON.stringify(v)); } catch (e) {}
+    });
+  }, [catRefreshKey]);
   // DB에서 받은 '진짜' 목록일 때만 캐시에 저장하기 위한 플래그 (mock 안전망은 저장 금지)
   const catAuthoritativeRef = React.useRef(false);
   const [livePosts, setLivePosts] = React.useState(window.WV_DATA.posts || []);
@@ -1368,7 +1391,7 @@ function App() {
   return (
     <div className="app has-topnav" data-mood={t.mood} data-dark={t.dark}
          style={{ "--fs": `${t.fontSize}px` }}>
-      <TopNav route={route} onNav={onNav} role={role} currentUser={displayUser} onLogout={logout} categories={liveCategories} menuOrder={menuOrder} menuHidden={menuHidden} menuLabels={menuLabels} promotedCats={promotedCats} />
+      <TopNav route={route} onNav={onNav} role={role} currentUser={displayUser} onLogout={logout} categories={liveCategories} menuOrder={menuOrder} menuHidden={menuHidden} menuLabels={menuLabels} promotedCats={promotedCats} menuMoves={menuMoves} />
       <main className="main">
         {previewing && (
           <div className="preview-banner">
@@ -1464,7 +1487,8 @@ function App() {
             // 캐시도 갱신 → 새로고침 시 옛 카테고리(옛 유형)가 잠깐 뜨는 것 방지
             try { localStorage.setItem(CAT_CACHE_KEY, JSON.stringify(cats)); } catch (e) {}
           }} onMenuOrderChange={(order) => setMenuOrder(order)} onMenuHiddenChange={(hidden) => setMenuHidden(hidden)} onMenuLabelsChange={(labels) => setMenuLabels(labels)}
-            promotedCats={promotedCats} onPromotedChange={(ids) => setPromotedCats(ids)} />
+            promotedCats={promotedCats} onPromotedChange={(ids) => setPromotedCats(ids)}
+            menuMoves={menuMoves} onMenuMovesChange={(mv) => setMenuMoves(mv)} />
         ) : route.name === "manage-users" ? (
           <ManageUsersView currentUser={currentUser} />
         ) : route.name === "manage-approvals" ? (
