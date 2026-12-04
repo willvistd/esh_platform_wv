@@ -2030,6 +2030,26 @@ async function initDB() {
     }
   } catch (e) { console.error('파일 보호경로 이관 실패:', e); }
 
+  // ── 상단 메뉴 순서: '안전보건게시판'을 홈 바로 뒤로(1회) ──
+  //   이미 저장된 순서가 있으면 기본 순서보다 우선하므로, 저장값에서 위치를 직접 옮겨 둠.
+  try {
+    const done = await pool.query("SELECT value FROM app_settings WHERE key='menu_safetyboard_after_home_v1'");
+    if (done.rowCount === 0) {
+      const r = await pool.query("SELECT value FROM app_settings WHERE key='menu_order'");
+      if (r.rowCount) {
+        let arr = null;
+        try { arr = JSON.parse(r.rows[0].value); } catch (e) {}
+        if (Array.isArray(arr) && arr.includes('safety-board')) {
+          arr = arr.filter((x) => x !== 'safety-board');
+          const at = arr.indexOf('dashboard');
+          arr.splice(at >= 0 ? at + 1 : 0, 0, 'safety-board');
+          await pool.query("UPDATE app_settings SET value=$1 WHERE key='menu_order'", [JSON.stringify(arr)]);
+        }
+      }
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('menu_safetyboard_after_home_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) { console.error('메뉴 순서 이관 실패:', e); }
+
   console.log('DB 초기화 완료!');
 }
 

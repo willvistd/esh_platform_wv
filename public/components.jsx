@@ -67,10 +67,10 @@ window.WV_MENU_DEFS = [
 //   승격된 카테고리(위험성평가·종사자 의견 청취 등)는 promoted_cats 설정에 따라 동적으로 끼워넣음.
 window.WV_TOPNAV = [
   { id: "dashboard",   label: "홈",            icon: "home" },
+  { id: "safety-board", label: "안전보건게시판", icon: "doc" },
   { id: "grp-ihaeng",  label: "이행·법령",     icon: "shield" },
   { id: "grp-data",    label: "안전보건 자료",  icon: "doc" },
   { id: "grp-sago",    label: "사고·재해",      icon: "alert" },
-  { id: "safety-board", label: "안전보건게시판", icon: "doc" },
   { id: "grp-admin",   label: "관리",          icon: "users" },
 ];
 // 처음 설정이 없을 때 기본으로 상단 메뉴에 올라가는 카테고리
@@ -537,8 +537,8 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   };
   // 승격 카테고리를 동적 상단 메뉴로 등록 (id: 'pcat:<카테고리id>')
   promotedList.forEach((c) => { TOPREND["pcat:" + c.id] = () => promoMenu(c); });
-  // 기본 순서: 홈 · 이행·법령 · [승격 카테고리들] · 안전보건 자료 · 사고·재해 · 게시판 · 관리
-  const baseOrder = ["dashboard", "grp-ihaeng", ...promotedList.map((c) => "pcat:" + c.id), "grp-data", "grp-sago", "safety-board", "grp-admin"];
+  // 기본 순서: 홈 · 안전보건게시판 · 이행·법령 · [승격 카테고리들] · 안전보건 자료 · 사고·재해 · 관리
+  const baseOrder = ["dashboard", "safety-board", "grp-ihaeng", ...promotedList.map((c) => "pcat:" + c.id), "grp-data", "grp-sago", "grp-admin"];
   const TOPIDS = baseOrder.filter((id) => TOPREND[id]);
   const savedOrder = Array.isArray(menuOrder) ? menuOrder.filter((id) => TOPREND[id]) : [];
   // 저장된 순서가 현재 상단 메뉴 전부를 담고 있을 때만 적용 — 아니면 기본 순서
