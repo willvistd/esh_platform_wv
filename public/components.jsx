@@ -63,11 +63,10 @@ window.WV_MENU_DEFS = [
 ];
 
 // ─── 상단 메뉴바(TopNav)의 7개 최상위 메뉴 — '카테고리 관리'의 순서/숨김과 공유.
-//   id가 'grp-*'인 것은 드롭다운 묶음(그룹) 전체, 'dashboard'/'safety-board'는 단일 메뉴.
+//   id가 'grp-*'인 것은 드롭다운 묶음(그룹) 전체, 'dashboard'는 홈(하위메뉴 있음).
 //   승격된 카테고리(위험성평가·종사자 의견 청취 등)는 promoted_cats 설정에 따라 동적으로 끼워넣음.
 window.WV_TOPNAV = [
   { id: "dashboard",   label: "홈",            icon: "home" },
-  { id: "safety-board", label: "안전보건게시판", icon: "doc" },
   { id: "grp-ihaeng",  label: "이행·법령",     icon: "shield" },
   { id: "grp-data",    label: "안전보건 자료",  icon: "doc" },
   { id: "grp-sago",    label: "사고·재해",      icon: "alert" },
@@ -80,6 +79,10 @@ window.WV_PROMOTED_DEFAULT = ["risk-assessment", "worker-feedback"];
 //   id가 'cat:xxx'이면 카테고리(하위메뉴는 카테고리 목록에서 편집), 그 외는 고정 기능 메뉴.
 //   grp-data는 카테고리가 유동적이라 관리 화면에서 라이브 카테고리로 동적 생성.
 window.WV_TOPNAV_CHILDREN = {
+  "dashboard": [
+    { id: "home-main", label: "홈 화면" },
+    { id: "safety-board", label: "안전보건게시판" },
+  ],
   "grp-ihaeng": [
     { id: "submissions", label: "이행사항 제출" },
     { id: "legal-checker", label: "법적의무 자동판정" },
@@ -115,7 +118,7 @@ window.WV_TOPNAV_CHILDREN = {
   window.WV_FIXED_LABEL = L;    // { 항목id: 기본 이름 }
   window.WV_FIXED_ORDER = ORDER;
   // 하위 항목을 담을 수 있는 상단 메뉴(드롭다운형). 단일 링크(홈·게시판)와 승격 카테고리는 제외.
-  window.WV_MOVE_TARGETS = ["grp-ihaeng", "grp-data", "grp-sago", "grp-admin"];
+  window.WV_MOVE_TARGETS = ["dashboard", "grp-ihaeng", "grp-data", "grp-sago", "grp-admin"];
 })();
 
 
@@ -410,6 +413,8 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
 
   // 고정(기능) 하위 항목 descriptor — 권한·숨김에 걸리면 false. id로 접근.
   const FXD = {
+    "home-main": (allow("dashboard") && vis("home-main")) && { id: "home-main", label: lbl("home-main", "홈 화면"), go: () => onNav({ name: "dashboard" }), on: on("dashboard") },
+    "safety-board": vis("safety-board") && { id: "safety-board", label: lbl("safety-board", "안전보건게시판"), go: () => onNav({ name: "safety-board" }), on: on("safety-board") },
     "submissions": (allow("submissions") && vis("submissions")) && { id: "submissions", label: lbl("submissions", can.approve ? "이행사항 제출 현황" : "이행사항 제출"), go: () => onNav({ name: "submissions" }), on: on("submissions") },
     "legal-checker": (allow("legal-checker") && vis("legal-checker")) && { id: "legal-checker", label: lbl("legal-checker", "법적의무 자동판정"), go: () => onNav({ name: "legal-checker" }), on: on("legal-checker") },
     "tool-org-chart": (allow("tool-org-chart") && vis("tool-org-chart")) && { id: "tool-org-chart", label: lbl("tool-org-chart", "안전보건 조직도"), go: () => onNav({ name: "tool-org-chart" }), on: on("tool-org-chart") },
@@ -457,7 +462,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     const go = (fn) => { fn(); setOpen(null); };
     return (
       <div className={"tn-grp" + (isOpen ? " open" : "") + (active ? " on" : "")}>
-        <a className="tn-item" onClick={() => setOpen(key)} onMouseEnter={() => setOpen(key)}>{title} <span className="tn-car">▾</span></a>
+        <a className="tn-item" onClick={() => (cfg.topGo ? go(cfg.topGo) : setOpen(key))} onMouseEnter={() => setOpen(key)}>{title} <span className="tn-car">▾</span></a>
         {isOpen && (
           <div className="tn-mega" onClick={(e) => e.stopPropagation()}>
             <div className={"tn-mega-in" + (secs ? "" : " flat")}>
@@ -524,21 +529,24 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
 
   // 최상위 메뉴 렌더 맵 — 저장된 순서(menuOrder)·숨김(menuHidden)을 '카테고리 관리'와 공유
   const TOPREND = {
-    "dashboard": () => (allow("dashboard") && vis("dashboard")) ? (
-      <a className={"tn-item" + (on("dashboard") ? " on" : "")} onClick={() => { onNav({ name: "dashboard" }); setOpen(null); }}>{lbl("dashboard", "홈")}</a>
-    ) : null,
+    "dashboard": () => {
+      if (!(allow("dashboard") && vis("dashboard"))) return null;
+      const gHome = fixedFor("dashboard");
+      const homeTitle = lbl("dashboard", "홈");
+      // 하위 항목이 모두 숨겨졌으면 일반 단일 메뉴로
+      if (!gHome.length) return <a className={"tn-item" + (on("dashboard") ? " on" : "")} onClick={() => { onNav({ name: "dashboard" }); setOpen(null); }}>{homeTitle}</a>;
+      // 홈은 누르면 홈 화면으로 이동, 마우스를 올리면 하위메뉴 패널 표시
+      return Mega("home", homeTitle, { items: gHome.map((x) => ({ id: x.id, label: x.label, go: x.go, on: x.on })), headGo: () => onNav({ name: "dashboard" }), topGo: () => onNav({ name: "dashboard" }) });
+    },
     "grp-ihaeng": () => Group("ihaeng", lbl("grp-ihaeng", "이행·법령"), gIhaeng),
     "grp-data": () => DataGroup(lbl("grp-data", "안전보건 자료")),
     "grp-sago": () => Group("sago", lbl("grp-sago", "사고·재해"), gSago),
-    "safety-board": () => vis("safety-board") ? (
-      <a className={"tn-item" + (on("safety-board") ? " on" : "")} onClick={() => { onNav({ name: "safety-board" }); setOpen(null); }}>{lbl("safety-board", "안전보건게시판")}</a>
-    ) : null,
     "grp-admin": () => Group("admin", lbl("grp-admin", "관리"), gAdmin),
   };
   // 승격 카테고리를 동적 상단 메뉴로 등록 (id: 'pcat:<카테고리id>')
   promotedList.forEach((c) => { TOPREND["pcat:" + c.id] = () => promoMenu(c); });
-  // 기본 순서: 홈 · 안전보건게시판 · 이행·법령 · [승격 카테고리들] · 안전보건 자료 · 사고·재해 · 관리
-  const baseOrder = ["dashboard", "safety-board", "grp-ihaeng", ...promotedList.map((c) => "pcat:" + c.id), "grp-data", "grp-sago", "grp-admin"];
+  // 기본 순서: 홈(안전보건게시판 포함) · 이행·법령 · [승격 카테고리들] · 안전보건 자료 · 사고·재해 · 관리
+  const baseOrder = ["dashboard", "grp-ihaeng", ...promotedList.map((c) => "pcat:" + c.id), "grp-data", "grp-sago", "grp-admin"];
   const TOPIDS = baseOrder.filter((id) => TOPREND[id]);
   const savedOrder = Array.isArray(menuOrder) ? menuOrder.filter((id) => TOPREND[id]) : [];
   // 저장된 순서가 현재 상단 메뉴 전부를 담고 있을 때만 적용 — 아니면 기본 순서
