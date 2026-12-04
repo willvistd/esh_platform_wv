@@ -359,6 +359,13 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
       ? currentUser.menuOverrides : (D.roleMenus[role] || [])
   );
   const allow = (id) => allowedMenus.has(id) || (id.startsWith("cat:") && allowedMenus.has("cat:board-docs"));
+  // 새 권한 항목(게시판·산업재해·중대재해·홈배너): 개별 설정이 옛 저장분이면 예전 규칙대로 허용
+  const ovList = Array.isArray(currentUser?.menuOverrides) ? currentUser.menuOverrides : [];
+  const allowNew = (id, legacy) => {
+    if (!ovList.length) return allowedMenus.has(id);
+    if (allowedMenus.has(window.WV_PERM_V2 || "perm:v2")) return allowedMenus.has(id);
+    return legacy;
+  };
   const on = (n) => route.name === n;
   const can = D.can[role] || D.can["staff"];
   const roleColor = D.roles.find((r) => r.id === role)?.color;
@@ -414,14 +421,14 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   // 고정(기능) 하위 항목 descriptor — 권한·숨김에 걸리면 false. id로 접근.
   const FXD = {
     "home-main": (allow("dashboard") && vis("home-main")) && { id: "home-main", label: lbl("home-main", "홈 화면"), go: () => onNav({ name: "dashboard" }), on: on("dashboard") },
-    "safety-board": vis("safety-board") && { id: "safety-board", label: lbl("safety-board", "안전보건게시판"), go: () => onNav({ name: "safety-board" }), on: on("safety-board") },
+    "safety-board": (allowNew("safety-board", true) && vis("safety-board")) && { id: "safety-board", label: lbl("safety-board", "안전보건게시판"), go: () => onNav({ name: "safety-board" }), on: on("safety-board") },
     "submissions": (allow("submissions") && vis("submissions")) && { id: "submissions", label: lbl("submissions", can.approve ? "이행사항 제출 현황" : "이행사항 제출"), go: () => onNav({ name: "submissions" }), on: on("submissions") },
     "legal-checker": (allow("legal-checker") && vis("legal-checker")) && { id: "legal-checker", label: lbl("legal-checker", "법적의무 자동판정"), go: () => onNav({ name: "legal-checker" }), on: on("legal-checker") },
     "tool-org-chart": (allow("tool-org-chart") && vis("tool-org-chart")) && { id: "tool-org-chart", label: lbl("tool-org-chart", "안전보건 조직도"), go: () => onNav({ name: "tool-org-chart" }), on: on("tool-org-chart") },
-    "industrial-accident": (["admin", "ceo", "hs_chief", "safety"].includes(role) && vis("industrial-accident")) && { id: "industrial-accident", label: lbl("industrial-accident", "산업재해 관리"), go: () => onNav({ name: "industrial-accident" }), on: on("industrial-accident") },
-    "serious-disaster": vis("serious-disaster") && { id: "serious-disaster", label: lbl("serious-disaster", "중대재해처벌법 대응"), go: () => onNav({ name: "serious-disaster" }), on: on("serious-disaster") },
+    "industrial-accident": (allowNew("industrial-accident", ["admin", "ceo", "hs_chief", "safety"].includes(role)) && vis("industrial-accident")) && { id: "industrial-accident", label: lbl("industrial-accident", "산업재해 관리"), go: () => onNav({ name: "industrial-accident" }), on: on("industrial-accident") },
+    "serious-disaster": (allowNew("serious-disaster", true) && vis("serious-disaster")) && { id: "serious-disaster", label: lbl("serious-disaster", "중대재해처벌법 대응"), go: () => onNav({ name: "serious-disaster" }), on: on("serious-disaster") },
     "manage-categories": (allow("manage-categories") && vis("manage-categories")) && { id: "manage-categories", label: lbl("manage-categories", "카테고리 관리"), go: () => onNav({ name: "manage-categories" }), on: on("manage-categories") },
-    "manage-banners": (allow("manage-categories") && vis("manage-banners")) && { id: "manage-banners", label: lbl("manage-banners", "홈 배너 관리"), go: () => onNav({ name: "manage-banners" }), on: on("manage-banners") },
+    "manage-banners": (allowNew("manage-banners", allow("manage-categories")) && vis("manage-banners")) && { id: "manage-banners", label: lbl("manage-banners", "홈 배너 관리"), go: () => onNav({ name: "manage-banners" }), on: on("manage-banners") },
     "manage-sites": (allow("manage-sites") && vis("manage-sites")) && { id: "manage-sites", label: lbl("manage-sites", "사업장 관리"), go: () => onNav({ name: "manage-sites" }), on: on("manage-sites") },
     "manage-approvals": (allow("manage-approvals") && vis("manage-approvals")) && { id: "manage-approvals", label: lbl("manage-approvals", "가입 승인 관리"), go: () => onNav({ name: "manage-approvals" }), on: on("manage-approvals") },
     "manage-users": (allow("manage-users") && vis("manage-users")) && { id: "manage-users", label: lbl("manage-users", "계정 목록 관리"), go: () => onNav({ name: "manage-users" }), on: on("manage-users") },
