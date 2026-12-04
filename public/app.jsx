@@ -1465,7 +1465,7 @@ function App() {
         ) : route.name === "dashboard" ? (
           <Dashboard role={role} onNav={onNav} currentUser={currentUser} />
         ) : route.name === "category" ? (
-          <CategoryView key={`cat-${route.id}-${catRefreshKey}`} catId={route.id} view={view} onNav={onNav} onCompose={onCompose} role={role} currentUser={currentUser} categories={liveCategories} />
+          <CategoryView key={`cat-${route.id}-${route.dept || ""}-${route.sub || ""}-${catRefreshKey}`} catId={route.id} initDept={route.dept} initSub={route.sub} view={view} onNav={onNav} onCompose={onCompose} role={role} currentUser={currentUser} categories={liveCategories} />
         ) : route.name === "post" ? (
           <PostDetail postId={route.id} onNav={onNav} role={role} />
         ) : route.name === "post-edit" ? (
