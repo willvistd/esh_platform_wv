@@ -1174,7 +1174,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   const [childOverTop, setChildOverTop] = React.useState(null);
   const moveChild = async (childId, toTop) => {
     if (!FXP[childId]) return;                                 // 옮길 수 없는 항목(카테고리 등)
-    if (!MOVE_TARGETS.includes(toTop)) { alert("이 메뉴에는 하위 항목을 넣을 수 없어요.\n(이행·법령 / 안전보건 자료 / 사고·재해 / 관리 메뉴로만 옮길 수 있습니다)"); return; }
+    if (toTop !== "top" && !MOVE_TARGETS.includes(toTop)) { alert("이 메뉴에는 하위 항목을 넣을 수 없어요.\n(이행·법령 / 안전보건 자료 / 사고·재해 / 관리 메뉴로만 옮길 수 있습니다)"); return; }
     if (parentOfChild(childId) === toTop) return;             // 이미 그 메뉴에 있음
     const next = { ...MOVES };
     if (toTop === FXP[childId]) delete next[childId]; else next[childId] = toTop;
@@ -1265,10 +1265,13 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   const menuDefs = React.useMemo(() => {
     const base = window.WV_TOPNAV || [];
     const promoDefs = PROMOTED_TOP.map(id => { const c = cats.find(x => x.id === id); return c ? { id: "pcat:" + c.id, label: c.name, icon: "doc", promoted: true } : null; }).filter(Boolean);
+    // 상단 메뉴로 올린 기능 항목(예: 사업장 관리)
+    const topDefs = Object.keys(FXP).filter(id => parentOfChild(id) === "top")
+      .map(id => ({ id: "fx:" + id, itemId: id, label: FXL[id] || id, icon: "doc", fxTop: true }));
     const out = [];
-    base.forEach(m => { out.push(m); if (m.id === "grp-ihaeng") out.push(...promoDefs); });
+    base.forEach(m => { if (m.id === "grp-admin") out.push(...topDefs); out.push(m); if (m.id === "grp-ihaeng") out.push(...promoDefs); });
     return out;
-  }, [cats, promotedCats]);
+  }, [cats, promotedCats, menuMoves]);
   React.useEffect(() => {
     const defs = menuDefs;
     const validIds = new Set(defs.map(d => d.id));
@@ -1473,6 +1476,8 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
             </div>
             {menuRows.map((m, i) => {
               const isPcat = m.id.startsWith("pcat:");
+              const isFx = !!m.fxTop;
+              const rowName = isFx ? menuName(m.id, menuName(m.itemId, m.label)) : menuName(m.id, m.label);
               const pcatObj = isPcat ? cats.find(c => c.id === m.id.slice(5)) : null;
               const hidden = menuHidden.includes(m.id);
               const kids = childrenOf(m.id);
@@ -1500,13 +1505,14 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
                 <span style={{ fontFamily: "monospace", color: "var(--fg-4)" }}>⋮⋮</span>
                 <Icon name={m.icon} size={16} style={{ opacity: hidden ? 0.4 : 1 }} />
                 {renaming ? (
-                  <input autoFocus defaultValue={menuName(m.id, m.label)} onMouseDown={(e) => e.stopPropagation()}
+                  <input autoFocus defaultValue={rowName} onMouseDown={(e) => e.stopPropagation()}
                     onKeyDown={(e) => { if (e.key === "Enter") saveLabel(m.id, e.target.value); if (e.key === "Escape") setRenamingId(null); }}
                     onBlur={(e) => saveLabel(m.id, e.target.value)}
                     style={{ fontSize: 14, fontWeight: 600, padding: "4px 8px", border: "2px solid var(--primary)", borderRadius: 6, width: 180 }} />
                 ) : (
-                  <span style={{ fontWeight: 600, fontSize: 14, opacity: hidden ? 0.4 : 1, textDecoration: hidden ? "line-through" : "none" }}>{isPcat ? (pcatObj ? pcatObj.name : m.label) : menuName(m.id, m.label)}</span>
+                  <span style={{ fontWeight: 600, fontSize: 14, opacity: hidden ? 0.4 : 1, textDecoration: hidden ? "line-through" : "none" }}>{isPcat ? (pcatObj ? pcatObj.name : m.label) : rowName}</span>
                 )}
+                {isFx && <span style={{ fontSize: 10.5, fontWeight: 700, color: "#0f766e", background: "#ccfbf1", border: "1px solid #5eead4", borderRadius: 999, padding: "1px 8px" }}>상단 메뉴(기능)</span>}
                 {isPcat && <span style={{ fontSize: 10.5, fontWeight: 700, color: "#4f46e5", background: "#eef2ff", border: "1px solid #c7d2fe", borderRadius: 999, padding: "1px 8px" }}>상단 메뉴(카테고리)</span>}
                 {hidden && <span style={{ fontSize: 11, fontWeight: 700, color: "var(--fg-4)", background: "var(--bg-sunk)", border: "1px solid var(--line)", borderRadius: 999, padding: "1px 8px" }}>숨김</span>}
                 <div style={{ marginLeft: "auto", display: "flex", gap: 4, flexShrink: 0 }} onMouseDown={(e) => e.stopPropagation()}>
@@ -1516,6 +1522,11 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
                       style={{ color: expanded ? "var(--primary)" : undefined }}>
                       <Icon name={expanded ? "chevron-down" : "chevron-right"} size={12} /> {isPcat ? "하위메뉴" : "하위 " + kids.length}
                     </button>
+                  )}
+                  {isFx && (
+                    <button type="button" className="btn btn-ghost btn-sm" title="상단 메뉴에서 내려 원래 메뉴로 되돌리기" draggable={false}
+                      onClick={(e) => { e.stopPropagation(); moveChild(m.itemId, FXP[m.itemId]); }}
+                      style={{ color: "#0f766e", fontWeight: 700 }}>⬇ 내리기</button>
                   )}
                   {isPcat ? (
                     <>
@@ -1546,7 +1557,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
               {expanded && !isPcat && (
                 <div style={{ padding: "6px 16px 12px 44px", background: "var(--bg-sunk)", borderBottom: "1px solid var(--line)" }}>
                   <div style={{ fontSize: 11.5, color: "var(--fg-3)", margin: "4px 0 8px" }}>
-                    「{menuName(m.id, m.label)}」 메뉴에 들어가는 항목입니다. <b>카테고리</b>는 수정·삭제·하위메뉴·⬆상단, <b>기능 항목</b>은 <span style={{ fontFamily: "monospace" }}>⋮⋮</span>로 끌어 다른 상단 메뉴로 이동할 수 있어요.
+                    「{rowName}」 메뉴에 들어가는 항목입니다. <b>카테고리</b>는 수정·삭제·하위메뉴·⬆상단, <b>기능 항목</b>은 <span style={{ fontFamily: "monospace" }}>⋮⋮</span>로 끌어 다른 상단 메뉴로 이동할 수 있어요.
                   </div>
                   {kids.length === 0 && <div style={{ fontSize: 12, color: "var(--fg-3)", padding: "2px 0 6px" }}>항목이 없습니다.</div>}
                   {kids.map(k => {
@@ -1611,6 +1622,8 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
                         {isMoved && <span style={{ fontSize: 10, fontWeight: 700, color: "#15803d", background: "#dcfce7", border: "1px solid #86efac", borderRadius: 8, padding: "1px 6px" }}>옮겨옴</span>}
                         {kh && <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--fg-4)" }}>숨김</span>}
                         <div style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
+                          {movable && <button type="button" className="btn btn-ghost btn-sm" title="이 항목을 상단 메뉴로 올리기" disabled={mSaving}
+                            onClick={() => moveChild(k.id, "top")} style={{ color: "#0f766e", fontWeight: 700 }}>⬆ 상단</button>}
                           {isMoved && <button type="button" className="btn btn-ghost btn-sm" title="원래 메뉴로 되돌리기"
                             onClick={() => moveChild(k.id, FXP[k.id])} style={{ color: "#15803d", fontWeight: 700 }}>↩ 원위치</button>}
                           <button type="button" className="btn btn-ghost btn-sm" title="이름 바꾸기"
