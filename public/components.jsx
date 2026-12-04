@@ -450,7 +450,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const Mega = (key, title, cfg) => {
     const secs = cfg.sections || null;
     const isOpen = open === key;
-    const active = secs ? secs.some((s) => s.on) : (cfg.items || []).some((x) => x.on) || !!cfg.on;
+    const active = (secs ? secs.some((s) => s.on) : (cfg.items || []).some((x) => x.on)) || !!cfg.on;
     let curId = null, cur = null;
     if (secs) {
       curId = (megaSel[key] && secs.some((s) => s.id === megaSel[key])) ? megaSel[key] : (secs.find((s) => s.on) || secs[0]).id;
@@ -494,15 +494,21 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   // 하위메뉴 항목(s: WV_SUB.resolve 결과) → 메가메뉴 항목
   const subItem = (s) => ({ label: s.label + (s.external ? " ↗" : ""), go: () => goSub(s), on: !!(s.act && s.act(route)) });
 
+  // 단순 항목 목록 → 왼쪽 목록(섹션) 형태로 변환. 항목을 누르면 바로 이동, 오른쪽엔 제목과 '바로가기'.
+  const flatSections = (items) => items.map((x, i) => ({
+    id: x.id || ("f" + i), label: x.label, on: !!x.on, go: x.go, direct: true,
+    items: [{ label: "바로가기", go: x.go, on: !!x.on }],
+  }));
   const Group = (key, title, items) => items.length
-    ? Mega(key, title, { items: items.map((x) => ({ id: x.id, label: x.label, go: x.go, on: x.on })) })
+    ? Mega(key, title, { sections: flatSections(items) })
     : null;
-  // 하위메뉴를 가진 단일 카테고리를 상단 메뉴로(예: 위험성평가)
+  // 하위메뉴를 가진 단일 카테고리를 상단 메뉴로(예: 위험성평가) — 왼쪽에 그 하위메뉴 목록
   const CatGroup = (key, title, cat) => {
     if (!cat) return null;
     const subs = getSubs(cat);
-    const items = subs ? subs.map(subItem) : [{ label: "게시판 보기", go: () => goCat(cat), on: catOn(cat) }];
-    return Mega(key, title, { items, headGo: () => goCat(cat), on: catOn(cat) });
+    const list = subs ? subs.map((s) => ({ label: s.label + (s.external ? " ↗" : ""), go: () => goSub(s), on: !!(s.act && s.act(route)) }))
+      : [{ label: "게시판 보기", go: () => goCat(cat), on: catOn(cat) }];
+    return Mega(key, title, { sections: flatSections(list), on: catOn(cat) });
   };
   // '안전보건 자료': 왼쪽에 카테고리 목록, 오른쪽에 선택한 카테고리의 하위메뉴
   const DataGroup = (title) => {
@@ -536,7 +542,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
       // 하위 항목이 모두 숨겨졌으면 일반 단일 메뉴로
       if (!gHome.length) return <a className={"tn-item" + (on("dashboard") ? " on" : "")} onClick={() => { onNav({ name: "dashboard" }); setOpen(null); }}>{homeTitle}</a>;
       // 홈은 누르면 홈 화면으로 이동, 마우스를 올리면 하위메뉴 패널 표시
-      return Mega("home", homeTitle, { items: gHome.map((x) => ({ id: x.id, label: x.label, go: x.go, on: x.on })), headGo: () => onNav({ name: "dashboard" }), topGo: () => onNav({ name: "dashboard" }) });
+      return Mega("home", homeTitle, { sections: flatSections(gHome), topGo: () => onNav({ name: "dashboard" }) });
     },
     "grp-ihaeng": () => Group("ihaeng", lbl("grp-ihaeng", "이행·법령"), gIhaeng),
     "grp-data": () => DataGroup(lbl("grp-data", "안전보건 자료")),
