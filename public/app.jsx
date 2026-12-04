@@ -589,60 +589,55 @@ const api = {
     const data = await res.json();
     return data.categories || [];
   },
+  // ── 메뉴 구성 설정(순서·숨김·이름·상단 카테고리·항목 이동) 읽기/쓰기 ──
+  //   읽기: 서버 응답이 실패하면 null(=알 수 없음)을 돌려줘서 화면이 '설정 없음'으로 오해해
+  //         기본값으로 덮어쓰지 않게 한다. (예전엔 실패 → 빈 값 → 기본값으로 덮어쓰고 브라우저에도 저장돼
+  //         새로고침 때 설정이 원상복구된 것처럼 보였음)
+  //   쓰기: 서버가 거부/실패하면 오류를 던져서 화면이 '저장된 것처럼' 보이지 않게 한다.
+  async _getSetting(key) {
+    try {
+      const res = await fetch(API_BASE + "/settings/" + key);
+      if (!res.ok) return null;
+      const d = await res.json();
+      return { value: d.value };
+    } catch { return null; }
+  },
+  async _putSetting(key, value) {
+    const res = await fetch(API_BASE + "/settings/" + key, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value }),
+    });
+    let d = {}; try { d = await res.json(); } catch {}
+    if (!res.ok) throw new Error(d.error || ("저장 실패 (HTTP " + res.status + ")"));
+    return d;
+  },
   async getMenuOrder() {
-    try { const res = await fetch(API_BASE + "/menu-order"); const d = await res.json(); return Array.isArray(d.order) ? d.order : []; }
-    catch { return []; }
+    try {
+      const res = await fetch(API_BASE + "/menu-order");
+      if (!res.ok) return null;
+      const d = await res.json();
+      return Array.isArray(d.order) ? d.order : [];
+    } catch { return null; }
   },
   async saveMenuOrder(order) {
     const res = await fetch(API_BASE + "/menu-order", {
       method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ order }),
     });
-    return await res.json();
+    let d = {}; try { d = await res.json(); } catch {}
+    if (!res.ok) throw new Error(d.error || ("저장 실패 (HTTP " + res.status + ")"));
+    return d;
   },
-  // 상단 고정메뉴 '숨김' 목록 (app_settings: menu_hidden) — 숨긴 메뉴 id 배열
-  async getMenuHidden() {
-    try { const res = await fetch(API_BASE + "/settings/menu_hidden"); const d = await res.json(); return Array.isArray(d.value) ? d.value : []; }
-    catch { return []; }
-  },
-  async saveMenuHidden(hidden) {
-    const res = await fetch(API_BASE + "/settings/menu_hidden", {
-      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: hidden }),
-    });
-    return await res.json();
-  },
-  // 상단 메뉴·하위 항목 '이름 바꾸기' (app_settings: menu_labels) — { id: "커스텀 이름" }
-  async getMenuLabels() {
-    try { const res = await fetch(API_BASE + "/settings/menu_labels"); const d = await res.json(); return (d.value && typeof d.value === "object") ? d.value : {}; }
-    catch { return {}; }
-  },
-  async saveMenuLabels(labels) {
-    const res = await fetch(API_BASE + "/settings/menu_labels", {
-      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: labels }),
-    });
-    return await res.json();
-  },
-  // 상단 메뉴로 올린 카테고리 목록 (app_settings: promoted_cats) — 카테고리 id 배열
-  async getPromotedCats() {
-    try { const res = await fetch(API_BASE + "/settings/promoted_cats"); const d = await res.json(); return Array.isArray(d.value) ? d.value : null; }
-    catch { return null; }
-  },
-  async savePromotedCats(ids) {
-    const res = await fetch(API_BASE + "/settings/promoted_cats", {
-      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: ids }),
-    });
-    return await res.json();
-  },
-  // 상단 메뉴 하위 항목을 다른 상단 메뉴로 옮긴 설정 (app_settings: menu_moves) — { 항목id: 옮긴 상단메뉴id }
-  async getMenuMoves() {
-    try { const res = await fetch(API_BASE + "/settings/menu_moves"); const d = await res.json(); return (d.value && typeof d.value === "object") ? d.value : {}; }
-    catch { return {}; }
-  },
-  async saveMenuMoves(moves) {
-    const res = await fetch(API_BASE + "/settings/menu_moves", {
-      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: moves }),
-    });
-    return await res.json();
-  },
+  // 상단 고정메뉴 '숨김' 목록 (app_settings: menu_hidden) — 숨긴 메뉴 id 배열 (실패 시 null)
+  async getMenuHidden() { const r = await this._getSetting("menu_hidden"); return r ? (Array.isArray(r.value) ? r.value : []) : null; },
+  async saveMenuHidden(hidden) { return this._putSetting("menu_hidden", hidden); },
+  // 상단 메뉴·하위 항목 '이름 바꾸기' (app_settings: menu_labels) — { id: "커스텀 이름" } (실패 시 null)
+  async getMenuLabels() { const r = await this._getSetting("menu_labels"); return r ? ((r.value && typeof r.value === "object") ? r.value : {}) : null; },
+  async saveMenuLabels(labels) { return this._putSetting("menu_labels", labels); },
+  // 상단 메뉴로 올린 카테고리 (app_settings: promoted_cats) — id 배열. 설정 없음=null, 읽기 실패=false
+  async getPromotedCats() { const r = await this._getSetting("promoted_cats"); return r ? (Array.isArray(r.value) ? r.value : null) : false; },
+  async savePromotedCats(ids) { return this._putSetting("promoted_cats", ids); },
+  // 상단 메뉴 하위 항목을 다른 상단 메뉴로 옮긴 설정 (app_settings: menu_moves) — { 항목id: 옮긴 상단메뉴id } (실패 시 null)
+  async getMenuMoves() { const r = await this._getSetting("menu_moves"); return r ? ((r.value && typeof r.value === "object") ? r.value : {}) : null; },
+  async saveMenuMoves(moves) { return this._putSetting("menu_moves", moves); },
   // ── 홈 공지 배너 (관리자 직접 입력) ──
   async getBanners() {
     try { const res = await fetch(API_BASE + "/banners"); const d = await res.json(); return Array.isArray(d.banners) ? d.banners : []; }
@@ -1101,6 +1096,7 @@ function App() {
   });
   React.useEffect(() => {
     window.WV_API.getPromotedCats().then(ids => {
+      if (ids === false) return;   // 읽기 실패 → 기존 값 유지(기본값으로 덮어쓰지 않음)
       const v = Array.isArray(ids) ? ids : (window.WV_PROMOTED_DEFAULT || ["risk-assessment", "worker-feedback"]);
       setPromotedCats(v); try { localStorage.setItem(PROMO_CACHE, JSON.stringify(v)); } catch (e) {}
     });
@@ -1113,7 +1109,8 @@ function App() {
   });
   React.useEffect(() => {
     window.WV_API.getMenuMoves().then(mv => {
-      const v = (mv && typeof mv === "object") ? mv : {};
+      if (!mv || typeof mv !== "object") return;   // 읽기 실패 → 기존 값 유지
+      const v = mv;
       setMenuMoves(v); try { localStorage.setItem(MENU_MOVES_CACHE, JSON.stringify(v)); } catch (e) {}
     });
   }, [catRefreshKey]);

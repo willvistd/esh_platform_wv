@@ -1178,11 +1178,12 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
     if (parentOfChild(childId) === toTop) return;             // 이미 그 메뉴에 있음
     const next = { ...MOVES };
     if (toTop === FXP[childId]) delete next[childId]; else next[childId] = toTop;
-    try { localStorage.setItem("wv_menu_moves", JSON.stringify(next)); } catch (e) {}
-    if (onMenuMovesChange) onMenuMovesChange(next);            // 메뉴바 즉시 반영
     setMSaving(true);
-    try { await window.WV_API.saveMenuMoves(next); }
-    catch (e) { alert("메뉴 이동 저장 실패: " + (e.message || e)); }
+    try {
+      await window.WV_API.saveMenuMoves(next);               // 서버 저장이 성공한 뒤에만 화면·브라우저에 반영
+      try { localStorage.setItem("wv_menu_moves", JSON.stringify(next)); } catch (e) {}
+      if (onMenuMovesChange) onMenuMovesChange(next);        // 메뉴바 즉시 반영
+    } catch (e) { alert("이동이 저장되지 않아 원래대로 두었습니다.\n사유: " + (e.message || e)); }
     setMSaving(false);
   };
   // ── 카테고리 순서 드래그(트리 안에서) ──
@@ -1194,13 +1195,19 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
     const from = arr.findIndex(c => c.id === dragId);
     const to = arr.findIndex(c => c.id === dropId);
     if (from < 0 || to < 0) return;
+    const prevCats = cats;
     const [m] = arr.splice(from, 1); arr.splice(to, 0, m);
     setCats(arr);
     window.WV_DATA.categories.splice(0, window.WV_DATA.categories.length, ...arr);
     if (onCategoryUpdate) onCategoryUpdate([...arr]);
     setReorderSaving(true);
     try { await window.WV_API.reorderCategories(arr.map(c => c.id)); }
-    catch (e) { alert("순서 저장 실패: " + (e.message || e)); }
+    catch (e) {
+      setCats(prevCats);
+      window.WV_DATA.categories.splice(0, window.WV_DATA.categories.length, ...prevCats);
+      if (onCategoryUpdate) onCategoryUpdate([...prevCats]);
+      alert("순서가 저장되지 않아 원래대로 되돌렸습니다.\n사유: " + (e.message || e));
+    }
     setReorderSaving(false);
   };
   const [cats, setCats] = React.useState(D.categories);
@@ -1223,16 +1230,26 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   // 저장된 설정 + 코드에 새로 추가된 카탈로그 도구(예: 유해인자 목록표) 자동 병합 →
   // 관리자 카테고리 편집 화면에도 신규 고정 기능이 항상 보이게 함 (사이드바 listFor와 동일 규칙)
   const subListFor = (c) => window.WV_SUB.listFor(c, subCfg);
-  const setSubList = (catId, newList) => { setSubMsg(""); setSubCfg((p) => ({ ...p, [catId]: newList })); };
+  const subDirty = React.useRef(false);
+  const setSubList = (catId, newList) => { setSubMsg(""); subDirty.current = true; setSubCfg((p) => ({ ...p, [catId]: newList })); };
   const saveSubs = async () => {
     setSubSaving(true); setSubMsg("");
     try {
       const res = await fetch("/api/settings/submenus", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: subCfg }) });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      setSubMsg("저장 완료 · F5하면 사이드바에 반영");
-    } catch (e) { setSubMsg("저장 실패: " + e.message); }
+      if (!res.ok) { let d = {}; try { d = await res.json(); } catch (_) {} throw new Error(d.error || ("HTTP " + res.status)); }
+      subDirty.current = false;
+      try { localStorage.setItem("wv_submenu_cfg", JSON.stringify(subCfg)); } catch (_) {}
+      try { window.dispatchEvent(new CustomEvent("wv-submenus", { detail: subCfg })); } catch (_) {}   // 메뉴바에 바로 반영
+      setSubMsg("저장 완료 · 메뉴바에 반영됨");
+    } catch (e) { setSubMsg("저장 실패: " + e.message + " (이 화면을 새로고침하면 저장 안 된 변경은 사라집니다)"); }
     setSubSaving(false);
   };
+  // 하위메뉴를 고치고 잠시 두면 자동 저장(저장 버튼을 안 눌러도 사라지지 않게)
+  React.useEffect(() => {
+    if (!subDirty.current) return;
+    const t = setTimeout(() => { saveSubs(); }, 900);
+    return () => clearTimeout(t);
+  }, [subCfg]);
 
   // ── 드래그앤드롭 정렬 ──
   const [dragIndex, setDragIndex] = React.useState(null);
@@ -1256,14 +1273,15 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
     const defs = menuDefs;
     const validIds = new Set(defs.map(d => d.id));
     window.WV_API.getMenuOrder().then(order => {
-      const ids = (Array.isArray(order) ? order : []).filter(id => validIds.has(id));
       const byId = new Map(defs.map(d => [d.id, d]));
-      const ordered = ids.length === defs.length ? ids.map(id => byId.get(id)) : [...defs];
-      setMenuRows(ordered);
+      // 저장 순서 + 새로 생긴 메뉴는 기본 위치에 끼워 넣음(메뉴바와 같은 규칙)
+      const ids = window.WV_mergeMenuOrder(Array.isArray(order) ? order : [], defs.map(d => d.id));
+      setMenuRows(ids.map(id => byId.get(id)));
     });
   }, [menuDefs]);
   const menuDrop = async (i) => {
     if (mDragI === null || mDragI === i) { setMDragI(null); setMOverI(null); return; }
+    const prevRows = menuRows;
     const next = [...menuRows]; const [m] = next.splice(mDragI, 1); next.splice(i, 0, m);
     setMenuRows(next); setMDragI(null); setMOverI(null);
     setMSaving(true);
@@ -1272,7 +1290,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
       await window.WV_API.saveMenuOrder(ids);
       try { localStorage.setItem("wv_menu_order", JSON.stringify(ids)); } catch (e) {}
       if (onMenuOrderChange) onMenuOrderChange(ids);   // 사이드바 즉시 반영
-    } catch (e) { alert("메뉴 순서 저장 실패: " + (e.message || e)); }
+    } catch (e) { setMenuRows(prevRows); alert("메뉴 순서가 저장되지 않아 원래대로 되돌렸습니다.\n사유: " + (e.message || e)); }
     setMSaving(false);
   };
 
@@ -1280,13 +1298,14 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   const [menuHidden, setMenuHidden] = React.useState([]);
   React.useEffect(() => { window.WV_API.getMenuHidden().then(h => { if (Array.isArray(h)) setMenuHidden(h); }); }, []);
   const toggleMenuHidden = async (id) => {
+    const prevHidden = menuHidden;
     const next = menuHidden.includes(id) ? menuHidden.filter(x => x !== id) : [...menuHidden, id];
     setMenuHidden(next); setMSaving(true);
     try {
       await window.WV_API.saveMenuHidden(next);
       try { localStorage.setItem("wv_menu_hidden", JSON.stringify(next)); } catch (e) {}
       if (onMenuHiddenChange) onMenuHiddenChange(next);   // 사이드바 즉시 반영
-    } catch (e) { alert("메뉴 숨김 저장 실패: " + (e.message || e)); }
+    } catch (e) { setMenuHidden(prevHidden); alert("숨김 설정이 저장되지 않아 원래대로 되돌렸습니다.\n사유: " + (e.message || e)); }
     setMSaving(false);
   };
 
@@ -1296,6 +1315,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   const [renamingId, setRenamingId] = React.useState(null);       // 이름 바꾸는 중인 id
   React.useEffect(() => { window.WV_API.getMenuLabels && window.WV_API.getMenuLabels().then(l => { if (l && typeof l === "object") setMenuLabels(l); }); }, []);
   const saveLabel = async (id, label) => {
+    const prevLabels = menuLabels;
     const next = { ...menuLabels };
     if (label && label.trim()) next[id] = label.trim(); else delete next[id];
     setMenuLabels(next); setRenamingId(null); setMSaving(true);
@@ -1303,7 +1323,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
       await window.WV_API.saveMenuLabels(next);
       try { localStorage.setItem("wv_menu_labels", JSON.stringify(next)); } catch (e) {}
       if (onMenuLabelsChange) onMenuLabelsChange(next);   // 메뉴바 즉시 반영
-    } catch (e) { alert("이름 저장 실패: " + (e.message || e)); }
+    } catch (e) { setMenuLabels(prevLabels); alert("이름이 저장되지 않아 원래대로 되돌렸습니다.\n사유: " + (e.message || e)); }
     setMSaving(false);
   };
   const menuName = (id, fallback) => (menuLabels[id] && String(menuLabels[id]).trim()) || fallback;
