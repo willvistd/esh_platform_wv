@@ -73,7 +73,14 @@ app.use(express.json({ limit: '50mb' }));
 // 상주 서버는 아래 app.listen 전에 initDB가 돌지만, 서버리스는 콜드스타트마다 모듈이
 // 새로 로드되므로 첫 요청 때 지연 초기화(캐시된 Promise로 인스턴스당 1회)한다.
 let _dbReady = null;
-const ensureDb = () => (_dbReady = _dbReady || initDB());
+//   ⚠ 준비가 '실패'하면 그 실패 결과를 저장해 두지 않는다(저장하면 그 서버가 살아 있는 동안 모든 요청이 계속 500).
+//     실패 시 비워 두어 다음 요청이 처음부터 다시 시도한다.
+const ensureDb = () => {
+  if (!_dbReady) {
+    _dbReady = initDB().catch((e) => { _dbReady = null; throw e; });
+  }
+  return _dbReady;
+};
 app.use((req, res, next) => {
   ensureDb().then(() => next()).catch((e) => {
     console.error('DB 초기화 실패:', e);
