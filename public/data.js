@@ -45,40 +45,59 @@ window.WV_DATA = (() => {
   ];
 
   // ─── 메뉴 카탈로그 (권한별 ON/OFF 대상) ───
+  //   현행 메뉴바 구조와 같은 묶음(홈 · 이행·법령 · 카테고리 · 사고·재해 · 관리).
+  //   '권한 역할 관리' 화면은 실제 카테고리·메뉴 구성 설정을 불러와 이 묶음을 현행에 맞게 다시 만든다(이 목록은 불러오기 전 기본값).
   const menuCatalog = [
-    { id: "dashboard",       name: "대시보드",         group: "공통" },
-    { id: "submissions",     name: "이행사항 제출 현황", group: "공통" },
-    { id: "legal-checker",   name: "법적의무 자동판정", group: "공통" },
-    { id: "tool-org-chart",  name: "안전보건 조직도",   group: "공통" },
+    { id: "dashboard",           name: "홈 화면",            group: "홈" },
+    { id: "safety-board",        name: "안전보건게시판",     group: "홈" },
+    { id: "submissions",         name: "이행사항 제출",      group: "이행·법령" },
+    { id: "legal-checker",       name: "법적의무 자동판정",  group: "이행·법령" },
+    { id: "tool-org-chart",      name: "안전보건 조직도",    group: "이행·법령" },
+    { id: "cat:risk-assessment", name: "위험성평가",         group: "카테고리" },
+    { id: "cat:worker-feedback", name: "종사자 의견 청취",   group: "카테고리" },
     { id: "cat:board-docs",      name: "게시판 게시 서류",   group: "카테고리" },
     { id: "cat:procedures",      name: "절차서 및 지침서",   group: "카테고리" },
     { id: "cat:training",        name: "안전보건교육",       group: "카테고리" },
-    { id: "cat:risk-assessment", name: "위험성평가",         group: "카테고리" },
     { id: "cat:msds",            name: "물질안전보건자료",   group: "카테고리" },
     { id: "cat:ergonomic",       name: "근골격계 부담작업",  group: "카테고리" },
     { id: "cat:signage",         name: "안전보건표지",       group: "카테고리" },
     { id: "cat:posters",         name: "안전보건 포스터",    group: "카테고리" },
-    { id: "cat:worker-feedback", name: "종사자 의견 청취",   group: "카테고리" },
-    { id: "manage-categories",   name: "카테고리 관리",     group: "관리자" },
-    { id: "manage-sites",        name: "사업장 관리",       group: "관리자" },
-    { id: "manage-approvals",    name: "가입 승인 관리",    group: "관리자" },
-    { id: "manage-users",        name: "계정 목록 관리",    group: "관리자" },
-    { id: "manage-roles",        name: "권한 역할 관리",    group: "관리자" },
+    { id: "cat:accident-cases",  name: "사고 사례 전파",     group: "사고·재해" },
+    { id: "industrial-accident", name: "산업재해 관리",      group: "사고·재해" },
+    { id: "serious-disaster",    name: "중대재해처벌법 대응", group: "사고·재해" },
+    { id: "manage-categories",   name: "카테고리 관리",      group: "관리" },
+    { id: "manage-banners",      name: "홈 배너 관리",       group: "관리" },
+    { id: "manage-sites",        name: "사업장 관리",        group: "관리" },
+    { id: "manage-approvals",    name: "가입 승인 관리",     group: "관리" },
+    { id: "manage-users",        name: "계정 목록 관리",     group: "관리" },
+    { id: "manage-roles",        name: "권한 역할 관리",     group: "관리" },
   ];
+
+  // 개별 설정(menuOverrides)에 새 권한 항목(게시판·산업재해·중대재해·홈배너)이 들어간 이후 저장분 표시.
+  //   이 표시가 없는 옛 저장분은 새 항목을 '예전 규칙대로' 허용 → 기존 계정이 갑자기 메뉴를 잃지 않게 함.
+  window.WV_PERM_V2 = "perm:v2";
+  window.WV_IA_ROLES = ["admin", "ceo", "hs_chief", "safety"];   // 산업재해 관리를 보던 역할(예전 고정 규칙)
+  window.WV_permLegacyAdd = (set, role) => {
+    set.add("safety-board"); set.add("serious-disaster");
+    if (window.WV_IA_ROLES.includes(role)) set.add("industrial-accident");
+    if (set.has("manage-categories")) set.add("manage-banners");
+    return set;
+  };
 
   // ─── 역할별 기본 접근 메뉴 ───
   const allMenus = menuCatalog.map(m => m.id);
   const adminMenus = allMenus;
-  const safetyMenus = allMenus.filter(m => m !== "manage-categories" && m !== "manage-roles");
+  const NOT_IA = (m) => m !== "industrial-accident";   // 산업재해 관리는 관리자·대표자·안전보건관리책임자·안전관리자만(예전 고정 규칙)
+  const safetyMenus = allMenus.filter(m => !["manage-categories", "manage-banners", "manage-roles"].includes(m));
   // 팀 공용(구 팀장·일반직원 통합): 모든 카테고리 + 사업장 관리 + 운영 기능 전부 접근.
   // 관리자 전용 설정(계정 관리·권한 관리·카테고리 관리·가입 승인 관리)만 제외.
-  const teamMenus = allMenus.filter(m => !["manage-categories", "manage-roles", "manage-users", "manage-approvals"].includes(m));
+  const teamMenus = allMenus.filter(m => NOT_IA(m) && !["manage-categories", "manage-banners", "manage-roles", "manage-users", "manage-approvals"].includes(m));
   const managerMenus = teamMenus;
   const staffMenus = teamMenus;
   // 현장대리인: 카테고리는 모두 노출 (자료실 접근 막을 이유 없음).
   // 단 관리자 전용 시스템 메뉴(계정/역할/카테고리/가입승인)는 제외.
   const siteManagerMenus = allMenus.filter(m =>
-    !["manage-categories", "manage-users", "manage-roles", "manage-approvals"].includes(m)
+    NOT_IA(m) && !["manage-categories", "manage-banners", "manage-users", "manage-roles", "manage-approvals"].includes(m)
   );
   // site_staff = site_manager 와 동일 권한 (현장대리인으로 통합)
   const siteStaffMenus = siteManagerMenus;
@@ -87,7 +106,7 @@ window.WV_DATA = (() => {
   // 사업 담당자: 팀 공용과 동일하게 작성·올리기·사업장 관리까지. 관리자 전용 설정(계정/권한/카테고리/가입승인)만 제외.
   const bizManagerMenus = teamMenus;
   // 열람 전용: 보기만. 메뉴는 보되 능력(can)에서 작성/제출/승인 전부 차단. 관리자 메뉴·사업장관리는 숨김.
-  const viewerMenus = allMenus.filter(m => !m.startsWith("manage-"));
+  const viewerMenus = allMenus.filter(m => NOT_IA(m) && !m.startsWith("manage-"));
   const onlyCategories = (ids) => ["dashboard", "submissions", ...ids.map(i => "cat:" + i)];
   const roleMenus = {
     admin:        adminMenus,

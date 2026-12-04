@@ -1,5 +1,53 @@
 // 윌앤비전 - 권한 역할 관리 + 계정별 권한 편집 모달
 
+// ─── 현행 메뉴바 기준 권한 항목 목록 ───
+//   '카테고리 관리 > 메뉴 구성'과 같은 정보(실제 카테고리·상단 메뉴 올린 카테고리·이름 바꾼 메뉴·옮긴 항목)로
+//   묶음을 만든다 → 메뉴바가 바뀌면 이 화면도 같이 바뀐다. 묶음 순서 = 메뉴바 순서.
+const buildPermCatalog = (cats, ctx) => {
+  const D = window.WV_DATA;
+  if (!Array.isArray(cats)) return D.menuCatalog;           // 불러오는 중에는 기본 목록
+  const labels = (ctx && ctx.labels) || {};
+  const moves = (ctx && ctx.moves) || {};
+  const lbl = (id, fb) => (labels[id] && String(labels[id]).trim()) || fb;
+  const FXP = window.WV_FIXED_PARENT || {}, FXL = window.WV_FIXED_LABEL || {}, ORDER = window.WV_FIXED_ORDER || [];
+  const permId = (id) => (id === "home-main" ? "dashboard" : id);   // 홈 화면 = dashboard 권한
+  const itemsOf = (top) => ORDER.filter((id) => (moves[id] || FXP[id]) === top)
+    .map((id) => ({ id: permId(id), name: lbl(id, FXL[id] || id) }));
+  const promoted = Array.isArray(ctx && ctx.promoted) ? ctx.promoted : (window.WV_PROMOTED_DEFAULT || []);
+  const promSet = new Set(promoted);
+  const catItem = (c) => ({ id: "cat:" + c.id, name: c.name });
+  const out = [];
+  const push = (group, items) => items.forEach((i) => out.push({ ...i, group }));
+  push(lbl("dashboard", "홈"), itemsOf("dashboard"));
+  push(lbl("grp-ihaeng", "이행·법령"), itemsOf("grp-ihaeng"));
+  push("상단 메뉴 카테고리", promoted.map((id) => cats.find((c) => c.id === id)).filter(Boolean)
+    .map((c) => ({ id: "cat:" + c.id, name: lbl("pcat:" + c.id, c.name) })));
+  push(lbl("grp-data", "안전보건 자료"), [
+    ...cats.filter((c) => c.id !== "accident-cases" && !promSet.has(c.id)).map(catItem),
+    ...itemsOf("grp-data"),
+  ]);
+  const acc = cats.find((c) => c.id === "accident-cases");
+  push(lbl("grp-sago", "사고·재해"), [...(acc ? [catItem(acc)] : []), ...itemsOf("grp-sago")]);
+  push(lbl("grp-admin", "관리"), itemsOf("grp-admin"));
+  return out;
+};
+const usePermCatalog = () => {
+  const [cats, setCats] = React.useState(null);
+  const [ctx, setCtx] = React.useState({ promoted: null, moves: {}, labels: {} });
+  React.useEffect(() => {
+    const api = window.WV_API || {};
+    if (api.getCategories) api.getCategories().then((l) => setCats(Array.isArray(l) ? l : [])).catch(() => setCats([]));
+    Promise.all([
+      api.getPromotedCats ? api.getPromotedCats() : null,
+      api.getMenuMoves ? api.getMenuMoves() : {},
+      api.getMenuLabels ? api.getMenuLabels() : {},
+    ]).then(([promoted, moves, labels]) => setCtx({ promoted, moves: moves || {}, labels: labels || {} })).catch(() => {});
+  }, []);
+  const catalog = React.useMemo(() => buildPermCatalog(cats, ctx), [cats, ctx]);
+  const groups = React.useMemo(() => [...new Set(catalog.map((m) => m.group))], [catalog]);
+  return { catalog, groups, liveCategories: cats };
+};
+
 // ─── 5. 권한 역할 관리 페이지
 const ManageRolesView = () => {
   const D = window.WV_DATA;
@@ -22,6 +70,8 @@ const ManageRolesView = () => {
     fetch("/api/users").then(r => r.json()).then(d => setRealUsers(d.users || [])).catch(() => {});
   }, []);
   const userCount = (rid) => realUsers.filter(u => u.role === rid).length;
+  const { catalog: permCatalog } = usePermCatalog();
+  const permIds = React.useMemo(() => new Set(permCatalog.map(m => m.id)), [permCatalog]);
 
   const onSaveMenus = (roleId, menus) => {
     setRoleMenus(rm => ({ ...rm, [roleId]: menus }));
@@ -43,7 +93,7 @@ const ManageRolesView = () => {
       <div className="content-hd">
         <div>
           <h1 className="content-title">권한 역할 관리</h1>
-          <div className="content-sub">시스템 내 역할(Role)을 정의하고 각 역할이 접근할 메뉴를 설정합니다.</div>
+          <div className="content-sub">시스템 내 역할(Role)을 정의하고 각 역할이 접근할 메뉴를 설정합니다. 메뉴 묶음은 현재 상단 메뉴바 구성과 같습니다.</div>
         </div>
         <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> 역할 추가</button>
       </div>
@@ -79,7 +129,7 @@ const ManageRolesView = () => {
               </div>
               <div style={{fontSize: 12.5, color: "var(--fg-3)"}}>{r.desc}</div>
               <div className="mono" style={{color: "var(--fg-2)"}}>{userCount(r.id)}명</div>
-              <div className="mono" style={{color: "var(--fg-2)"}}>{menus.length} / {D.menuCatalog.length}</div>
+              <div className="mono" style={{color: "var(--fg-2)"}}>{menus.filter(id => permIds.has(id)).length} / {permCatalog.length}</div>
               <div onClick={e => e.stopPropagation()}>
                 <Toggle on={r.siteAdmin} onClick={() => onToggleSiteAdmin(r.id)} />
               </div>
@@ -174,37 +224,17 @@ const ManageRolesView = () => {
 const RoleMenuModal = ({ role, menuIds, onClose, onSave }) => {
   const D = window.WV_DATA;
   const [selected, setSelected] = React.useState(new Set(menuIds));
-  const groups = ["공통", "카테고리", "관리자"];
-
-  // ── 백엔드 카테고리 동기화 (AccountPermissionModal과 동일 패턴) ──
-  const [liveCategories, setLiveCategories] = React.useState(null);
+  const { catalog: dynamicMenuCatalog, groups, liveCategories } = usePermCatalog();
+  // 라이브 카테고리는 기본으로 '접근 허용'(체크) 처리.
+  // (하드코딩 기본 목록에 없던 카테고리가 ID 불일치로 조용히 해제돼 보이던 문제 방지)
   React.useEffect(() => {
-    if (window.WV_API?.getCategories) {
-      window.WV_API.getCategories()
-        .then(list => {
-          const cats = Array.isArray(list) ? list : [];
-          setLiveCategories(cats);
-          // 라이브 카테고리는 기본으로 '접근 허용'(체크) 처리.
-          // (하드코딩 기본 목록에 없던 카테고리가 ID 불일치로 조용히 해제돼 보이던 문제 방지)
-          setSelected(prev => {
-            const next = new Set(prev);
-            cats.forEach(c => next.add("cat:" + c.id));
-            return next;
-          });
-        })
-        .catch(() => setLiveCategories([]));
-    }
-  }, []);
-  const dynamicMenuCatalog = React.useMemo(() => {
-    const nonCategoryItems = D.menuCatalog.filter(m => !m.id.startsWith("cat:"));
-    if (!liveCategories) return D.menuCatalog;
-    const categoryItems = liveCategories.map(c => ({
-      id: "cat:" + c.id, name: c.name, group: "카테고리",
-    }));
-    const common = nonCategoryItems.filter(m => m.group === "공통");
-    const admin = nonCategoryItems.filter(m => m.group === "관리자");
-    return [...common, ...categoryItems, ...admin];
-  }, [D.menuCatalog, liveCategories]);
+    if (!liveCategories) return;
+    setSelected(prev => {
+      const next = new Set(prev);
+      liveCategories.forEach(c => next.add("cat:" + c.id));
+      return next;
+    });
+  }, [liveCategories]);
 
   const toggle = (id) => {
     const next = new Set(selected);
@@ -245,8 +275,8 @@ const RoleMenuModal = ({ role, menuIds, onClose, onSave }) => {
               <div key={g} className="menu-edit-group">
                 <div className="menu-edit-group-hd">
                   <h3>{g}
-                    {g === "카테고리" && liveCategories === null && (
-                      <span className="meta" style={{ marginLeft: 8, fontSize: 11 }}>로딩 중…</span>
+                    {liveCategories === null && g === groups[0] && (
+                      <span className="meta" style={{ marginLeft: 8, fontSize: 11 }}>현재 메뉴 구성 불러오는 중…</span>
                     )}
                   </h3>
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => toggleGroup(g, items.map(i => i.id), allOn)}>
@@ -261,11 +291,6 @@ const RoleMenuModal = ({ role, menuIds, onClose, onSave }) => {
                       <span>{m.name}</span>
                     </label>
                   ))}
-                  {g === "카테고리" && liveCategories?.length === 0 && (
-                    <div style={{ padding: 12, fontSize: 12, color: "var(--fg-3)", gridColumn: "1 / -1" }}>
-                      등록된 카테고리가 없습니다.
-                    </div>
-                  )}
                 </div>
               </div>
             );
@@ -393,33 +418,17 @@ const RoleAddModal = ({ onClose, onSave }) => {
 const AccountPermissionModal = ({ user, onClose, onSave }) => {
   const D = window.WV_DATA;
   const [roleId, setRoleId] = React.useState(user.role);
-  const [overrides, setOverrides] = React.useState(new Set(user.menuOverrides || []));
+  // 옛 저장분(새 권한 항목 표시 없음)은 새 항목을 예전 규칙대로 켜 둔 상태로 보여줌 → 저장하면 새 방식으로 확정
+  const [overrides, setOverrides] = React.useState(() => {
+    const arr = user.menuOverrides || [];
+    const set = new Set(arr.filter(x => x !== window.WV_PERM_V2));
+    if (arr.length && !arr.includes(window.WV_PERM_V2)) window.WV_permLegacyAdd(set, user.role);
+    return set;
+  });
   const [useOverride, setUseOverride] = React.useState((user.menuOverrides || []).length > 0);
 
-  // ── 백엔드에서 실제 카테고리 로드 (하드코딩된 menuCatalog의 cat:* 항목 동기화) ──
-  const [liveCategories, setLiveCategories] = React.useState(null);
-  React.useEffect(() => {
-    if (window.WV_API?.getCategories) {
-      window.WV_API.getCategories()
-        .then(list => setLiveCategories(Array.isArray(list) ? list : []))
-        .catch(() => setLiveCategories([]));
-    }
-  }, []);
-
-  // 동적 menuCatalog: data.js의 비-카테고리 항목 + 백엔드 카테고리
-  const dynamicMenuCatalog = React.useMemo(() => {
-    const nonCategoryItems = D.menuCatalog.filter(m => !m.id.startsWith("cat:"));
-    if (!liveCategories) return D.menuCatalog; // 로딩 중엔 기본값
-    const categoryItems = liveCategories.map(c => ({
-      id: "cat:" + c.id,
-      name: c.name,
-      group: "카테고리",
-    }));
-    // 공통 → 카테고리 → 관리자 순서 유지
-    const common = nonCategoryItems.filter(m => m.group === "공통");
-    const admin = nonCategoryItems.filter(m => m.group === "관리자");
-    return [...common, ...categoryItems, ...admin];
-  }, [D.menuCatalog, liveCategories]);
+  // ── 현행 메뉴바 기준 권한 항목(실제 카테고리·메뉴 구성 반영) ──
+  const { catalog: dynamicMenuCatalog, groups, liveCategories } = usePermCatalog();
 
   // baseMenus 계산:
   // 1) data.js의 정적 roleMenus
@@ -449,10 +458,9 @@ const AccountPermissionModal = ({ user, onClose, onSave }) => {
   };
 
   const role = D.roles.find(r => r.id === roleId);
-  const groups = ["공통", "카테고리", "관리자"];
 
   const submit = () => {
-    onSave({ role: roleId, menuOverrides: useOverride ? [...overrides] : [] });
+    onSave({ role: roleId, menuOverrides: useOverride ? [...overrides, window.WV_PERM_V2] : [] });
   };
 
   return (
@@ -502,8 +510,8 @@ const AccountPermissionModal = ({ user, onClose, onSave }) => {
               <div key={g} className="menu-edit-group">
                 <div className="menu-edit-group-hd">
                   <h3>{g}
-                    {g === "카테고리" && liveCategories === null && (
-                      <span className="meta" style={{ marginLeft: 8, fontSize: 11 }}>로딩 중…</span>
+                    {liveCategories === null && g === groups[0] && (
+                      <span className="meta" style={{ marginLeft: 8, fontSize: 11 }}>현재 메뉴 구성 불러오는 중…</span>
                     )}
                   </h3>
                   <span className="meta">{items.filter(m => effective.has(m.id)).length} / {items.length}</span>
@@ -526,11 +534,6 @@ const AccountPermissionModal = ({ user, onClose, onSave }) => {
                       </label>
                     );
                   })}
-                  {g === "카테고리" && liveCategories?.length === 0 && (
-                    <div style={{ padding: 12, fontSize: 12, color: "var(--fg-3)", gridColumn: "1 / -1" }}>
-                      등록된 카테고리가 없습니다. 카테고리 관리에서 추가하세요.
-                    </div>
-                  )}
                 </div>
               </div>
             );

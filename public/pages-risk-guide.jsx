@@ -114,7 +114,7 @@ const rgSiteName = (s) => String(s.사업장명 || s.name || "");
 const rgSiteMatch = (s, term) => {
   const t = term.replace(/\s+/g, "").toLowerCase();
   if (!t) return false;
-  const hay = [rgSiteName(s), s.담당자 || s.manager || "", s.openNo || ""].join(" ").replace(/\s+/g, "").toLowerCase();
+  const hay = [rgSiteName(s), s.담당자 || s.manager || "", s.openNo || "", s.altNames || ""].join(" ").replace(/\s+/g, "").toLowerCase();
   return hay.includes(t);
 };
 
@@ -144,6 +144,7 @@ const SiteOpenDateLookup = () => {
               return (
                 <div key={s.id} style={{ background: "#fff", border: "1px solid #dbe7f3", borderRadius: 8, padding: "10px 12px" }}>
                   <div style={{ fontWeight: 700, fontSize: 14, color: "#191c20" }}>{nm}</div>
+                  {s.altNames ? <div style={{ fontSize: 11.5, color: "#94a3b8", marginTop: 1 }}>다른 이름 · {s.altNames}</div> : null}
                   <div style={{ fontSize: 13, color: "#3b4149", marginTop: 3 }}>
                     개시일자 : {od ? <b style={{ color: "#1e40af" }}>{od}</b> : <span style={{ color: "#9aa1ab" }}>미등록</span>}
                     {on ? <span style={{ color: "#6b7280" }}>　·　개시번호 {on}</span> : null}
@@ -479,7 +480,7 @@ const SiteOpenDateView = ({ onNav }) => {
       </div>
 
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="사업장 이름 · 담당자 · 개시번호로 검색"
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="사업장 이름(다른 이름 포함) · 담당자 · 개시번호로 검색"
           style={{ flex: "1 1 260px", minWidth: 200, border: "1px solid var(--line)", borderRadius: 8, padding: "10px 13px", fontSize: 14, background: "var(--bg-elev)", color: "var(--fg)", boxSizing: "border-box" }} />
         <span className="meta" style={{ fontSize: 12.5 }}>{sites === null ? "불러오는 중…" : `${list.length}건 표시 · 개시일자 등록 ${withDate}곳`}</span>
       </div>
@@ -502,7 +503,7 @@ const SiteOpenDateView = ({ onNav }) => {
                 <tr><td style={{ ...td, textAlign: "center", color: "var(--fg-3)", padding: 28 }} colSpan={4}>{term ? `'${term}'에 해당하는 사업장이 없습니다.` : "사업장이 없습니다."}</td></tr>
               ) : list.map(s => (
                 <tr key={s.id}>
-                  <td style={{ ...td, fontWeight: 600 }}>{rgSiteName(s) || "(이름 없음)"}</td>
+                  <td style={{ ...td, fontWeight: 600 }}>{rgSiteName(s) || "(이름 없음)"}{s.altNames ? <div style={{ fontSize: 11.5, fontWeight: 400, color: "var(--fg-4)", marginTop: 2 }}>다른 이름 · {s.altNames}</div> : null}</td>
                   <td style={{ ...td, whiteSpace: "nowrap", color: "var(--fg-2)" }}>{s.담당자 || s.manager || "-"}</td>
                   <td style={{ ...td, whiteSpace: "nowrap" }}>{s.openDate ? <b style={{ color: "#1e40af" }}>{s.openDate}</b> : <span style={{ color: "var(--fg-4)" }}>미등록</span>}</td>
                   <td style={{ ...td, whiteSpace: "nowrap", color: "var(--fg-2)", fontVariantNumeric: "tabular-nums" }}>{s.openNo || "-"}</td>

@@ -1295,6 +1295,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
       contractType: f.contractType || "", workType: f.workType || "", address: f.address || "",
       mgmtNo: f.mgmtNo || "", openNo: f.openNo || "", startAt: f.startAt || "", openDate: f.openDate || "",
       region: f.region || regionFromAddress(f.address || ""), client: f.client || "", phone: f.phone || "",
+      altNames: f.altNames || "",
       status,
       _hqName: hqName, _hqMatched: hq.matched, _hqResolved: hq.name || "",
       _dup: !!name && (existingNameSet.has(norm(name)) || existingStripSet.has(stripNorm(name)) || dupInFile),
@@ -1373,6 +1374,8 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
         startAt: find((h) => h.includes("계약시작일") || h === "시작일"),
         openDate: find((h) => h.includes("사업개시일자") || (h.includes("개시일") && !h.includes("번호"))),
         region: find((h) => h === "지역"),
+        alt1: find((h) => h.includes("원가중심점")),
+        alt2: find((h) => h.includes("지점명") && !h.includes("사업장명")),
         client: find((h) => h.includes("고객사")),
         status: find((h) => h === "상태"),
       };
@@ -1393,6 +1396,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
           mgmtNo: g(row, idx.mgmtNo), openNo: g(row, idx.openNo),
           startAt: fmtDate(g(row, idx.startAt)), openDate: fmtDate(g(row, idx.openDate)),
           region: g(row, idx.region), client: g(row, idx.client), status: g(row, idx.status),
+          altNames: [g(row, idx.alt1), g(row, idx.alt2)].filter((a, i, arr) => a && !/미신고|미성립|신고예정|확인불가|품의|해당없음/.test(a) && norm(a) !== norm(name) && arr.findIndex(b => norm(b) === norm(a)) === i).join(" | "),
         }, seen));
       }
       if (!mapped.length) { setError("등록할 사업장 데이터를 찾지 못했습니다. (머리글 아래에 데이터가 있는지 확인)"); return; }
@@ -1553,6 +1557,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
               <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>✅ 일괄 등록 완료</div>
               <div>• 신규 등록: <b style={{ color: "var(--primary)" }}>{result.created}</b>건</div>
               {result.updated > 0 && <div>• 본부(소속) 갱신: <b style={{ color: "#16a34a" }}>{result.updated}</b>건</div>}
+              {result.openNoIgnored > 0 && <div style={{ color: "var(--fg-3)" }}>• 개시번호 칸이 번호가 아니라(미성립·미신고 등) 저장하지 않은 곳: <b>{result.openNoIgnored}</b>건</div>}
               <div>• 건너뜀: {result.skipped}건</div>
               {result.errors?.length > 0 && (
                 <div style={{ marginTop: 8, color: "var(--danger)" }}>

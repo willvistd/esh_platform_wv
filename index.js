@@ -493,6 +493,7 @@ async function initDB() {
   await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "contractType" TEXT;`);   // 계약형태
   await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "startAt" TEXT;`);        // 계약 시작일
   await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "openDate" TEXT;`);       // 사업개시일자(성립일)
+  await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "altNames" TEXT;`);       // 다른 이름(원가중심점명·근로복지공단 신고 지점명) — 검색용
 
   // 기존 users 테이블에 셀프서비스/가입승인 컬럼 추가
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT;`);
@@ -1755,6 +1756,90 @@ async function initDB() {
     }
   } catch (e) {
     console.error('신규 사업장 등록(12-03) 실패:', e);
+  }
+
+  // ── 2026-12-03 소유자 「사업장개시번호 현황」 통합본 반영(1회) ──
+  //   data/sites_open_20261203b.json : 340개 사업장의 개시번호·개시일자·관리번호·근로자수·다른 이름.
+  //   · 짝 맞추기: ① 파일 ID → ② 사업장명(공백·㈜ 무시, 1:1일 때만). 개시번호는 사업장끼리 같은 번호를 쓰는
+  //     경우가 있어(6쌍) 번호로는 짝 맞추지 않음.
+  //   · 파일 값이 있는 칸만 덮어씀(최신본 기준). 개시번호 칸의 '미성립/미신고/신고예정' 같은 글자는 번호가 아니라 제외.
+  //   · 파일에만 있고 DB에 없는 사업장(newSites)은 새로 등록.
+  try {
+    const KEY = 'sites_open_20261203b_v1';
+    const claim = await pool.query(
+      "INSERT INTO app_settings (key, value) VALUES ($1, 'running') ON CONFLICT (key) DO NOTHING RETURNING key", [KEY]
+    );
+    if (claim.rowCount > 0) {
+      try {
+        const HEAD_YEAR = 2026;
+        const file = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'sites_open_20261203b.json'), 'utf8'));
+        const nm = (v) => String(v == null ? '' : v).replace(/㈜/g, '(주)').replace(/\s+/g, '').toLowerCase();
+        const siteRows = (await pool.query('SELECT id, name FROM sites')).rows;
+        const idSet = new Set(siteRows.map(r => r.id));
+        const byName = new Map();
+        for (const r of siteRows) { const k = nm(r.name); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(r.id); }
+        const R = { byId: 0, byName: 0, openNo: 0, openDate: 0, mgmtNo: 0, altNames: 0, headcount: 0, created: 0, notFound: [] };
+        const notFoundRows = [];
+        for (const r of file.updates) {
+          let sid = null;
+          if (idSet.has(r.id)) { sid = r.id; R.byId++; }
+          else { const ids = byName.get(nm(r.name)); if (ids && ids.length === 1) { sid = ids[0]; R.byName++; } }
+          if (sid == null) { notFoundRows.push(r); continue; }
+          const sets = [], vals = [];
+          const put = (col, v, counter) => { const t = String(v == null ? '' : v).trim(); if (t) { vals.push(t); sets.push(`"${col}" = $${vals.length}`); R[counter]++; } };
+          put('openNo', r.openNo, 'openNo'); put('openDate', r.openDate, 'openDate');
+          put('mgmtNo', r.mgmtNo, 'mgmtNo'); put('altNames', r.alt, 'altNames');
+          if (sets.length) await pool.query(`UPDATE sites SET ${sets.join(', ')} WHERE id = $${vals.length + 1}`, [...vals, sid]);
+          if (r.headcount != null && !Number.isNaN(Number(r.headcount))) {
+            await pool.query(
+              `INSERT INTO workplace_headcounts ("siteId", year, "workerCount", "updatedAt")
+               VALUES ($1,$2,$3,NOW()::TEXT)
+               ON CONFLICT ("siteId", year) DO UPDATE SET "workerCount"=EXCLUDED."workerCount", "updatedAt"=EXCLUDED."updatedAt"`,
+              [sid, HEAD_YEAR, Number(r.headcount)]
+            );
+            R.headcount++;
+          }
+        }
+        // DB에 없던 사업장 중 '신규 등록 대상'만 등록
+        const newMap = new Map((file.newSites || []).map(n => [n.id, n]));
+        const hqRows = (await pool.query('SELECT id, name FROM hq')).rows;
+        for (const r of notFoundRows) {
+          const n = newMap.get(r.id);
+          if (!n) { R.notFound.push(r.id); continue; }
+          const m = nm(n.hqMatch);
+          const hq = hqRows.find(h => nm(h.name).includes(m));
+          const ins = await pool.query(
+            `INSERT INTO sites (id, name, region, client, manager, phone, status, "hqId", address, "expiresAt",
+               "orgType", "affiliateName", "mgmtNo", "openNo", "workType", "contractType", "startAt", "openDate", "altNames")
+             VALUES ($1,$2,$3,'',$4,'','active',$5,$6,NULL,$7,'',$8,$9,$10,$11,$12,$13,$14)
+             ON CONFLICT (id) DO NOTHING RETURNING id`,
+            [n.id, n.name, n.region || '', n.manager || '', hq ? hq.id : null, n.address || '',
+             n.orgType || '본사', n.mgmtNo || '', n.openNo || '', n.workType || '', n.contractType || '',
+             n.startAt || null, n.openDate || '', n.alt || '']
+          );
+          if (ins.rowCount) {
+            R.created++;
+            if (n.headcount != null && !Number.isNaN(Number(n.headcount))) {
+              await pool.query(
+                `INSERT INTO workplace_headcounts ("siteId", year, "workerCount", "updatedAt")
+                 VALUES ($1,$2,$3,NOW()::TEXT)
+                 ON CONFLICT ("siteId", year) DO UPDATE SET "workerCount"=EXCLUDED."workerCount", "updatedAt"=EXCLUDED."updatedAt"`,
+                [n.id, HEAD_YEAR, Number(n.headcount)]
+              );
+            }
+          }
+        }
+        await pool.query("SELECT setval(pg_get_serial_sequence('sites','id'), (SELECT MAX(id) FROM sites))");
+        const summary = { at: new Date().toISOString(), total: file.updates.length, ...R, notFound: R.notFound.length, notFoundIds: R.notFound.slice(0, 50) };
+        await pool.query('UPDATE app_settings SET value=$1 WHERE key=$2', [JSON.stringify(summary), KEY]);
+        console.log(`[DB] 개시번호 현황 통합본 반영: ID짝 ${R.byId} / 이름짝 ${R.byName} / 개시번호 ${R.openNo} / 개시일자 ${R.openDate} / 신규 ${R.created} / 못찾음 ${R.notFound.length}`);
+      } catch (e) {
+        await pool.query('DELETE FROM app_settings WHERE key=$1', [KEY]);  // 실패 시 다음 기동에 재시도
+        throw e;
+      }
+    }
+  } catch (e) {
+    console.error('개시번호 현황 통합본 반영 실패:', e);
   }
 
   const existing = await pool.query('SELECT COUNT(*) FROM users');
@@ -3359,9 +3444,16 @@ app.post('/api/sites/bulk', async (req, res) => {
       return null;
     };
 
-    let created = 0, skipped = 0, updated = 0;
+    let created = 0, skipped = 0, updated = 0, openNoIgnored = 0;
     const errors = [];
     const createdNames = [];
+    // 개시번호 칸에 '미성립/미신고/신고예정' 같은 글자가 들어오면 번호가 아니므로 저장하지 않음(숫자 9자리 이상만 인정)
+    const cleanOpenNo = (v) => {
+      const t = String(v == null ? '' : v).trim();
+      if (!t) return '';
+      if ((t.match(/\d/g) || []).length >= 9) return t;
+      openNoIgnored++; return '';
+    };
 
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i] || {};
@@ -3369,12 +3461,13 @@ app.post('/api/sites/bulk', async (req, res) => {
       // ── ID가 있으면 'ID로 정확히 그 사업장을 갱신' — 이름이 어떻든 중복 생성 불가(내보내기→수정→업로드 라운드트립 안전) ──
       //   단, 파일의 ID가 DB에 없으면(=파일에 새로 추가한 사업장) 실패 처리하지 않고
       //   아래 '이름 매칭 → 신규 등록' 경로로 넘어간다.
+      r.openNo = cleanOpenNo(r.openNo);
       const rid = parseInt(r.id);
       if (Number.isInteger(rid) && rid > 0) {
         try {
           const fields = [['name', name], ['manager', r.manager], ['openNo', r.openNo], ['mgmtNo', r.mgmtNo],
                           ['workType', r.workType], ['contractType', r.contractType], ['address', r.address],
-                          ['startAt', r.startAt], ['openDate', r.openDate], ['status', r.status]];
+                          ['startAt', r.startAt], ['openDate', r.openDate], ['status', r.status], ['altNames', r.altNames]];
           const sets = [], vals = [];
           for (const [col, v] of fields) { const t = String(v == null ? '' : v).trim(); if (t) { vals.push(t); sets.push(`"${col}" = $${vals.length}`); } }
           if (updateExisting && r.hqId) { vals.push(r.hqId); sets.push(`"hqId" = $${vals.length}`); }
@@ -3398,7 +3491,7 @@ app.post('/api/sites/bulk', async (req, res) => {
           }
           // 컬럼명은 코드에 고정(사용자 입력 아님). 업로드 값이 비어있지 않은 것만 반영.
           const fields = [['openNo', r.openNo], ['mgmtNo', r.mgmtNo], ['workType', r.workType],
-                          ['contractType', r.contractType], ['address', r.address], ['startAt', r.startAt], ['openDate', r.openDate]];
+                          ['contractType', r.contractType], ['address', r.address], ['startAt', r.startAt], ['openDate', r.openDate], ['altNames', r.altNames]];
           const sets = [], vals = [];
           for (const [col, v] of fields) { const t = String(v == null ? '' : v).trim(); if (t) { vals.push(t); sets.push(`"${col}" = $${vals.length}`); } }
           if (sets.length) {
@@ -3412,12 +3505,12 @@ app.post('/api/sites/bulk', async (req, res) => {
       try {
         await pool.query(
           `INSERT INTO sites (name, region, client, manager, phone, status, "hqId", address, "expiresAt",
-            "orgType", "affiliateName", "mgmtNo", "openNo", "workType", "contractType", "startAt", "openDate")
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+            "orgType", "affiliateName", "mgmtNo", "openNo", "workType", "contractType", "startAt", "openDate", "altNames")
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
           [name, r.region || '', r.client || '', r.manager || '', r.phone || '', r.status || 'active',
            r.hqId || null, r.address || '', r.expiresAt || null,
            r.orgType || '본사', r.affiliateName || '', applyDefaultMgmtNo(r.hqId, r.mgmtNo, wvSet), r.openNo || '',
-           r.workType || '', r.contractType || '', r.startAt || null, r.openDate || null]
+           r.workType || '', r.contractType || '', r.startAt || null, r.openDate || null, r.altNames || '']
         );
         // 같은 배치 내 뒤 행이 또 추가하지 않도록 등록
         const nk = norm(name), sk = strip(name);
@@ -3428,7 +3521,7 @@ app.post('/api/sites/bulk', async (req, res) => {
         errors.push({ row: i + 1, name, reason: e.message });
       }
     }
-    res.json({ total: rows.length, created, updated, skipped, errors, createdNames });
+    res.json({ total: rows.length, created, updated, skipped, errors, createdNames, openNoIgnored });
   } catch (e) {
     console.error('POST /api/sites/bulk 오류:', e);
     res.status(500).json({ error: e.message });
