@@ -1582,6 +1582,8 @@ function App() {
           <SafetyBoardView onNav={onNav} currentUser={currentUser} />
         ) : route.name === "serious-disaster" ? (
           <SeriousDisasterHub onNav={onNav} currentUser={currentUser} />
+        ) : route.name === "drill-report" ? (
+          <DrillReportView onNav={onNav} currentUser={currentUser} />
         ) : route.name === "legal-checker" ? (
           <LegalCheckerView onNav={onNav} currentUser={currentUser} initialLawQuery={route.lawQuery || ""} />
         ) : route.name === "risk-rule" ? (
