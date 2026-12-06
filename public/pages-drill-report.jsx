@@ -433,7 +433,6 @@ function DrScenPicker({ value, onChange }) {
               {g.items.map(s => (
                 <button type="button" key={s.annex} className={"it" + (s.annex === Number(value) ? " sel" : "")} onClick={() => { setOpen(false); onChange(s.annex); }}>
                   {s.name}<small>별표 {s.annex}</small>
-                  {s.annex === 12 && <div className="rec">반기 1회 자체훈련</div>}
                 </button>
               ))}
             </div>
@@ -560,7 +559,7 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
         </div>
       </div>
 
-      <div className="dr-rule"><b>비상대응 지침 3.2.1</b> · 반기 1회 이상 정기 훈련을 실시하고 <b>측정시간·사진</b>을 기록·보존합니다. 훈련 후 성과를 평가해 <b>안전보건관리책임자</b>에게 보고하고 <b>산업안전보건위원회·노사협의회</b>에도 보고합니다.</div>
+      <div className="dr-rule"><b>비상대응 지침</b> · 반기 1회 이상 정기 훈련을 실시하고 <b>측정시간·사진</b>을 기록·보존합니다. 훈련 후 성과를 평가해 <b>안전보건관리책임자</b>에게 보고하고 <b>산업안전보건위원회·노사협의회</b>에도 보고합니다.</div>
 
       <div className="dr-card" style={{ padding: "14px 18px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -568,7 +567,6 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
           <DrScenPicker value={form.scenario} onChange={ro ? () => {} : changeScenario} />
           <span style={{ fontSize: 12, color: "var(--fg-3)" }}>13종 · 고르면 단계별 조치·전파 문구와 목표시간이 자동으로 채워집니다</span>
         </div>
-        {Number(form.scenario) === 12 && <div className="dr-rule" style={{ margin: "10px 0 0" }}>심혈관계(심정지 등)는 지침 3.2.3의 <b>자체 산재 대응훈련</b>(반기 1회, 현장 관리감독자가 실시) 대상입니다.</div>}
       </div>
 
       <div className="dr-legend">
@@ -793,7 +791,7 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
 
       {/* 보고 현황 */}
       <div className="dr-card">
-        <h2>보고 현황 <span style={{ fontWeight: 500, color: "var(--fg-3)", fontSize: 12 }}>지침 3.2.1 · 보고한 날짜를 입력하면 본사 현황에 반영됩니다 ({rptDone} / 3)</span></h2>
+        <h2>보고 현황 <span style={{ fontWeight: 500, color: "var(--fg-3)", fontSize: 12 }}>보고한 날짜를 입력하면 본사 현황에 반영됩니다 ({rptDone} / 3)</span></h2>
         <div className="dr-flow">
           <div className={"dr-fs" + (status === "submitted" ? " done" : "")}><b>① 작성 · 제출</b><span>{status === "submitted" ? "제출 완료" : "아직 제출 전"}</span></div>
           {[["chief", "② 안전보건관리책임자 보고"], ["committee", "③ 산업안전보건위원회 보고"], ["council", "④ 노사협의회 보고"]].map(([k, t]) => (
@@ -925,17 +923,15 @@ function DrillReportView({ onNav, currentUser }) {
       const inP = rs.filter(it => it.period === periodKey);
       const submitted = inP.filter(it => it.status === "submitted");
       const draft = inP.filter(it => it.status !== "submitted");
-      const self12 = inP.some(it => Number(it.scenario) === 12 && it.status === "submitted");
       const last = (submitted[0] || draft[0]) || null;
       const h1 = rs.some(it => it.period === year + "-H1" && it.status === "submitted");
       const h2 = rs.some(it => it.period === year + "-H2" && it.status === "submitted");
       const rc = submitted[0] ? repCount(submitted[0]) : -1;
-      return { s, last, state: submitted.length ? "ok" : (draft.length ? "ing" : "no"), h1, h2, self12, rc };
+      return { s, last, state: submitted.length ? "ok" : (draft.length ? "ing" : "no"), h1, h2, rc };
     })
     .filter(r => !onlyMissing || r.state !== "ok");
   const total = statusRows.length;
   const okN = statusRows.filter(r => r.state === "ok").length;
-  const selfN = statusRows.filter(r => r.self12).length;
 
   const stChip = (st) => st === "ok" ? <span className="dr-st ok">제출</span> : st === "ing" ? <span className="dr-st ing">작성 중</span> : <span className="dr-st no">미제출</span>;
   const scName = (n) => { const s = drScen().find(x => x.annex === Number(n)); return s ? s.name : ""; };
@@ -946,7 +942,6 @@ function DrillReportView({ onNav, currentUser }) {
         본부: hqName(r.s.hqId), 사업장: siteName(r.s), [year + " 상반기"]: r.h1 ? "제출" : "미제출", [year + " 하반기"]: r.h2 ? "제출" : "미제출",
         "선택 반기 상태": r.state === "ok" ? "제출" : r.state === "ing" ? "작성 중" : "미제출",
         "최근 시나리오": r.last ? scName(r.last.scenario) : "", "훈련일": r.last ? r.last.trainDate : "",
-        "자체 산재 대응훈련(심혈관계)": r.self12 ? "실시" : "미실시",
         "상위 보고(3곳 중)": r.rc < 0 ? "" : r.rc + "곳",
       }));
       const ws = XLSX.utils.json_to_sheet(rows);
@@ -983,7 +978,7 @@ function DrillReportView({ onNav, currentUser }) {
       </div>
 
       <div className="dr-chips">{chipFor(nowY + (new Date().getMonth() < 6 ? "-H1" : "-H2"))}{chipFor(new Date().getMonth() < 6 ? (nowY - 1) + "-H2" : nowY + "-H1")}</div>
-      <div className="dr-rule"><b>비상대응 지침 3.2.1</b> · 반기 1회 이상 훈련을 실시하고 측정시간·사진을 보존합니다. 심혈관계(심정지 등)는 <b>자체 산재 대응훈련</b>으로 반기 1회 실시합니다.</div>
+      <div className="dr-rule"><b>비상대응 지침</b> · 반기 1회 이상 훈련을 실시하고 측정시간·사진을 보존합니다. 훈련 후 성과를 평가해 안전보건관리책임자, 산업안전보건위원회, 노사협의회에 보고합니다.</div>
       {loadErr && <div className="dr-rule" style={{ background: "rgba(220,38,38,.08)", borderColor: "rgba(220,38,38,.3)", color: "#b91c1c" }}>보고서 목록을 불러오지 못했습니다. ({loadErr}) 잠시 후 새로고침해 주세요.</div>}
 
       <div className="dr-card">
@@ -1033,14 +1028,13 @@ function DrillReportView({ onNav, currentUser }) {
             <input style={{ ...selSt, width: 150 }} placeholder="사업장 검색" value={q} onChange={e => { setQ(e.target.value); setLimit(60); }} />
             <label style={{ fontSize: 12.5, display: "inline-flex", gap: 5, alignItems: "center", cursor: "pointer" }}><input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)} />미제출만 보기</label>
             <span className="dr-chip" style={{ fontSize: 12.5 }}>제출 <b style={{ color: "#15803d" }}>{okN}</b> / {total} 사업장</span>
-            <span className="dr-chip" style={{ fontSize: 12.5 }}>자체 산재 대응훈련 실시 <b style={{ color: "#15803d" }}>{selfN}</b> / {total}</span>
             <button className="btn btn-secondary btn-sm" onClick={downloadXlsx} style={{ marginLeft: "auto" }}>엑셀로 내려받기</button>
           </div>
           <div style={{ overflowX: "auto" }}>
             <table className="dr-t dr-list">
-              <thead><tr><th>본부</th><th>사업장</th><th>{year} 상반기</th><th>{year} 하반기</th><th>최근 시나리오</th><th>자체 산재훈련</th><th>상위 보고</th><th>보기</th></tr></thead>
+              <thead><tr><th>본부</th><th>사업장</th><th>{year} 상반기</th><th>{year} 하반기</th><th>최근 시나리오</th><th>상위 보고</th><th>보기</th></tr></thead>
               <tbody>
-                {statusRows.length === 0 && <tr><td colSpan={8} style={{ textAlign: "center", color: "var(--fg-3)", padding: 22 }}>해당하는 사업장이 없습니다.</td></tr>}
+                {statusRows.length === 0 && <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--fg-3)", padding: 22 }}>해당하는 사업장이 없습니다.</td></tr>}
                 {statusRows.slice(0, limit).map(r => (
                   <tr key={r.s.id}>
                     <td>{hqName(r.s.hqId)}</td>
@@ -1048,7 +1042,6 @@ function DrillReportView({ onNav, currentUser }) {
                     <td>{r.h1 ? <span className="dr-st ok">제출</span> : <span className="dr-st no">미제출</span>}</td>
                     <td>{r.h2 ? <span className="dr-st ok">제출</span> : <span className="dr-st no">미제출</span>}</td>
                     <td>{r.last ? scName(r.last.scenario) : <span style={{ color: "var(--fg-4)" }}>-</span>}</td>
-                    <td>{r.self12 ? <span className="dr-st ok">실시</span> : <span className="dr-st no">미실시</span>}</td>
                     <td>{r.rc < 0 ? <span className="dr-st na">-</span> : r.rc === 3 ? <span className="dr-st ok">보고 완료</span> : <span className="dr-st ing">{r.rc} / 3</span>}</td>
                     <td>{r.last ? <button className="dr-act" onClick={() => openReport(r.last)} disabled={busy}>열람</button> : <span style={{ color: "var(--fg-4)" }}>-</span>}</td>
                   </tr>
