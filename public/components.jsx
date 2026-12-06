@@ -66,37 +66,45 @@ window.WV_MENU_DEFS = [
 //   id가 'grp-*'인 것은 드롭다운 묶음(그룹) 전체, 'dashboard'는 홈(하위메뉴 있음).
 //   승격된 카테고리(위험성평가·종사자 의견 청취 등)는 promoted_cats 설정에 따라 동적으로 끼워넣음.
 window.WV_TOPNAV = [
-  { id: "dashboard",   label: "홈",            icon: "home" },
-  { id: "grp-ihaeng",  label: "이행·법령",     icon: "shield" },
-  { id: "grp-data",    label: "안전보건 자료",  icon: "doc" },
-  { id: "grp-sago",    label: "사고·재해",      icon: "alert" },
-  { id: "grp-admin",   label: "관리",          icon: "users" },
+  { id: "dashboard",   label: "홈",                  icon: "home" },
+  { id: "grp-site",    label: "사업장관리",          icon: "users" },
+  { id: "grp-sd",      label: "중대재해처벌법 대응", icon: "shield" },
+  { id: "grp-data",    label: "안전보건자료실",      icon: "doc" },
+  { id: "grp-law",     label: "법령",                icon: "shield" },
+  { id: "grp-admin",   label: "관리",                icon: "users" },
 ];
 // 처음 설정이 없을 때 기본으로 상단 메뉴에 올라가는 카테고리
-window.WV_PROMOTED_DEFAULT = ["risk-assessment", "worker-feedback"];
+window.WV_PROMOTED_DEFAULT = ["risk-assessment", "training", "msds"];
 
 // 각 상단 메뉴 안에 들어가는 '하위 항목'(그 메뉴 드롭다운의 내용) — 관리 화면의 '하위 설정'용.
 //   id가 'cat:xxx'이면 카테고리(하위메뉴는 카테고리 목록에서 편집), 그 외는 고정 기능 메뉴.
 //   grp-data는 카테고리가 유동적이라 관리 화면에서 라이브 카테고리로 동적 생성.
 window.WV_TOPNAV_CHILDREN = {
   "dashboard": [
-    { id: "home-main", label: "홈 화면" },
     { id: "safety-board", label: "안전보건게시판" },
+    { id: "home-notice", label: "전사공지" },
+    { id: "cat:accident-cases", label: "사고사례전파", cat: true },
   ],
-  "grp-ihaeng": [
-    { id: "submissions", label: "이행사항 제출" },
-    { id: "legal-checker", label: "법적의무 자동판정" },
+  "grp-site": [
+    { id: "submissions", label: "이행사항 제출현황" },
+    { id: "site-opendate", label: "사업개시번호 찾기" },
+    { id: "industrial-accident", label: "산업재해현황" },
+    { id: "field-inspection", label: "현장점검보고서" },
     { id: "tool-org-chart", label: "안전보건 조직도" },
+    { id: "manage-sites", label: "사업장 정보 관리" },
   ],
-  "grp-sago": [
-    { id: "cat:accident-cases", label: "사고 사례 전파", cat: true },
-    { id: "industrial-accident", label: "산업재해 관리" },
+  "grp-sd": [
     { id: "serious-disaster", label: "중대재해처벌법 대응" },
+  ],
+  "grp-law": [
+    { id: "legal-checker", label: "법적의무 자동판정" },
+    { id: "legal-search", label: "법령 검색" },
+    { id: "legal-ai", label: "AI에게 질문하기" },
+    { id: "legal-qa", label: "질의회시 DB" },
   ],
   "grp-admin": [
     { id: "manage-categories", label: "카테고리 관리" },
     { id: "manage-banners", label: "홈 배너 관리" },
-    { id: "manage-sites", label: "사업장 관리" },
     { id: "manage-approvals", label: "가입 승인 관리" },
     { id: "manage-users", label: "계정 목록 관리" },
     { id: "manage-roles", label: "권한 역할 관리" },
@@ -118,7 +126,7 @@ window.WV_TOPNAV_CHILDREN = {
   window.WV_FIXED_LABEL = L;    // { 항목id: 기본 이름 }
   window.WV_FIXED_ORDER = ORDER;
   // 하위 항목을 담을 수 있는 상단 메뉴(드롭다운형). 단일 링크(홈·게시판)와 승격 카테고리는 제외.
-  window.WV_MOVE_TARGETS = ["dashboard", "grp-ihaeng", "grp-data", "grp-sago", "grp-admin"];
+  window.WV_MOVE_TARGETS = ["dashboard", "grp-site", "grp-data", "grp-law", "grp-admin"];
 })();
 
 
@@ -366,7 +374,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     if (allowedMenus.has(window.WV_PERM_V2 || "perm:v2")) return allowedMenus.has(id);
     return legacy;
   };
-  const on = (n) => route.name === n || (n === "serious-disaster" && route.name === "drill-report");
+  const on = (n) => route.name === n || (n === "serious-disaster" && ["drill-report", "sd-intro", "sd-hazard"].includes(route.name)) || (n === "legal-checker" && route.name === "legal-checker" && (route.tab || "checker") === "checker");
   const can = D.can[role] || D.can["staff"];
   const roleColor = D.roles.find((r) => r.id === role)?.color;
   const hidden = new Set(Array.isArray(menuHidden) ? menuHidden : []);
@@ -416,7 +424,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const promoted = Array.isArray(promotedCats) ? promotedCats : (window.WV_PROMOTED_DEFAULT || []);
   const promotedSet = new Set(promoted);
   const catAllowed = categories.filter((c) => allow("cat:" + c.id) && vis("cat:" + c.id));
-  const dataCats = catAllowed.filter((c) => c.id !== ACC && !promotedSet.has(c.id));
+  const dataCats = catAllowed.filter((c) => c.id !== ACC && c.id !== "worker-feedback" && !promotedSet.has(c.id));
   const accCat = catAllowed.find((c) => c.id === ACC);
   // 승격 카테고리(존재·권한 있는 것만), 지정된 순서대로
   const promotedList = promoted.map((id) => catAllowed.find((c) => c.id === id)).filter(Boolean);
@@ -428,10 +436,16 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const FXD = {
     "home-main": (allow("dashboard") && vis("home-main")) && { id: "home-main", label: lbl("home-main", "홈 화면"), go: () => onNav({ name: "dashboard" }), on: on("dashboard") },
     "safety-board": (allowNew("safety-board", true) && vis("safety-board")) && { id: "safety-board", label: lbl("safety-board", "안전보건게시판"), go: () => onNav({ name: "safety-board" }), on: on("safety-board") },
-    "submissions": (allow("submissions") && vis("submissions")) && { id: "submissions", label: lbl("submissions", can.approve ? "이행사항 제출 현황" : "이행사항 제출"), go: () => onNav({ name: "submissions" }), on: on("submissions") },
+    "submissions": (allow("submissions") && vis("submissions")) && { id: "submissions", label: lbl("submissions", "이행사항 제출현황"), go: () => onNav({ name: "submissions" }), on: on("submissions") },
     "legal-checker": (allow("legal-checker") && vis("legal-checker")) && { id: "legal-checker", label: lbl("legal-checker", "법적의무 자동판정"), go: () => onNav({ name: "legal-checker" }), on: on("legal-checker") },
+    "home-notice": (allowNew("home-notice", true) && vis("home-notice")) && { id: "home-notice", label: lbl("home-notice", "전사공지"), go: () => onNav({ name: "dashboard" }), on: false },
+    "site-opendate": (allowNew("site-opendate", allow("cat:risk-assessment")) && vis("site-opendate")) && { id: "site-opendate", label: lbl("site-opendate", "사업개시번호 찾기"), go: () => onNav({ name: "site-opendate" }), on: on("site-opendate") },
+    "field-inspection": (allowNew("field-inspection", allow("cat:risk-assessment")) && vis("field-inspection")) && { id: "field-inspection", label: lbl("field-inspection", "현장점검보고서"), go: () => onNav({ name: "field-inspection" }), on: on("field-inspection") },
+    "legal-search": (allowNew("legal-search", allow("legal-checker")) && vis("legal-search")) && { id: "legal-search", label: lbl("legal-search", "법령 검색"), go: () => onNav({ name: "legal-checker", tab: "search" }), on: route.name === "legal-checker" && route.tab === "search" },
+    "legal-ai": (allowNew("legal-ai", allow("legal-checker")) && vis("legal-ai")) && { id: "legal-ai", label: lbl("legal-ai", "AI에게 질문하기"), go: () => onNav({ name: "legal-checker", tab: "ai" }), on: route.name === "legal-checker" && route.tab === "ai" },
+    "legal-qa": (["admin", "safety", "ceo", "hs_chief", "manager"].includes(role) && allowNew("legal-qa", allow("legal-checker")) && vis("legal-qa")) && { id: "legal-qa", label: lbl("legal-qa", "질의회시 DB"), go: () => onNav({ name: "legal-checker", tab: "qa" }), on: route.name === "legal-checker" && route.tab === "qa" },
     "tool-org-chart": (allow("tool-org-chart") && vis("tool-org-chart")) && { id: "tool-org-chart", label: lbl("tool-org-chart", "안전보건 조직도"), go: () => onNav({ name: "tool-org-chart" }), on: on("tool-org-chart") },
-    "industrial-accident": (allowNew("industrial-accident", ["admin", "ceo", "hs_chief", "safety"].includes(role)) && vis("industrial-accident")) && { id: "industrial-accident", label: lbl("industrial-accident", "산업재해 관리"), go: () => onNav({ name: "industrial-accident" }), on: on("industrial-accident") },
+    "industrial-accident": (allowNew("industrial-accident", ["admin", "ceo", "hs_chief", "safety"].includes(role)) && vis("industrial-accident")) && { id: "industrial-accident", label: lbl("industrial-accident", "산업재해현황"), go: () => onNav({ name: "industrial-accident" }), on: on("industrial-accident") },
     "serious-disaster": (allowNew("serious-disaster", true) && vis("serious-disaster")) && { id: "serious-disaster", label: lbl("serious-disaster", "중대재해처벌법 대응"), go: () => onNav({ name: "serious-disaster" }), on: on("serious-disaster") },
     "manage-categories": (allow("manage-categories") && vis("manage-categories")) && { id: "manage-categories", label: lbl("manage-categories", "카테고리 관리"), go: () => onNav({ name: "manage-categories" }), on: on("manage-categories") },
     "manage-banners": (allowNew("manage-banners", allow("manage-categories")) && vis("manage-banners")) && { id: "manage-banners", label: lbl("manage-banners", "홈 배너 관리"), go: () => onNav({ name: "manage-banners" }), on: on("manage-banners") },
@@ -449,11 +463,12 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   // 관리자가 '상단 메뉴로 올린' 기능 항목(예: 사업장 관리) — 드롭다운 없이 그 자체가 상단 메뉴
   const fixedTop = fixedFor("top");
 
-  const gIhaeng = fixedFor("grp-ihaeng");
-  const gSago = [
+  const gHome = [
+    ...fixedFor("dashboard"),
     accCat && { id: "cat-acc", label: accCat.name, go: () => goCat(accCat), on: catOn(accCat) },
-    ...fixedFor("grp-sago"),
   ].filter(Boolean);
+  const gSite = fixedFor("grp-site");
+  const gLaw = fixedFor("grp-law");
   const gAdmin = fixedFor("grp-admin");
   const dataFixed = fixedFor("grp-data"); // '안전보건 자료'로 옮겨온 고정 항목
 
@@ -618,16 +633,32 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const TOPREND = {
     "dashboard": () => {
       if (!(allow("dashboard") && vis("dashboard"))) return null;
-      const gHome = fixedFor("dashboard");
       const homeTitle = lbl("dashboard", "홈");
       // 하위 항목이 모두 숨겨졌으면 일반 단일 메뉴로
       if (!gHome.length) return <a className={"tn-item" + (on("dashboard") ? " on" : "")} onClick={() => { onNav({ name: "dashboard" }); setOpen(null); }}>{homeTitle}</a>;
       // 홈은 누르면 홈 화면으로 이동, 마우스를 올리면 하위메뉴 패널 표시
       return Mega("home", homeTitle, { sections: flatSections(gHome), topGo: () => onNav({ name: "dashboard" }) });
     },
-    "grp-ihaeng": () => Group("ihaeng", lbl("grp-ihaeng", "이행·법령"), gIhaeng),
-    "grp-data": () => DataGroup(lbl("grp-data", "안전보건 자료")),
-    "grp-sago": () => Group("sago", lbl("grp-sago", "사고·재해"), gSago),
+    "grp-site": () => {
+      if (!gSite.length) return null;
+      const secs = gSite.map((x) => x.id === "industrial-accident"
+        ? { id: x.id, label: x.label, go: x.go, on: x.on, items: [{ label: "산업재해 관리", go: x.go, on: x.on }] }
+        : { id: x.id, label: x.label, go: x.go, on: x.on, direct: true, items: [] });
+      return Mega("site", lbl("grp-site", "사업장관리"), { sections: secs });
+    },
+    "grp-sd": () => {
+      const sd = FXD["serious-disaster"];
+      if (!sd) return null;
+      const docs = window.WV_SD_DOCS || [];
+      const secs = [
+        { id: "sd-intro", label: "중대재해처벌법이란?", go: () => onNav({ name: "sd-intro" }), on: route.name === "sd-intro", direct: true, items: [] },
+        { id: "sd-docs", label: "중대재해처벌법 대응 서류", go: () => onNav({ name: "serious-disaster" }), on: route.name === "serious-disaster" || route.name === "drill-report" || route.name === "sd-hazard",
+          items: docs.map((d) => ({ label: d.no + " " + d.short, go: () => (d.nav ? onNav(d.nav) : onNav({ name: "serious-disaster", doc: d.id })), on: false })) },
+      ];
+      return Mega("sd", lbl("grp-sd", "중대재해처벌법 대응"), { sections: secs, topGo: () => onNav({ name: "serious-disaster" }) });
+    },
+    "grp-data": () => DataGroup(lbl("grp-data", "안전보건자료실")),
+    "grp-law": () => Group("law", lbl("grp-law", "법령"), gLaw),
     "grp-admin": () => Group("admin", lbl("grp-admin", "관리"), gAdmin),
   };
   // 승격 카테고리를 동적 상단 메뉴로 등록 (id: 'pcat:<카테고리id>')
@@ -638,7 +669,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     );
   });
   // 기본 순서: 홈(안전보건게시판 포함) · 이행·법령 · [승격 카테고리들] · 안전보건 자료 · 사고·재해 · 관리
-  const baseOrder = ["dashboard", "grp-ihaeng", ...promotedList.map((c) => "pcat:" + c.id), "grp-data", "grp-sago", ...fixedTop.map((x) => "fx:" + x.id), "grp-admin"];
+  const baseOrder = ["dashboard", "grp-site", "grp-sd", ...promotedList.map((c) => "pcat:" + c.id), "grp-data", "grp-law", ...fixedTop.map((x) => "fx:" + x.id), "grp-admin"];
   const TOPIDS = baseOrder.filter((id) => TOPREND[id]);
   // 저장된 순서를 기준으로, 새로 생긴 메뉴는 기본 위치에 끼워 넣음(저장 순서가 통째로 무시되지 않게)
   const useOrder = window.WV_mergeMenuOrder(menuOrder, TOPIDS);

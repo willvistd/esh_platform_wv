@@ -183,8 +183,8 @@ const COND_CHIPS = [
   { k:"office",   label:"사무직만 종사 (교육 일부 제외 검토)" },
 ];
 
-function LegalCheckerView({ onNav, currentUser, initialLawQuery = "" }) {
-  const [tab, setTab] = React.useState(initialLawQuery ? "search" : "checker");   // checker | search
+function LegalCheckerView({ onNav, currentUser, initialLawQuery = "", initialTab }) {
+  const [tab, setTab] = React.useState(initialLawQuery ? "search" : (initialTab || "checker"));   // checker | search | ai | qa (상단 메뉴 법령 하위로 분리됨)
   const [n, setN] = React.useState(30);
   const [biz, setBiz] = React.useState({ v: "C|0", l: "건물관리·시설관리업 (FM)" });
   const [search, setSearch] = React.useState("");
@@ -239,18 +239,8 @@ function LegalCheckerView({ onNav, currentUser, initialLawQuery = "" }) {
 
   return (
     <div className="content" style={{ maxWidth: 920 }}>
-      {/* 탭: 법적의무 자동판정 / 안전보건법령 검색 */}
-      <div style={{ display: "flex", gap: 6, marginBottom: 18, borderBottom: "1px solid var(--line)" }}>
-        {[["checker", "법적의무 자동판정"], ["search", "법령 검색"], ["ai", "AI 에게 질문하기"],
-          ...(["admin", "safety", "ceo", "hs_chief", "manager"].includes(currentUser && currentUser.role) ? [["qa", "질의회시 DB"]] : [])].map(([k, label]) => (
-          <button key={k} onClick={() => setTab(k)}
-            style={{ border: "none", background: "transparent", cursor: "pointer", padding: "10px 16px", fontSize: 14,
-              fontWeight: tab === k ? 800 : 600, color: tab === k ? "var(--primary)" : "var(--fg-3)",
-              borderBottom: tab === k ? "2.5px solid var(--primary)" : "2.5px solid transparent", marginBottom: -1 }}>
-            {label}
-          </button>
-        ))}
-      </div>
+      {/* 법령 메뉴의 하위 화면별 제목 (예전 탭은 상단 메뉴 법령 아래로 분리) */}
+      <h1 className="content-title" style={{ marginBottom: 14 }}>{({ checker: "법적의무 자동판정", search: "법령 검색", ai: "AI에게 질문하기", qa: "질의회시 DB" })[tab] || "법령"}</h1>
 
       {tab === "search" && <LawSearchPanel initialQuery={initialLawQuery} />}
       {tab === "ai" && <LegalAIView initialQuery={initialLawQuery} />}

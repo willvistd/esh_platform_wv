@@ -3,7 +3,7 @@
 const Dashboard = ({ role, currentUser, onNav }) => {
   // 홈 중앙 법령 검색(구글식) — 검색 시 법령검색 화면으로 이동
   const [lawQ, setLawQ] = React.useState("");
-  const goLawSearch = () => { const q = lawQ.trim(); if (!q) return; onNav({ name: "legal-checker", lawQuery: q }); };
+  const goLawSearch = () => { const q = lawQ.trim(); if (!q) return; onNav({ name: "legal-checker", tab: "search", lawQuery: q }); };
   const D = window.WV_DATA;
   const today = D.today;
 

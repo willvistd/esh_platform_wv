@@ -19,16 +19,18 @@ const buildPermCatalog = (cats, ctx) => {
   const out = [];
   const push = (group, items) => items.forEach((i) => out.push({ ...i, group }));
   push(lbl("dashboard", "홈"), itemsOf("dashboard"));
-  push(lbl("grp-ihaeng", "이행·법령"), itemsOf("grp-ihaeng"));
+  const acc = cats.find((c) => c.id === "accident-cases");
+  push(lbl("dashboard", "홈"), [...itemsOf("dashboard"), ...(acc ? [catItem(acc)] : [])]);
+  push(lbl("grp-site", "사업장관리"), itemsOf("grp-site"));
+  push(lbl("grp-sd", "중대재해처벌법 대응"), itemsOf("grp-sd"));
   push("상단 메뉴 기능", ORDER.filter((id) => (moves[id] || FXP[id]) === "top").map((id) => ({ id: permId(id), name: lbl("fx:" + id, lbl(id, FXL[id] || id)) })));
   push("상단 메뉴 카테고리", promoted.map((id) => cats.find((c) => c.id === id)).filter(Boolean)
     .map((c) => ({ id: "cat:" + c.id, name: lbl("pcat:" + c.id, c.name) })));
-  push(lbl("grp-data", "안전보건 자료"), [
+  push(lbl("grp-data", "안전보건자료실"), [
     ...cats.filter((c) => c.id !== "accident-cases" && !promSet.has(c.id)).map(catItem),
     ...itemsOf("grp-data"),
   ]);
-  const acc = cats.find((c) => c.id === "accident-cases");
-  push(lbl("grp-sago", "사고·재해"), [...(acc ? [catItem(acc)] : []), ...itemsOf("grp-sago")]);
+  push(lbl("grp-law", "법령"), itemsOf("grp-law"));
   push(lbl("grp-admin", "관리"), itemsOf("grp-admin"));
   return out;
 };

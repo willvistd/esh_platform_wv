@@ -50,24 +50,30 @@ window.WV_DATA = (() => {
   const menuCatalog = [
     { id: "dashboard",           name: "홈 화면",            group: "홈" },
     { id: "safety-board",        name: "안전보건게시판",     group: "홈" },
-    { id: "submissions",         name: "이행사항 제출",      group: "이행·법령" },
-    { id: "legal-checker",       name: "법적의무 자동판정",  group: "이행·법령" },
-    { id: "tool-org-chart",      name: "안전보건 조직도",    group: "이행·법령" },
-    { id: "cat:risk-assessment", name: "위험성평가",         group: "카테고리" },
-    { id: "cat:worker-feedback", name: "종사자 의견 청취",   group: "카테고리" },
-    { id: "cat:board-docs",      name: "게시판 게시 서류",   group: "카테고리" },
-    { id: "cat:procedures",      name: "절차서 및 지침서",   group: "카테고리" },
-    { id: "cat:training",        name: "안전보건교육",       group: "카테고리" },
-    { id: "cat:msds",            name: "물질안전보건자료",   group: "카테고리" },
-    { id: "cat:ergonomic",       name: "근골격계 부담작업",  group: "카테고리" },
-    { id: "cat:signage",         name: "안전보건표지",       group: "카테고리" },
-    { id: "cat:posters",         name: "안전보건 포스터",    group: "카테고리" },
-    { id: "cat:accident-cases",  name: "사고 사례 전파",     group: "사고·재해" },
-    { id: "industrial-accident", name: "산업재해 관리",      group: "사고·재해" },
-    { id: "serious-disaster",    name: "중대재해처벌법 대응", group: "사고·재해" },
+    { id: "home-notice",         name: "전사공지",           group: "홈" },
+    { id: "submissions",         name: "이행사항 제출현황",   group: "사업장관리" },
+    { id: "site-opendate",       name: "사업개시번호 찾기",   group: "사업장관리" },
+    { id: "industrial-accident", name: "산업재해현황",       group: "사업장관리" },
+    { id: "field-inspection",    name: "현장점검보고서",     group: "사업장관리" },
+    { id: "tool-org-chart",      name: "안전보건 조직도",    group: "사업장관리" },
+    { id: "manage-sites",        name: "사업장 정보 관리",   group: "사업장관리" },
+    { id: "serious-disaster",    name: "중대재해처벌법 대응", group: "중대재해처벌법 대응" },
+    { id: "cat:risk-assessment", name: "위험성평가",         group: "상단 메뉴 카테고리" },
+    { id: "cat:training",        name: "안전보건교육",       group: "상단 메뉴 카테고리" },
+    { id: "cat:msds",            name: "물질안전보건자료",   group: "상단 메뉴 카테고리" },
+    { id: "cat:worker-feedback", name: "종사자 의견 청취",   group: "안전보건자료실" },
+    { id: "cat:board-docs",      name: "게시판 게시 서류",   group: "안전보건자료실" },
+    { id: "cat:procedures",      name: "절차서 및 지침서",   group: "안전보건자료실" },
+    { id: "cat:ergonomic",       name: "근골격계 부담작업",  group: "안전보건자료실" },
+    { id: "cat:signage",         name: "안전보건표지",       group: "안전보건자료실" },
+    { id: "cat:posters",         name: "안전보건 포스터",    group: "안전보건자료실" },
+    { id: "cat:accident-cases",  name: "사고 사례 전파",     group: "홈" },
+    { id: "legal-checker",       name: "법적의무 자동판정",  group: "법령" },
+    { id: "legal-search",        name: "법령 검색",          group: "법령" },
+    { id: "legal-ai",            name: "AI에게 질문하기",    group: "법령" },
+    { id: "legal-qa",            name: "질의회시 DB",        group: "법령" },
     { id: "manage-categories",   name: "카테고리 관리",      group: "관리" },
     { id: "manage-banners",      name: "홈 배너 관리",       group: "관리" },
-    { id: "manage-sites",        name: "사업장 관리",        group: "관리" },
     { id: "manage-approvals",    name: "가입 승인 관리",     group: "관리" },
     { id: "manage-users",        name: "계정 목록 관리",     group: "관리" },
     { id: "manage-roles",        name: "권한 역할 관리",     group: "관리" },
@@ -101,6 +107,9 @@ window.WV_DATA = (() => {
     set.add("safety-board"); set.add("serious-disaster");
     if (window.WV_IA_ROLES.includes(role)) set.add("industrial-accident");
     if (set.has("manage-categories")) set.add("manage-banners");
+    ["home-notice"].forEach((x) => set.add(x));
+    if (set.has("cat:risk-assessment")) { set.add("site-opendate"); set.add("field-inspection"); }
+    if (set.has("legal-checker")) { set.add("legal-search"); set.add("legal-ai"); set.add("legal-qa"); }
     return set;
   };
 
@@ -185,9 +194,7 @@ window.WV_DATA = (() => {
 //   ⚠ 각 항목은 전용 페이지가 있어야 작동 — 임의 추가 불가(이름/순서/표시여부만 관리)
 window.WV_SUBMENUS = [
   { key: "risk-doc",      catId: "risk-assessment", defaultLabel: "위험성평가 서류 작성", nav: { name: "risk-assessment" }, actNames: ["risk-assessment"], actPrefix: "risk-" },
-  { key: "site-opendate", catId: "risk-assessment", defaultLabel: "사업개시일자 찾기",   nav: { name: "site-opendate" }, actNames: ["site-opendate"] },
   { key: "worker-survey", catId: "risk-assessment", defaultLabel: "근무환경 조사표 출력", nav: { name: "tool-worker-survey" }, actNames: ["tool-worker-survey"] },
-  { key: "field-insp",    catId: "risk-assessment", defaultLabel: "현장점검 보고서",       nav: { name: "field-inspection" }, actNames: ["field-inspection"] },
   { key: "edu-log",       catId: "training",        defaultLabel: "교육일지 작성/조회",    nav: { name: "education-log" }, actNames: ["education-log", "education-log-new", "education-log-list"] },
   { key: "msds-gen",      catId: "msds",            defaultLabel: "MSDS 서식 생성",         nav: { name: "msds-generate" }, actNames: ["msds-generate"] },
   { key: "msds-ledger",   catId: "msds",            defaultLabel: "MSDS 관리대장",          nav: { name: "msds-ledger" }, actNames: ["msds-ledger"] },
