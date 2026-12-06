@@ -493,6 +493,26 @@ async function initDB() {
   await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "affiliateName" TEXT;`);  // 계열사명(계열사일 때)
   await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "mgmtNo" TEXT;`);         // 사업장관리번호
   await pool.query(`ALTER TABLE safety_board ADD COLUMN IF NOT EXISTS "thumbUrl" TEXT;`);  // 게시판 썸네일(PDF 첫장 이미지)
+  // 반기 대응훈련 보고서(중대재해처벌법 대응) — 사업장별 저장·본사 모아보기
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS drill_reports (
+      id SERIAL PRIMARY KEY,
+      "siteId" INTEGER,
+      "siteName" TEXT,
+      period TEXT,
+      scenario INTEGER,
+      "trainDate" TEXT,
+      status TEXT DEFAULT 'draft',
+      data TEXT,
+      reports TEXT,
+      "createdBy" INTEGER,
+      "createdByName" TEXT,
+      "createdAt" TEXT,
+      "updatedAt" TEXT,
+      "submittedAt" TEXT
+    );
+    CREATE INDEX IF NOT EXISTS drill_reports_site_idx ON drill_reports ("siteId", period);
+  `);
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS departments TEXT;`);          // 자료실 부서 다중 태그(CSV)
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS "videoUrl" TEXT;`);            // 교육자료 유튜브 영상 링크
   await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "openNo" TEXT;`);         // 사업개시번호
@@ -3697,6 +3717,107 @@ app.delete('/api/safety-board/:id', async (req, res) => {
   try {
     const r = await pool.query('DELETE FROM safety_board WHERE id=$1 RETURNING id', [req.params.id]);
     if (r.rowCount === 0) return res.status(404).json({ error: '항목을 찾을 수 없습니다.' });
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── 반기 대응훈련 보고서 (중대재해처벌법 대응) ──
+//   사업장이 작성·저장하고 본사가 사업장별로 모아 본다.
+//   조회/작성: 본사급은 전체, 현장 계정은 담당 사업장(users.siteIds)만. 열람 전용(viewer)은 쓰기 불가.
+async function drillSiteScope(req) {
+  // null = 전체 허용, 배열 = 허용 사업장 ID 목록
+  if (isSiteMgrLevel(req)) return null;
+  try {
+    const u = await pool.query('SELECT "siteIds" FROM users WHERE id=$1', [req.session && req.session.uid]);
+    return String((u.rows[0] && u.rows[0].siteIds) || '').split(',').map(x => x.trim()).filter(Boolean).map(Number);
+  } catch (e) { return []; }
+}
+const drillPeriodOf = (dateStr) => {
+  const m = String(dateStr || '').match(/^(\d{4})-(\d{2})/);
+  const d = new Date();
+  const y = m ? parseInt(m[1]) : d.getFullYear();
+  const mo = m ? parseInt(m[2]) : d.getMonth() + 1;
+  return y + (mo <= 6 ? '-H1' : '-H2');
+};
+const drillLight = 'id, "siteId", "siteName", period, scenario, "trainDate", status, reports, "createdBy", "createdByName", "createdAt", "updatedAt", "submittedAt"';
+app.get('/api/drill-reports', async (req, res) => {
+  try {
+    const scope = await drillSiteScope(req);
+    const r = await pool.query(`SELECT ${drillLight} FROM drill_reports ORDER BY "trainDate" DESC NULLS LAST, id DESC`);
+    const rows = scope ? r.rows.filter(x => scope.includes(Number(x.siteId))) : r.rows;
+    res.json({ items: rows });
+  } catch (e) { console.error('GET /api/drill-reports', e.message); res.status(500).json({ error: e.message }); }
+});
+app.get('/api/drill-reports/:id', async (req, res) => {
+  try {
+    const r = await pool.query('SELECT * FROM drill_reports WHERE id=$1', [req.params.id]);
+    if (!r.rowCount) return res.status(404).json({ error: '보고서를 찾을 수 없습니다.' });
+    const scope = await drillSiteScope(req);
+    if (scope && !scope.includes(Number(r.rows[0].siteId))) return res.status(403).json({ error: '담당 사업장의 보고서만 볼 수 있습니다.' });
+    res.json({ item: r.rows[0] });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/drill-reports', async (req, res) => {
+  if (deny(roleOf(req) !== 'viewer', res, '열람 전용 계정은 작성할 수 없습니다.')) return;
+  try {
+    const b = req.body || {};
+    const siteId = parseInt(b.siteId);
+    if (!siteId) return res.status(400).json({ error: '사업장을 선택하세요.' });
+    const scope = await drillSiteScope(req);
+    if (scope && !scope.includes(siteId)) return res.status(403).json({ error: '담당 사업장에만 작성할 수 있습니다.' });
+    const sr = await pool.query('SELECT name FROM sites WHERE id=$1', [siteId]);
+    const now = new Date().toISOString();
+    const status = b.status === 'submitted' ? 'submitted' : 'draft';
+    const me = await pool.query('SELECT name FROM users WHERE id=$1', [req.session.uid]);
+    const r = await pool.query(
+      `INSERT INTO drill_reports ("siteId","siteName",period,scenario,"trainDate",status,data,reports,"createdBy","createdByName","createdAt","updatedAt","submittedAt")
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12) RETURNING ${drillLight}`,
+      [siteId, (sr.rows[0] && sr.rows[0].name) || '', drillPeriodOf(b.trainDate), parseInt(b.scenario) || null, String(b.trainDate || '').slice(0, 10),
+       status, JSON.stringify(b.data || {}), JSON.stringify(b.reports || {}), req.session.uid, (me.rows[0] && me.rows[0].name) || '', now, status === 'submitted' ? now : null]);
+    res.json({ item: r.rows[0] });
+  } catch (e) { console.error('POST /api/drill-reports', e.message); res.status(500).json({ error: e.message }); }
+});
+app.put('/api/drill-reports/:id', async (req, res) => {
+  if (deny(roleOf(req) !== 'viewer', res, '열람 전용 계정은 수정할 수 없습니다.')) return;
+  try {
+    const cur = await pool.query('SELECT * FROM drill_reports WHERE id=$1', [req.params.id]);
+    if (!cur.rowCount) return res.status(404).json({ error: '보고서를 찾을 수 없습니다.' });
+    const scope = await drillSiteScope(req);
+    if (scope && !scope.includes(Number(cur.rows[0].siteId))) return res.status(403).json({ error: '담당 사업장의 보고서만 수정할 수 있습니다.' });
+    const b = req.body || {};
+    const now = new Date().toISOString();
+    const sets = [], vals = [];
+    const add = (col, v) => { vals.push(v); sets.push(`"${col}" = $${vals.length}`); };
+    if (b.siteId !== undefined && parseInt(b.siteId)) {
+      const sid = parseInt(b.siteId);
+      if (scope && !scope.includes(sid)) return res.status(403).json({ error: '담당 사업장만 선택할 수 있습니다.' });
+      const sr = await pool.query('SELECT name FROM sites WHERE id=$1', [sid]);
+      add('siteId', sid); add('siteName', (sr.rows[0] && sr.rows[0].name) || '');
+    }
+    if (b.trainDate !== undefined) { add('trainDate', String(b.trainDate || '').slice(0, 10)); add('period', drillPeriodOf(b.trainDate)); }
+    if (b.scenario !== undefined) add('scenario', parseInt(b.scenario) || null);
+    if (b.data !== undefined) add('data', JSON.stringify(b.data || {}));
+    if (b.reports !== undefined) add('reports', JSON.stringify(b.reports || {}));
+    if (b.status !== undefined) {
+      const st = b.status === 'submitted' ? 'submitted' : 'draft';
+      add('status', st);
+      if (st === 'submitted' && !cur.rows[0].submittedAt) add('submittedAt', now);
+    }
+    add('updatedAt', now);
+    vals.push(req.params.id);
+    const r = await pool.query(`UPDATE drill_reports SET ${sets.join(', ')} WHERE id = $${vals.length} RETURNING ${drillLight}`, vals);
+    res.json({ item: r.rows[0] });
+  } catch (e) { console.error('PUT /api/drill-reports', e.message); res.status(500).json({ error: e.message }); }
+});
+app.delete('/api/drill-reports/:id', async (req, res) => {
+  if (deny(roleOf(req) !== 'viewer', res, '열람 전용 계정은 삭제할 수 없습니다.')) return;
+  try {
+    const cur = await pool.query('SELECT "siteId", status FROM drill_reports WHERE id=$1', [req.params.id]);
+    if (!cur.rowCount) return res.status(404).json({ error: '보고서를 찾을 수 없습니다.' });
+    const scope = await drillSiteScope(req);
+    if (scope && !scope.includes(Number(cur.rows[0].siteId))) return res.status(403).json({ error: '담당 사업장의 보고서만 삭제할 수 있습니다.' });
+    if (cur.rows[0].status === 'submitted' && !isAdminLevel(req)) return res.status(403).json({ error: '제출한 보고서는 관리자만 삭제할 수 있습니다.' });
+    await pool.query('DELETE FROM drill_reports WHERE id=$1', [req.params.id]);
     res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });

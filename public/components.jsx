@@ -366,7 +366,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     if (allowedMenus.has(window.WV_PERM_V2 || "perm:v2")) return allowedMenus.has(id);
     return legacy;
   };
-  const on = (n) => route.name === n;
+  const on = (n) => route.name === n || (n === "serious-disaster" && route.name === "drill-report");
   const can = D.can[role] || D.can["staff"];
   const roleColor = D.roles.find((r) => r.id === role)?.color;
   const hidden = new Set(Array.isArray(menuHidden) ? menuHidden : []);

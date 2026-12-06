@@ -50,3 +50,9 @@
 ## 업로드(Supabase Storage 'uploads' 버킷)
 - 큰 파일(>4MB)은 /api/upload-url 서명 URL로 브라우저가 Supabase에 직접 PUT(Vercel 4.5MB 우회).
 - 버킷 없으면 부팅 시 자동 생성(마커 uploads_bucket_ready_v3): public, 50MB, 모든 형식 허용.
+
+## 반기 대응훈련 보고서 (중대재해처벌법 대응)
+- 화면 `public/pages-drill-report.jsx`(route `drill-report`), 시나리오 13종 `public/drill-data.js`(비상대응 지침 별표 3~15, 연락처·실명 제외).
+- 테이블 `drill_reports`(사업장·반기·시나리오·상태·data JSON·상위보고일), API `/api/drill-reports`(현장 계정은 담당 사업장만, viewer는 쓰기 불가).
+- 작성 표시: 미작성 노란색, 작성 완료 연두색 체크. 보관함(사업장) + 사업장별 제출 현황(본사, 엑셀 내려받기) + 인쇄/PDF + 참석자 서명부 출력.
+- 목표시간 = 선택한 시나리오의 지침 조치 시간(단계별). 심혈관계(별표 12)는 반기 1회 자체 산재 대응훈련으로 집계.
