@@ -1168,13 +1168,13 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   const MOVES = (menuMoves && typeof menuMoves === "object") ? menuMoves : {};
   const FXP = window.WV_FIXED_PARENT || {};
   const FXL = window.WV_FIXED_LABEL || {};
-  const MOVE_TARGETS = window.WV_MOVE_TARGETS || ["grp-ihaeng", "grp-data", "grp-sago", "grp-admin"];
+  const MOVE_TARGETS = window.WV_MOVE_TARGETS || ["grp-site", "grp-data", "grp-law", "grp-admin"];
   const parentOfChild = (id) => MOVES[id] || FXP[id];
   const [childDrag, setChildDrag] = React.useState(null);     // { id } 드래그 중인 하위 항목
   const [childOverTop, setChildOverTop] = React.useState(null);
   const moveChild = async (childId, toTop) => {
     if (!FXP[childId]) return;                                 // 옮길 수 없는 항목(카테고리 등)
-    if (toTop !== "top" && !MOVE_TARGETS.includes(toTop)) { alert("이 메뉴에는 하위 항목을 넣을 수 없어요.\n(이행·법령 / 안전보건 자료 / 사고·재해 / 관리 메뉴로만 옮길 수 있습니다)"); return; }
+    if (toTop !== "top" && !MOVE_TARGETS.includes(toTop)) { alert("이 메뉴에는 하위 항목을 넣을 수 없어요.\n(사업장관리 / 안전보건자료실 / 법령 / 관리 메뉴로만 옮길 수 있습니다)"); return; }
     if (parentOfChild(childId) === toTop) return;             // 이미 그 메뉴에 있음
     const next = { ...MOVES };
     if (toTop === FXP[childId]) delete next[childId]; else next[childId] = toTop;
@@ -1269,7 +1269,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
     const topDefs = Object.keys(FXP).filter(id => parentOfChild(id) === "top")
       .map(id => ({ id: "fx:" + id, itemId: id, label: FXL[id] || id, icon: "doc", fxTop: true }));
     const out = [];
-    base.forEach(m => { if (m.id === "grp-admin") out.push(...topDefs); out.push(m); if (m.id === "grp-ihaeng") out.push(...promoDefs); });
+    base.forEach(m => { if (m.id === "grp-admin") out.push(...topDefs); out.push(m); if (m.id === "grp-sd") out.push(...promoDefs); });
     return out;
   }, [cats, promotedCats, menuMoves]);
   React.useEffect(() => {

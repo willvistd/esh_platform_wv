@@ -2178,6 +2178,32 @@ async function initDB() {
     }
   } catch (e) { console.error('사업장 관리 상단 메뉴 설정 실패:', e); }
 
+  // ── 상단 메뉴 구조 개편(1회): 홈 · 사업장관리 · 중대재해처벌법 대응 · 위험성평가 · 안전보건교육 · MSDS · 안전보건자료실 · 법령 · 관리 ──
+  try {
+    const done = await pool.query("SELECT 1 FROM app_settings WHERE key='menu_restructure_20261206_v1'");
+    if (done.rowCount === 0) {
+      const put = async (key, val) => {
+        const v = JSON.stringify(val);
+        const u = await pool.query('UPDATE app_settings SET value=$2 WHERE key=$1', [key, v]);
+        if (u.rowCount === 0) await pool.query('INSERT INTO app_settings (key, value) VALUES ($1, $2)', [key, v]);
+      };
+      // 이동 설정 초기화(예전 그룹이 사라지므로) · 상단 순서 · 상단 카테고리
+      await put('menu_moves', {});
+      await put('menu_order', ['dashboard', 'grp-site', 'grp-sd', 'pcat:risk-assessment', 'pcat:training', 'pcat:msds', 'grp-data', 'grp-law', 'grp-admin']);
+      await put('promoted_cats', ['risk-assessment', 'training', 'msds']);
+      // 위험성평가 하위메뉴에서 '사업개시일자 찾기'·'현장점검 보고서'는 사업장관리로 이동
+      const sm = await pool.query("SELECT value FROM app_settings WHERE key='submenus'");
+      if (sm.rowCount) {
+        let cfg = {}; try { cfg = JSON.parse(sm.rows[0].value) || {}; } catch (e) { cfg = {}; }
+        if (Array.isArray(cfg['risk-assessment'])) {
+          cfg['risk-assessment'] = cfg['risk-assessment'].filter(it => !(it && it.kind === 'tool' && ['site-opendate', 'field-insp'].includes(it.toolKey)));
+          await put('submenus', cfg);
+        }
+      }
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('menu_restructure_20261206_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) { console.error('상단 메뉴 구조 개편 마이그레이션 실패:', e); }
+
   console.log('DB 초기화 완료!');
 }
 

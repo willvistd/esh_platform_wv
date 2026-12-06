@@ -7,31 +7,42 @@
 //   owner: "site"(사업장 작성) | "hq"(본사 제공)
 //   route: 작성/보기 화면 route 이름(아직 없으면 ready:false → '준비 중')
 const SD_DOCS = [
-  { id: "goal-policy",   name: "안전보건 목표 및 경영방침",        owner: "hq",   icon: "shield",     ready: false,
+  { id: "goal-policy",   no: "3.3.1",  short: "안전보건 목표 및 경영방침", name: "안전보건 목표 및 경영방침 (시행령 제4조 제1호)", owner: "hq", icon: "shield", ready: false,
     desc: "전사 안전보건 목표와 경영방침. 본사에서 제공합니다." },
-  { id: "dedicated-org", name: "안전보건 전담조직 설치",           owner: "hq",   icon: "users",      ready: false,
+  { id: "dedicated-org", no: "3.3.2",  short: "안전보건 전담조직의 구성", name: "안전보건 전담조직의 구성 (시행령 제4조 제2호)", owner: "hq", icon: "users", ready: false,
     desc: "안전보건 전담조직 구성 자료. 본사에서 제공합니다." },
-  { id: "law-check",     name: "안전보건 관계법령 이행여부 점검",   owner: "site", icon: "check-square", ready: false,
-    desc: "본사가 제공하는 체크리스트로 사업장이 이행 여부를 점검·작성합니다." },
-  { id: "manual",        name: "중대재해 대비·대응 매뉴얼",         owner: "hq",   icon: "book",       ready: false, siteEdit: true,
-    desc: "본사 제공 매뉴얼. 조직도·작성자·작성일자·비상연락망만 사업장에서 입력하면 본문에 자동 반영됩니다." },
-  { id: "drill-report",  name: "반기 대응훈련 보고서",             owner: "site", icon: "alert",      ready: true, route: "drill-report", cycle: "반기 1회",
-    desc: "시나리오(13종)를 고르면 단계별 조치·전파 문구와 목표시간이 채워집니다. 사업장은 조직·훈련일시·장소·측정시간·사진(4장)만 입력하고, 저장하면 본사가 사업장별로 모아 봅니다." },
-  { id: "budget",        name: "산업안전보건비용 예산",            owner: "site", icon: "chart",      ready: false, cycle: "연 1회",
+  { id: "hazard-process", no: "3.3.3", short: "유해위험요인 확인 및 개선 업무절차 마련", name: "유해위험요인 확인 및 개선 업무절차의 마련", owner: "site", icon: "alert", ready: true, nav: { name: "sd-hazard" }, cycle: "반기 1회",
+    desc: "산업안전보건법상 위험성평가를 실시하면 이 의무를 이행한 것으로 갈음할 수 있습니다. 안내문을 확인하고 위험성평가로 이동하세요." },
+  { id: "budget",        no: "3.3.4",  short: "인력·시설·장비 및 예산의 편성과 집행", name: "인력 · 시설 · 장비 및 예산의 편성과 집행", owner: "site", icon: "chart", ready: false, cycle: "연 1회",
     desc: "사업장 산출내역서를 바탕으로 예산을 작성합니다. 최초 작성 후 집행 실적 증빙을 기록해 두면 좋습니다." },
-  { id: "manager-eval",  name: "안전보건관리책임자 등 평가 관리",   owner: "hq",   icon: "doc",        ready: false,
-    desc: "안전보건관리책임자 등에 대한 평가 자료. 본사에서 제공합니다." },
+  { id: "manager-eval",  no: "3.3.5",  short: "안전보건관리책임자등의 권한 부여와 평가", name: "안전보건관리책임자 등의 권한 부여와 평가", owner: "hq", icon: "doc", ready: false, cycle: "반기 1회",
+    desc: "안전보건관리책임자 등에 대한 권한 부여와 평가 자료. 본사에서 제공합니다." },
+  { id: "expert-staff",  no: "3.3.6",  short: "안전보건 전문인력의 배치", name: "안전보건 전문인력의 배치", owner: "hq", icon: "users", ready: false,
+    desc: "안전보건 전문인력 배치 현황. 본사에서 제공합니다." },
+  { id: "worker-opinion", no: "3.3.7", short: "종사자 의견 청취 절차의 마련", name: "종사자 의견 청취 절차의 마련", owner: "site", icon: "inbox", ready: true, nav: { name: "category", id: "worker-feedback" }, cycle: "반기 1회",
+    desc: "종사자 의견 청취 자료를 확인하고 반기마다 청취 결과를 남깁니다." },
+  { id: "drill-report",  no: "3.3.8",  short: "중대산업재해 대응 매뉴얼의 마련", name: "중대산업재해 대응 매뉴얼의 마련 · 반기 대응훈련 보고서", owner: "site", icon: "alert", ready: true, nav: { name: "drill-report" }, cycle: "반기 1회",
+    desc: "본사 제공 매뉴얼(조직도·작성자·작성일자·비상연락망만 사업장 입력)과, 시나리오 13종으로 작성하는 반기 대응훈련 보고서입니다. 저장하면 본사가 사업장별로 모아 봅니다." },
+  { id: "contracting",   no: "3.3.9",  short: "도급·용역·위탁 시 기준과 절차의 마련", name: "도급 · 용역 · 위탁 시 기준과 절차의 마련", owner: "hq", icon: "doc", ready: false, cycle: "반기 1회",
+    desc: "도급·용역·위탁 시 안전보건 확보 기준과 절차. 본사에서 제공합니다." },
+  { id: "law-check",     no: "3.3.10", short: "안전보건 관계법령 이행여부 점검", name: "안전보건 관계법령 이행여부 점검", owner: "site", icon: "check-square", ready: false, cycle: "반기 1회",
+    desc: "본사가 제공하는 체크리스트로 사업장이 이행 여부를 점검·작성합니다." },
 ];
+// 상단 메뉴(중대재해처벌법 대응 > 대응 서류)가 같은 목록을 씀
+window.WV_SD_DOCS = SD_DOCS;
 
 const SD_SETTINGS_KEY = "serious_disaster_docs";
 
-function SeriousDisasterHub({ onNav, currentUser }) {
+function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
   const canEdit = ["admin", "safety", "ceo", "hs_chief"].includes(currentUser && currentUser.role);
   const [over, setOver] = React.useState({});       // { id: {name, desc, cycle} }
   const [sel, setSel] = React.useState(null);        // 상세 팝업 대상 id
   const [editing, setEditing] = React.useState(false);
   const [form, setForm] = React.useState({ name: "", desc: "", cycle: "" });
   const [saving, setSaving] = React.useState(false);
+
+  // 상단 메뉴에서 특정 서류를 눌러 들어온 경우 바로 그 서류 안내를 연다
+  React.useEffect(() => { if (initialDoc) { setSel(initialDoc); setEditing(false); } }, [initialDoc]);
 
   // 저장된 수정값 로드
   React.useEffect(() => {
@@ -48,8 +59,6 @@ function SeriousDisasterHub({ onNav, currentUser }) {
   const docById = (id) => docs.find(d => d.id === id);
   const current = sel ? docById(sel) : null;
 
-  const siteDocs = docs.filter(d => d.owner === "site");
-  const hqDocs = docs.filter(d => d.owner === "hq");
 
   const openDoc = (d) => { setSel(d.id); setEditing(false); };
   const startEdit = () => { setForm({ name: current.name || "", desc: current.desc || "", cycle: current.cycle || "" }); setEditing(true); };
@@ -92,7 +101,7 @@ function SeriousDisasterHub({ onNav, currentUser }) {
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 4 }}>
-          <span style={{ fontWeight: 700, fontSize: 15 }}>{d.name}</span>
+          <span style={{ fontWeight: 700, fontSize: 15 }}><span style={{ color: "var(--fg-4)", fontWeight: 600, marginRight: 6 }}>{d.no}</span>{d.name}</span>
           <OwnerBadge owner={d.owner} />
           {d.cycle && <span style={{ fontSize: 11, color: "var(--fg-3)", background: "var(--bg-sunk)", border: "1px solid var(--line)", borderRadius: 999, padding: "2px 8px" }}>{d.cycle}</span>}
         </div>
@@ -120,12 +129,11 @@ function SeriousDisasterHub({ onNav, currentUser }) {
     <div className="content" style={{ maxWidth: 820 }}>
       <h1 className="content-title">중대재해처벌법 대응</h1>
       <p className="meta" style={{ marginTop: 4, marginBottom: 22 }}>
-        중대재해처벌법 대응 서류를 한 곳에서 관리합니다. <b>작성 필요</b> 서류는 사업장에서 직접 작성하고, <b>본사 제공</b> 서류는 본사 자료를 확인하세요.
+        중대재해처벌법 대응 서류를 한 화면에서 모아 봅니다. <b>작성 필요</b> 서류는 사업장에서 직접 작성하고, <b>본사 제공</b> 서류는 본사 자료를 확인하세요.
         {canEdit && <span style={{ color: "var(--fg-4)" }}> · 서류를 누르면 설명을 수정할 수 있습니다.</span>}
       </p>
 
-      <Section title="사업장에서 작성" hint="사업장이 직접 작성·제출하는 서류" list={siteDocs} />
-      <Section title="본사 제공" hint="본사에서 내려주는 자료 (확인·활용)" list={hqDocs} />
+      <Section title="중대재해처벌법 대응 서류" hint="시행령 제4조 항목별 · 누르면 개별 화면으로 이동합니다" list={docs} />
 
       {current && (
         <div onClick={() => setSel(null)}
@@ -178,8 +186,8 @@ function SeriousDisasterHub({ onNav, currentUser }) {
                 ) : (
                   <>
                     <button className="btn btn-secondary" onClick={() => setSel(null)}>닫기</button>
-                    {current.ready && current.route
-                      ? <button className="btn btn-primary" onClick={() => { const r = current.route; setSel(null); onNav({ name: r }); }}>
+                    {current.ready && (current.nav || current.route)
+                      ? <button className="btn btn-primary" onClick={() => { const r = current.nav || { name: current.route }; setSel(null); onNav(r); }}>
                           {current.owner === "site" ? "작성하기" : "열기"}
                         </button>
                       : <button className="btn btn-primary" disabled style={{ opacity: 0.55, cursor: "default" }}>작성 화면 준비 중</button>}
@@ -199,4 +207,102 @@ function SeriousDisasterHub({ onNav, currentUser }) {
   );
 }
 
-Object.assign(window, { SeriousDisasterHub });
+
+
+// ─────────────────────────────────────────────────────────
+// 3.1 중대재해처벌법이란? (안내 화면)
+// ─────────────────────────────────────────────────────────
+function SdIntroView({ onNav }) {
+  const box = { background: "var(--bg-elev)", border: "1px solid var(--line)", borderRadius: "var(--r-md)", padding: "16px 20px", marginBottom: 12, boxShadow: "var(--shadow)" };
+  const h = { fontSize: 15, fontWeight: 800, margin: "0 0 8px" };
+  const p = { fontSize: 13.5, lineHeight: 1.75, color: "var(--fg-2)", margin: "0 0 4px" };
+  const li = { fontSize: 13.5, lineHeight: 1.75, color: "var(--fg-2)" };
+  return (
+    <div className="content" style={{ maxWidth: 860 }}>
+      <h1 className="content-title">중대재해처벌법이란?</h1>
+      <p className="meta" style={{ marginTop: 4, marginBottom: 18 }}>사업주와 경영책임자가 안전·보건 확보 의무를 다하지 않아 중대재해가 발생하면 처벌하는 법입니다. 아래는 핵심만 쉽게 정리한 안내이며, 정확한 내용은 법령 원문과 고용노동부 해설서를 함께 확인하세요.</p>
+
+      <div style={box}>
+        <h2 style={h}>어떤 법인가요?</h2>
+        <p style={p}>사업(장)에서 중대산업재해가 발생했을 때, 안전보건 확보 의무를 다하지 않은 사업주 또는 경영책임자 등을 처벌하는 법입니다. 상시근로자 5인 이상 사업장에 적용되며(2024. 1. 27.부터 50인 미만 사업장까지 확대), 5인 미만 사업장은 적용 대상이 아닙니다.</p>
+      </div>
+
+      <div style={box}>
+        <h2 style={h}>중대산업재해란?</h2>
+        <ul style={{ margin: 0, paddingLeft: 20 }}>
+          <li style={li}>사망자가 1명 이상 발생한 재해</li>
+          <li style={li}>같은 사고로 6개월 이상 치료가 필요한 부상자가 2명 이상 발생한 재해</li>
+          <li style={li}>같은 유해요인으로 급성중독 등 직업성 질병자가 1년 이내에 3명 이상 발생한 재해</li>
+        </ul>
+      </div>
+
+      <div style={box}>
+        <h2 style={h}>사업주·경영책임자가 해야 할 일 (안전보건 확보 의무)</h2>
+        <ul style={{ margin: 0, paddingLeft: 20 }}>
+          <li style={li}>안전보건관리체계의 구축과 이행: 목표·경영방침, 전담조직, 유해위험요인 확인·개선, 예산, 책임자 권한과 평가, 전문인력 배치, 종사자 의견 청취, 중대산업재해 대응 매뉴얼, 도급·용역·위탁 시 기준과 절차</li>
+          <li style={li}>재발방지 대책의 수립과 이행</li>
+          <li style={li}>중앙행정기관·지방자치단체의 시정명령 이행</li>
+          <li style={li}>안전보건 관계 법령에 따른 의무 이행 점검(반기 1회 이상)</li>
+        </ul>
+        <p style={{ ...p, marginTop: 8 }}>위 항목별로 사업장이 해야 할 서류와 기록은 「중대재해처벌법 대응 서류」에서 한눈에 볼 수 있습니다.</p>
+      </div>
+
+      <div style={box}>
+        <h2 style={h}>처벌과 책임</h2>
+        <ul style={{ margin: 0, paddingLeft: 20 }}>
+          <li style={li}>사망사고: 사업주·경영책임자 1년 이상 징역 또는 10억 원 이하 벌금 (법인은 50억 원 이하 벌금)</li>
+          <li style={li}>부상·질병 등 중대산업재해: 7년 이하 징역 또는 1억 원 이하 벌금 (법인은 10억 원 이하 벌금)</li>
+          <li style={li}>고의·중과실로 사고가 난 경우 손해액의 5배 이내 징벌적 손해배상 책임</li>
+        </ul>
+      </div>
+
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 16 }}>
+        <button className="btn btn-primary" onClick={() => onNav({ name: "serious-disaster" })}>중대재해처벌법 대응 서류 보기</button>
+        <button className="btn btn-secondary" onClick={() => onNav({ name: "legal-checker", tab: "search" })}>법령 검색에서 원문 확인</button>
+        <button className="btn btn-secondary" onClick={() => onNav({ name: "legal-checker", tab: "checker" })}>우리 사업장 법적의무 판정</button>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────
+// 3.3.3 유해위험요인 확인 및 개선 업무절차 마련 (반기 1회) 안내
+// ─────────────────────────────────────────────────────────
+function SdHazardGuideView({ onNav }) {
+  const box = { background: "var(--bg-elev)", border: "1px solid var(--line)", borderRadius: "var(--r-md)", padding: "16px 20px", marginBottom: 12, boxShadow: "var(--shadow)" };
+  const h = { fontSize: 15, fontWeight: 800, margin: "0 0 8px" };
+  const li = { fontSize: 13.5, lineHeight: 1.75, color: "var(--fg-2)" };
+  return (
+    <div className="content" style={{ maxWidth: 860 }}>
+      <div style={{ fontSize: 12.5, color: "var(--fg-3)", cursor: "pointer", marginBottom: 6 }} onClick={() => onNav({ name: "serious-disaster" })}>← 중대재해처벌법 대응 서류</div>
+      <h1 className="content-title">유해위험요인 확인 및 개선 업무절차의 마련</h1>
+      <p className="meta" style={{ marginTop: 4, marginBottom: 18 }}>3.3.3 · 반기 1회</p>
+
+      <div style={{ ...box, background: "rgba(22,163,74,.08)", border: "1px solid rgba(22,163,74,.4)" }}>
+        <h2 style={{ ...h, color: "#15803d" }}>✓ 위험성평가를 실시하면 갈음할 수 있습니다</h2>
+        <p style={{ fontSize: 13.5, lineHeight: 1.75, color: "var(--fg-2)", margin: 0 }}>
+          산업안전보건법 제36조에 따른 위험성평가를 실시하고 그 결과에 따라 개선 조치를 하면, 중대재해처벌법상 「유해위험요인 확인 및 개선 업무절차」를 마련해 이행한 것으로 볼 수 있습니다.
+          별도의 새 서류를 만들 필요 없이 위험성평가 서류를 작성하세요.
+        </p>
+      </div>
+
+      <div style={box}>
+        <h2 style={h}>사업장에서 할 일</h2>
+        <ol style={{ margin: 0, paddingLeft: 20 }}>
+          <li style={li}>위험성평가 서류를 작성합니다. (정기·수시 평가 모두 인정)</li>
+          <li style={li}>평가에서 나온 위험요인의 개선 조치를 하고 결과를 기록합니다.</li>
+          <li style={li}>반기마다 한 번, 개선 조치가 제대로 이행되고 있는지 점검합니다.</li>
+          <li style={li}>작업 방법이 바뀌거나 사고가 난 경우에는 수시로 다시 평가합니다.</li>
+        </ol>
+      </div>
+
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button className="btn btn-primary" onClick={() => onNav({ name: "risk-assessment" })}>위험성평가 서류 작성으로 이동</button>
+        <button className="btn btn-secondary" onClick={() => onNav({ name: "risk-guide" })}>위험성평가란?</button>
+        <button className="btn btn-secondary" onClick={() => onNav({ name: "serious-disaster" })}>목록으로</button>
+      </div>
+    </div>
+  );
+}
+
+Object.assign(window, { SeriousDisasterHub, SdIntroView, SdHazardGuideView });

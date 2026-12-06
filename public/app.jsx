@@ -1581,11 +1581,15 @@ function App() {
         ) : route.name === "safety-board" ? (
           <SafetyBoardView onNav={onNav} currentUser={currentUser} />
         ) : route.name === "serious-disaster" ? (
-          <SeriousDisasterHub onNav={onNav} currentUser={currentUser} />
+          <SeriousDisasterHub onNav={onNav} currentUser={currentUser} initialDoc={route.doc} />
+        ) : route.name === "sd-intro" ? (
+          <SdIntroView onNav={onNav} />
+        ) : route.name === "sd-hazard" ? (
+          <SdHazardGuideView onNav={onNav} />
         ) : route.name === "drill-report" ? (
           <DrillReportView onNav={onNav} currentUser={currentUser} />
         ) : route.name === "legal-checker" ? (
-          <LegalCheckerView onNav={onNav} currentUser={currentUser} initialLawQuery={route.lawQuery || ""} />
+          <LegalCheckerView key={(route.tab || "checker") + (route.lawQuery || "")} onNav={onNav} currentUser={currentUser} initialLawQuery={route.lawQuery || ""} initialTab={route.tab} />
         ) : route.name === "risk-rule" ? (
           <RiskRuleView onNav={onNav} role={role} />
         ) : route.name === "risk-guide" ? (
