@@ -101,7 +101,7 @@ function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 4 }}>
-          <span style={{ fontWeight: 700, fontSize: 15 }}><span style={{ color: "var(--fg-4)", fontWeight: 600, marginRight: 6 }}>{d.no}</span>{d.name}</span>
+          <span style={{ fontWeight: 700, fontSize: 15 }}>{d.name}</span>
           <OwnerBadge owner={d.owner} />
           {d.cycle && <span style={{ fontSize: 11, color: "var(--fg-3)", background: "var(--bg-sunk)", border: "1px solid var(--line)", borderRadius: 999, padding: "2px 8px" }}>{d.cycle}</span>}
         </div>
@@ -276,7 +276,7 @@ function SdHazardGuideView({ onNav }) {
     <div className="content" style={{ maxWidth: 860 }}>
       <div style={{ fontSize: 12.5, color: "var(--fg-3)", cursor: "pointer", marginBottom: 6 }} onClick={() => onNav({ name: "serious-disaster" })}>← 중대재해처벌법 대응 서류</div>
       <h1 className="content-title">유해위험요인 확인 및 개선 업무절차의 마련</h1>
-      <p className="meta" style={{ marginTop: 4, marginBottom: 18 }}>3.3.3 · 반기 1회</p>
+      <p className="meta" style={{ marginTop: 4, marginBottom: 18 }}>반기 1회</p>
 
       <div style={{ ...box, background: "rgba(22,163,74,.08)", border: "1px solid rgba(22,163,74,.4)" }}>
         <h2 style={{ ...h, color: "#15803d" }}>✓ 위험성평가를 실시하면 갈음할 수 있습니다</h2>
