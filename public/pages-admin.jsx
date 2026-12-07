@@ -613,15 +613,19 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
           background: var(--bg-elev); border: 1px solid var(--line);
           border-radius: 12px; overflow: auto;
           margin-bottom: 28px;
+          max-height: 66vh;
         }
+        .cmx-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--bg-elev); position: sticky; top: 0; left: 0; z-index: 4; }
+        .cmx-bar input[type=text] { padding: 5px 9px; border: 1px solid var(--line); border-radius: 7px; font-size: 12.5px; width: 150px; background: var(--bg-elev); color: var(--fg); }
+        .cmx-bar label { font-size: 12.5px; display: inline-flex; gap: 5px; align-items: center; cursor: pointer; color: var(--fg-2); }
         .cmx {
           display: grid;
           font-size: 12.5px;
-          min-width: 720px;
+          min-width: 560px;
         }
         .cmx-row { display: contents; }
         .cmx-cell, .cmx-th, .cmx-row-hd {
-          padding: 12px 14px;
+          padding: 5px 10px;
           border-right: 1px solid var(--line-2);
           border-bottom: 1px solid var(--line-2);
           display: flex; align-items: center; gap: 8px;
@@ -631,8 +635,8 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
           font-weight: 700; font-size: 11px;
           text-transform: uppercase; letter-spacing: 0.04em;
           position: sticky; top: 0; z-index: 2;
-          flex-direction: column; align-items: flex-start; gap: 2px;
-          padding: 12px 14px;
+          flex-direction: row; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; text-align: center;
+          padding: 6px 8px; top: 41px;
         }
         .cmx-th-main { color: var(--fg); font-size: 12.5px; font-weight: 700; text-transform: none; letter-spacing: 0; }
         .cmx-th-sub { font-size: 10px; color: var(--fg-4); font-weight: 500; text-transform: none; letter-spacing: 0; }
@@ -640,7 +644,7 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
           background: var(--bg-sunk); font-weight: 700;
           position: sticky; left: 0; z-index: 1;
           color: var(--fg);
-          flex-direction: column; align-items: flex-start; gap: 2px;
+          flex-direction: row; align-items: center; gap: 7px;
         }
         .cmx-row-hd .cmx-hq-chip {
           font-size: 9.5px; padding: 1px 6px; border-radius: 3px;
@@ -652,7 +656,7 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
           cursor: pointer; transition: background .15s;
           font-weight: 700; font-size: 14px;
           justify-content: center; align-items: center;
-          min-height: 56px;
+          min-height: 30px;
           background: var(--bg-elev);
         }
         .cmx-cell:hover { background: var(--bg-sunk); }
@@ -740,7 +744,12 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
 
 // ─── 사업장 × 이행항목 매트릭스
 const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick }) => {
-  const filteredSites = sites.filter(s => hqFilter === "전체" || String(s.hqId) === String(hqFilter));
+  const [mq, setMq] = React.useState("");
+  const [onlyMissing, setOnlyMissing] = React.useState(false);
+  const filteredSites = sites
+    .filter(s => hqFilter === "전체" || String(s.hqId) === String(hqFilter))
+    .filter(s => !mq.trim() || String(s.사업장명 || "").toLowerCase().includes(mq.trim().toLowerCase()))
+    .filter(s => !onlyMissing || COMPLIANCE_ITEMS.some(it => (compliance[`${s.id}__${it.key}`]?.status || "missing") !== "submitted"));
   if (filteredSites.length === 0) {
     return (
       <div className="cmx-wrap">
@@ -753,22 +762,28 @@ const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick }) => 
   }
 
   const colCount = COMPLIANCE_ITEMS.length + 1;
-  const gridCols = `220px repeat(${COMPLIANCE_ITEMS.length}, minmax(120px, 1fr))`;
+  const gridCols = `minmax(170px, 230px) repeat(${COMPLIANCE_ITEMS.length}, minmax(76px, 1fr))`;
 
   return (
     <div className="cmx-wrap">
+      <div className="cmx-bar">
+        <input type="text" placeholder="사업장 검색" value={mq} onChange={e => setMq(e.target.value)} />
+        <label><input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)} />미제출 있는 곳만</label>
+        <span style={{ fontSize: 12, color: "var(--fg-3)" }}>{filteredSites.length}개 사업장</span>
+        <span style={{ marginLeft: "auto", display: "inline-flex", gap: 12, fontSize: 12, color: "var(--fg-3)" }}>
+          <span><span style={{ width: 10, height: 10, borderRadius: "50%", display: "inline-block", marginRight: 5, verticalAlign: "-1px", boxSizing: "border-box", background: "var(--success)", border: "none" }} />완료</span><span><span style={{ width: 10, height: 10, borderRadius: "50%", display: "inline-block", marginRight: 5, verticalAlign: "-1px", boxSizing: "border-box", background: "var(--warning)", border: "none" }} />진행 중</span><span><span style={{ width: 10, height: 10, borderRadius: "50%", display: "inline-block", marginRight: 5, verticalAlign: "-1px", boxSizing: "border-box", background: "transparent", border: "2px solid var(--danger)" }} />미제출</span>
+        </span>
+      </div>
       <div className="cmx" style={{ gridTemplateColumns: gridCols }}>
         {/* 헤더 row */}
-        <div className="cmx-th">
+        <div className="cmx-th" style={{ justifyContent: "flex-start" }}>
           <span className="cmx-th-main">사업장</span>
-          <span className="cmx-th-sub">전체 {filteredSites.length}개</span>
         </div>
         {COMPLIANCE_ITEMS.map(item => (
-          <div key={item.key} className="cmx-th">
-            <span className="cmx-th-main" style={{ color: item.color }}>
-              {item.label}{item.sub && <span style={{ fontSize: 10.5, marginLeft: 4, opacity: .8 }}>({item.sub})</span>}
+          <div key={item.key} className="cmx-th" title={item.cycle + (item.note ? " · " + item.note : "")}>
+            <span className="cmx-th-main" style={{ color: item.color, fontSize: 12 }}>
+              {item.label}{item.sub && <span style={{ fontSize: 10.5, marginLeft: 3, opacity: .8 }}>({item.sub})</span>}
             </span>
-            <span className="cmx-th-sub">{item.cycle}</span>
           </div>
         ))}
 
@@ -794,24 +809,9 @@ const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick }) => 
                       : status === "in-progress" ? `진행 중 · ${cell.submitter || ""}`
                       : "미제출 — 클릭하여 제출"
                     }>
-                    {status === "submitted" && (
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                        <span style={{ fontSize: 20 }}>●</span>
-                        <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.04 }}>완료</span>
-                      </span>
-                    )}
-                    {status === "in-progress" && (
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                        <span style={{ fontSize: 20 }}>◐</span>
-                        <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.04 }}>진행 중</span>
-                      </span>
-                    )}
-                    {status === "missing" && (
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                        <span style={{ fontSize: 20 }}>○</span>
-                        <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.04 }}>미제출</span>
-                      </span>
-                    )}
+                    <span style={{ width: 12, height: 12, borderRadius: "50%", display: "inline-block", boxSizing: "border-box",
+                      background: status === "submitted" ? "var(--success)" : status === "in-progress" ? "var(--warning)" : "transparent",
+                      border: status === "missing" ? "2px solid var(--danger)" : "none" }} />
                   </div>
                 );
               })}
@@ -819,12 +819,7 @@ const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick }) => 
           );
         })}
       </div>
-      <div className="cmx-legend">
-        <span className="cmx-legend-item"><span className="cmx-legend-dot" style={{ background: "var(--success)" }} /> 제출 완료</span>
-        <span className="cmx-legend-item"><span className="cmx-legend-dot" style={{ background: "var(--warning)" }} /> 진행 중</span>
-        <span className="cmx-legend-item"><span className="cmx-legend-dot" style={{ background: "var(--fg-4)" }} /> 미제출</span>
-        <span style={{ marginLeft: "auto", color: "var(--fg-4)", fontSize: 11 }}>* 셀 클릭으로 상세 보기 또는 제출</span>
-      </div>
+      <div className="cmx-legend"><span style={{ color: "var(--fg-4)", fontSize: 11 }}>* 칸을 누르면 상세 보기 또는 제출 · 항목 이름에 마우스를 올리면 제출 주기가 보입니다</span></div>
     </div>
   );
 };

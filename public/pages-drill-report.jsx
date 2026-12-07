@@ -559,7 +559,7 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
         </div>
       </div>
 
-      <div className="dr-rule"><b>비상대응 지침</b> · 반기 1회 이상 정기 훈련을 실시하고 <b>측정시간·사진</b>을 기록·보존합니다. 훈련 후 성과를 평가해 <b>안전보건관리책임자</b>에게 보고하고 <b>산업안전보건위원회·노사협의회</b>에도 보고합니다.</div>
+      <div className="dr-rule">중대산업재해가 발생하거나 발생할 급박한 위험이 있을 경우를 대비하여 매뉴얼을 마련하고, 해당 매뉴얼에 따라 조치하는지를 반기 1회 이상 점검합니다.</div>
 
       <div className="dr-card" style={{ padding: "14px 18px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -978,7 +978,7 @@ function DrillReportView({ onNav, currentUser }) {
       </div>
 
       <div className="dr-chips">{chipFor(nowY + (new Date().getMonth() < 6 ? "-H1" : "-H2"))}{chipFor(new Date().getMonth() < 6 ? (nowY - 1) + "-H2" : nowY + "-H1")}</div>
-      <div className="dr-rule"><b>비상대응 지침</b> · 반기 1회 이상 훈련을 실시하고 측정시간·사진을 보존합니다. 훈련 후 성과를 평가해 안전보건관리책임자, 산업안전보건위원회, 노사협의회에 보고합니다.</div>
+      <div className="dr-rule">중대산업재해가 발생하거나 발생할 급박한 위험이 있을 경우를 대비하여 매뉴얼을 마련하고, 해당 매뉴얼에 따라 조치하는지를 반기 1회 이상 점검합니다.</div>
       {loadErr && <div className="dr-rule" style={{ background: "rgba(220,38,38,.08)", borderColor: "rgba(220,38,38,.3)", color: "#b91c1c" }}>보고서 목록을 불러오지 못했습니다. ({loadErr}) 잠시 후 새로고침해 주세요.</div>}
 
       <div className="dr-card">
