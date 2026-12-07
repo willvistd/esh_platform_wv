@@ -819,7 +819,7 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
 // ───────────────────────── 보관함 + 본사 현황 ─────────────────────────
 function DrillReportView({ onNav, currentUser }) {
   const role = currentUser && currentUser.role;
-  const canWrite = role !== "viewer";
+  const canWrite = role !== "viewer" && role !== "exec";   // 열람 전용·임원은 보기만
   const isAdmin = DR_ADMIN_ROLES.includes(role);
   const [sites, setSites] = React.useState([]);
   const [hqs, setHqs] = React.useState([]);
@@ -853,7 +853,7 @@ function DrillReportView({ onNav, currentUser }) {
     return sites.filter(s => ids.has(String(s.id)) && !/종료|inactive|비활/.test(String(s["상태"] || s.status || "")));
   }, [sites, hqs, currentUser]);
   const accessIds = React.useMemo(() => new Set(((window.WV_PERMS && window.WV_PERMS.getAccessibleSiteIds(currentUser, sites, hqs)) || []).map(String)), [sites, hqs, currentUser]);
-  const multi = isAdmin || mySites.length > 1;
+  const multi = isAdmin || role === "exec" || mySites.length > 1;
   const siteName = (s) => s ? (s["사업장명"] || s.name || "") : "";
   const siteById = (id) => sites.find(s => String(s.id) === String(id));
 

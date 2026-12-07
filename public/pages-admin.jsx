@@ -1869,8 +1869,10 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
 // ─── 사용자 권한 관리 (관리자) — 전체 계정 목록 + 필터 + 휴면/만료/연장
 // ─── 엑셀로 계정 일괄 등록 (시스템 관리자) — 그룹웨어 ID를 아이디로, 초기 비밀번호는 입력한 값 ───
 //   엑셀은 브라우저에서만 읽고(서버·저장소에 올라가지 않음), 확인 후 '등록'을 누르면 계정만 만든다.
-const BULK_ROLES = [["ceo", "대표자"], ["hs_chief", "안전보건관리책임자"], ["safety", "안전관리자"], ["manager", "팀장"], ["staff", "팀 공용"], ["biz_manager", "사업 담당자"], ["site_manager", "현장대리인"], ["viewer", "열람 전용"]];
-const bulkRoleByPos = (pos) => (/^(대표|부대표)$/.test(String(pos || "").trim()) ? "ceo" : "staff");
+const BULK_ROLES = [["ceo", "대표자"], ["hs_chief", "안전보건관리책임자"], ["safety", "안전관리자"], ["manager", "팀장"], ["exec", "임원(전사 열람)"], ["staff", "팀 공용"], ["biz_manager", "사업 담당자"], ["site_manager", "현장대리인"], ["viewer", "열람 전용"]];
+const bulkRoleByPos = (pos) => { const t = String(pos || "").trim(); return /^(대표|부대표)$/.test(t) ? "ceo" : /^(이사|상무|전무|부사장|사장|감사|고문)$/.test(t) ? "exec" : "staff"; };
+// 임원실 소속은 임원(전사 열람) 역할로 시작 — 사람마다 미리보기에서 바꿀 수 있음
+const bulkRoleFor = (r, posRole) => r.roleOverride || (/임원실/.test(r.dept || "") && !/^(대표|부대표)$/.test(String(r.position || "").trim()) ? "exec" : (posRole[r.position] || "staff"));
 const bulkPick = (r, ...keys) => { for (const k of keys) { const hit = Object.keys(r).find(x => String(x).replace(/\s/g, "") === k.replace(/\s/g, "")); if (hit && String(r[hit]).trim() !== "") return String(r[hit]).trim(); } return ""; };
 
 // 엑셀 '구분'과 부서/팀 글자로 소속 본부 추정(본부 목록은 서버의 실제 본부 사용). 못 정하면 빈 값 → 미리보기에서 직접 선택
@@ -1935,7 +1937,7 @@ const BulkUserImportModal = ({ existing, onClose, onDone }) => {
     try {
       const res = await fetch("/api/users/bulk", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password, users: picked.map(r => ({ name: r.name, loginId: r.loginId, dept: r.dept, position: r.position, phone: r.phone, hqId: r.hqId || null, role: posRole[r.position] || "staff" })) }),
+        body: JSON.stringify({ password, users: picked.map(r => ({ name: r.name, loginId: r.loginId, dept: r.dept, position: r.position, phone: r.phone, hqId: r.hqId || null, role: bulkRoleFor(r, posRole) })) }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || ("등록 실패 (HTTP " + res.status + ")"));
@@ -1970,7 +1972,7 @@ const BulkUserImportModal = ({ existing, onClose, onDone }) => {
         {rows && rows.length > 0 && (
           <>
             <div style={{ padding: "0 4px 8px", fontSize: 12.5, color: "var(--fg-2)" }}>
-              <b>직위별 역할</b> (대표·부대표는 대표자 권한, 나머지는 팀 공용으로 시작합니다. 필요하면 바꿔 주세요. 계정을 만든 뒤에도 계정 목록에서 바꿀 수 있습니다.)
+              <b>직위별 역할</b> (대표·부대표는 대표자, 이사·상무·전무·감사·고문과 임원실 소속은 임원(전사 열람, 보기만), 나머지는 팀 공용으로 시작합니다. 직위별 기본값을 바꾸거나, 아래 표에서 사람마다 바꿀 수 있습니다.)
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
                 {Object.keys(posRole).map(pos => (
                   <label key={pos} style={{ fontSize: 12.5, display: "inline-flex", gap: 5, alignItems: "center" }}>{pos}
@@ -1990,7 +1992,12 @@ const BulkUserImportModal = ({ existing, onClose, onDone }) => {
                     <tr key={i} style={{ opacity: r.include ? 1 : 0.55 }}>
                       <td style={td}><input type="checkbox" checked={r.include} disabled={!r.loginId} onChange={e => setRows(rs => rs.map((x, j) => j === i ? { ...x, include: e.target.checked } : x))} /></td>
                       <td style={td}>{r.name}</td><td style={td}>{r.loginId}</td><td style={td}>{r.dept}</td><td style={td}>{r.position}</td><td style={td}>{r.group}</td>
-                      <td style={td}>{(BULK_ROLES.find(x => x[0] === (posRole[r.position] || "staff")) || [])[1]}</td>
+                      <td style={td}>
+                        <select value={bulkRoleFor(r, posRole)} onChange={e => setRows(rs => rs.map((x, j) => j === i ? { ...x, roleOverride: e.target.value } : x))}
+                          style={{ padding: "3px 5px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-elev)", color: "var(--fg)" }}>
+                          {BULK_ROLES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                        </select>
+                      </td>
                       <td style={td}>
                         <select value={r.hqId || ""} onChange={e => setRows(rs => rs.map((x, j) => j === i ? { ...x, hqId: e.target.value } : x))}
                           style={{ padding: "3px 5px", border: "1px solid var(--line)", borderRadius: 6, background: r.hqId ? "var(--bg-elev)" : "rgba(245,158,11,.14)", color: "var(--fg)", maxWidth: 170 }}>

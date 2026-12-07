@@ -41,6 +41,7 @@ window.WV_DATA = (() => {
     { id: "staff",        name: "팀 공용",      desc: "팀 공용계정 · 모든 업무·카테고리 접근", kind: "internal", siteAdmin: false, color: "#7280a5", builtin: true },
     { id: "biz_manager",  name: "사업 담당자",   desc: "담당 사업장 작성 · 올리기 · 관리",        kind: "internal", siteAdmin: false, color: "#4338ca", builtin: true },
     { id: "site_manager", name: "현장대리인",   desc: "단위 사업장 직원",  kind: "site",     siteAdmin: false, color: "#8b5cf6", builtin: true },
+    { id: "exec",         name: "임원",          desc: "전사 사업장 현황 열람 · 보기만 (작성/수정/승인 불가)", kind: "internal", siteAdmin: false, color: "#a16207", builtin: true },
     { id: "viewer",       name: "열람 전용",     desc: "보기만 · 작성/수정/승인 불가",            kind: "internal", siteAdmin: false, color: "#64748b", builtin: true },
   ];
 
@@ -138,6 +139,8 @@ window.WV_DATA = (() => {
   const bizManagerMenus = teamMenus;
   // 열람 전용: 보기만. 메뉴는 보되 능력(can)에서 작성/제출/승인 전부 차단. 관리자 메뉴·사업장관리는 숨김.
   const viewerMenus = allMenus.filter(m => NOT_IA(m) && !m.startsWith("manage-"));
+  // 임원: 전 사업장 현황을 보고 싶을 때 볼 수 있음(보기만). 산업재해(개인정보)·사업장 정보 관리·시스템 관리 화면은 제외.
+  const execMenus = allMenus.filter(m => NOT_IA(m) && !SYS_ONLY.includes(m) && m !== "manage-sites");
   const onlyCategories = (ids) => ["dashboard", "submissions", ...ids.map(i => "cat:" + i)];
   const roleMenus = {
     admin:        adminMenus,
@@ -150,6 +153,7 @@ window.WV_DATA = (() => {
     site_manager: siteManagerMenus,
     site_staff:   siteStaffMenus,
     viewer:       viewerMenus,
+    exec:         execMenus,
   };
 
   const can = {
@@ -162,6 +166,7 @@ window.WV_DATA = (() => {
     // 사업 담당자: 팀 공용과 동일(작성·올리기·제출·사업장관리). 승인·관리자설정만 X.
     biz_manager:   { upload: true,  manageCategory: false, manageUser: false, manageRole: false, approveSignup: false, approve: false, submit: true,  comment: true },
     // 열람 전용: 보기만. 작성·제출·승인·댓글 전부 X.
+    exec:          { upload: false, manageCategory: false, manageUser: false, manageRole: false, approveSignup: false, approve: false, submit: false, comment: false },
     viewer:        { upload: false, manageCategory: false, manageUser: false, manageRole: false, approveSignup: false, approve: false, submit: false, comment: false },
     // 팀 공용(팀장·일반직원 통합): 게시판 글쓰기 포함 모든 운영 접근. 관리자 설정(계정/권한/카테고리/가입승인)만 제외.
     manager:       { upload: true,  manageCategory: false, manageUser: false, manageRole: false, approveSignup: false, approve: false, submit: true,  comment: true },
