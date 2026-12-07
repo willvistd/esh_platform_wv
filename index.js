@@ -516,6 +516,7 @@ async function initDB() {
   `);
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS departments TEXT;`);          // 자료실 부서 다중 태그(CSV)
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS "videoUrl" TEXT;`);            // 교육자료 유튜브 영상 링크
+  await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS "caseScope" TEXT;`);  // 사고 사례 전파 구분(own=당사, external=중대재해(서비스업))
   await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "openNo" TEXT;`);         // 사업개시번호
   await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "workType" TEXT;`);       // 업무내용
   await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "contractType" TEXT;`);   // 계약형태
@@ -2868,6 +2869,8 @@ app.post('/api/posts', async (req, res) => {
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
     [title, content, categoryId, authorId, authorName, new Date().toISOString(), priority||'normal', dueAt||'', pinned||'', mustRead||'', hasSubmission||'', submissionTarget||'', attachments||'', thumbUrl||'', subCategory||'', departments||'', videoUrl||'']
   );
+  const scope = ['own', 'external'].includes(req.body.caseScope) ? req.body.caseScope : null;
+  if (scope) { const u = await pool.query('UPDATE posts SET "caseScope"=$1 WHERE id=$2 RETURNING *', [scope, result.rows[0].id]); return res.json({ post: u.rows[0] }); }
   res.json({ post: result.rows[0] });
 });
 
@@ -2877,6 +2880,8 @@ app.put('/api/posts/:id', async (req, res) => {
     `UPDATE posts SET title=$1, content=$2, "categoryId"=$3, priority=$4, "dueAt"=$5, pinned=$6, "mustRead"=$7, "hasSubmission"=$8, "submissionTarget"=$9, attachments=$10, "thumbUrl"=$11, "subCategory"=$12, departments=$13, "videoUrl"=$14 WHERE id=$15 RETURNING *`,
     [title, content, categoryId, priority||'normal', dueAt||'', pinned||'', mustRead||'', hasSubmission||'', submissionTarget||'', attachments||'', thumbUrl||'', subCategory||'', departments||'', videoUrl||'', req.params.id]
   );
+  const scope = ['own', 'external'].includes(req.body.caseScope) ? req.body.caseScope : null;
+  if (scope && result.rows[0]) { const u = await pool.query('UPDATE posts SET "caseScope"=$1 WHERE id=$2 RETURNING *', [scope, req.params.id]); return res.json({ post: u.rows[0] }); }
   res.json({ post: result.rows[0] });
 });
 
