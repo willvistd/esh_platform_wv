@@ -2185,8 +2185,33 @@ const ManageUsersView = ({ currentUser }) => {
     return true;
   });
 
-  const setRole = (id, role) => setUsers(us => us.map(u => u.id === id ? { ...u, role } : u));
-  const setStatus = (id, status) => setUsers(us => us.map(u => u.id === id ? { ...u, status } : u));
+  // 권한·상태 변경은 바로 저장되지 않고 모아 두었다가 「변경사항 저장」으로 서버에 반영
+  const [dirty, setDirty] = React.useState({});   // { userId: true }
+  const [savingAll, setSavingAll] = React.useState(false);
+  const markDirty = (id) => setDirty(d => ({ ...d, [id]: true }));
+  const setRole = (id, role) => { setUsers(us => us.map(u => u.id === id ? { ...u, role } : u)); markDirty(id); };
+  const setStatus = (id, status) => { setUsers(us => us.map(u => u.id === id ? { ...u, status } : u)); markDirty(id); };
+  const dirtyIds = Object.keys(dirty);
+  const saveAll = async () => {
+    setSavingAll(true);
+    const fails = [];
+    for (const id of dirtyIds) {
+      const u = users.find(x => String(x.id) === String(id));
+      if (!u) continue;
+      try {
+        const r = await window.WV_API.updateUser(u.id, {
+          name: u.name, email: u.email, dept: u.dept, role: u.role, status: u.status,
+          phone: u.phone, position: u.position, hqId: u.hqId, siteIds: u.siteIds,
+        });
+        if (!r || r.error) fails.push((u.name || u.email) + ": " + ((r && r.error) || "저장 실패"));
+      } catch (e) { fails.push((u.name || u.email) + ": 서버 연결 실패"); }
+    }
+    setSavingAll(false);
+    setDirty({});
+    await loadUsers();
+    if (fails.length) alert("일부 계정은 저장하지 못했습니다.\n" + fails.join("\n"));
+  };
+  const discardAll = async () => { setDirty({}); await loadUsers(); };
   const extendExpiry = (id, days = 365) => setUsers(us => us.map(u => {
     if (u.id !== id) return u;
     const base = u.expiresAt && new Date(u.expiresAt) > today ? new Date(u.expiresAt) : new Date(today);
@@ -2297,6 +2322,14 @@ const ManageUsersView = ({ currentUser }) => {
             </div>
           </div>
 
+          {dirtyIds.length > 0 && (
+            <div style={{ position: "sticky", top: 64, zIndex: 5, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", background: "#fff7e0", border: "1px solid #f3c969", borderRadius: 10, padding: "10px 14px", marginBottom: 10, boxShadow: "var(--shadow)" }}>
+              <b style={{ color: "#8a5a00", fontSize: 13.5, flex: 1, minWidth: 200 }}>저장하지 않은 변경 {dirtyIds.length}건 · 「변경사항 저장」을 눌러야 반영됩니다.</b>
+              <button className="btn btn-secondary btn-sm" disabled={savingAll} onClick={discardAll}>되돌리기</button>
+              <button className="btn btn-primary btn-sm" disabled={savingAll} onClick={saveAll}>{savingAll ? "저장 중..." : "변경사항 저장"}</button>
+            </div>
+          )}
+
           {/* Account table */}
           <div className="card" style={{padding: 0, overflow: "hidden"}}>
             <div className="acct-hd">
@@ -2319,7 +2352,7 @@ const ManageUsersView = ({ currentUser }) => {
               const expSoon = isExpiringSoon(u);
               const expired = isExpired(u);
               return (
-                <div key={u.id} className="acct-row" onClick={() => setDetail(u)}>
+                <div key={u.id} className="acct-row" onClick={() => setDetail(u)} style={dirty[u.id] ? { background: "#fff7e0" } : undefined}>
                   <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                     <div className="activity-avatar" style={{ width: 32, height: 32, background: D.roles.find(r => r.id === u.role)?.color || "#94a3b8", color: "#fff" }}>{(u.name || u.email || "?").charAt(0)}</div>
                     <div>
@@ -2612,6 +2645,7 @@ const ManageUsersView = ({ currentUser }) => {
           onClose={() => setPermEdit(null)}
           onSave={({ role, menuOverrides }) => {
             setUsers(us => us.map(u => u.id === permEdit.id ? { ...u, role, menuOverrides } : u));
+            if (role !== permEdit.role) markDirty(permEdit.id);
             setPermEdit(null);
           }}
         />

@@ -2231,6 +2231,26 @@ async function initDB() {
 }
 
 // ── Users ──
+// ── 계정 변경 권한(서버에서 재확인) ──
+//   시스템 관리자=전부, 관리자급(safety·ceo·hs_chief)=시스템 관리자 계정 제외 전부,
+//   팀 공용(manager·staff·biz_manager)=현장 계정(site_manager·site_staff)만, 현장대리인=현장 직원(site_staff)만, 그 외=불가
+const canTouchRole = (req, r) => {
+  const me = roleOf(req);
+  if (me === 'admin') return true;
+  if (isAdminLevel(req)) return r !== 'admin';
+  if (['manager', 'staff', 'biz_manager'].includes(me)) return ['site_manager', 'site_staff'].includes(r);
+  if (me === 'site_manager') return r === 'site_staff';
+  return false;
+};
+async function guardUserWrite(req, res, targetId, newRole) {
+  if (targetId != null) {
+    const t = await pool.query('SELECT role FROM users WHERE id=$1', [targetId]);
+    if (t.rowCount && !canTouchRole(req, t.rows[0].role || 'staff')) { res.status(403).json({ error: '이 계정을 바꿀 권한이 없습니다.' }); return false; }
+  }
+  if (newRole !== undefined && !canTouchRole(req, String(newRole || 'staff'))) { res.status(403).json({ error: '이 역할을 지정할 권한이 없습니다.' }); return false; }
+  return true;
+}
+
 app.get('/api/users', async (req, res) => {
   const result = await pool.query('SELECT * FROM users ORDER BY id');
   // 비밀번호는 절대 내보내지 않음 (해시라도 노출 금지)
@@ -2279,6 +2299,7 @@ app.post('/api/users/bulk', async (req, res) => {
 app.post('/api/users', async (req, res) => {
   try {
     const { name, email, password, dept, role, hqId, siteIds, phone, position } = req.body;
+    if (!(await guardUserWrite(req, res, null, role || 'staff'))) return;
     // 입력 검증
     if (!name || !String(name).trim()) return res.status(400).json({ error: '이름을 입력해주세요.' });
     if (!email || !String(email).trim()) return res.status(400).json({ error: '아이디를 입력해주세요.' });
@@ -2306,6 +2327,7 @@ app.post('/api/users', async (req, res) => {
 app.put('/api/users/:id', async (req, res) => {
   const { name, email, password, dept, role, status, phone, position, hqId, siteIds } = req.body;
   try {
+    if (!(await guardUserWrite(req, res, req.params.id, role || 'staff'))) return;
     // 입력 검증
     if (!name || !String(name).trim()) return res.status(400).json({ error: '이름을 입력해주세요.' });
     if (!email || !String(email).trim()) return res.status(400).json({ error: '아이디를 입력해주세요.' });
@@ -2349,6 +2371,7 @@ app.put('/api/users/:id', async (req, res) => {
 // 사용자 영구 삭제
 app.delete('/api/users/:id', async (req, res) => {
   try {
+    if (!(await guardUserWrite(req, res, req.params.id))) return;
     const result = await pool.query('DELETE FROM users WHERE id=$1 RETURNING id, name, email', [req.params.id]);
     if (result.rowCount === 0) return res.status(404).json({ error: '해당 사용자가 없습니다.' });
     res.json({ success: true, deleted: result.rows[0] });
@@ -2361,6 +2384,7 @@ app.delete('/api/users/:id', async (req, res) => {
 // 임시 비밀번호 재발급 (랜덤 8자 생성 후 DB 업데이트, 새 비밀번호 응답)
 app.post('/api/users/:id/reset-password', async (req, res) => {
   try {
+    if (!(await guardUserWrite(req, res, req.params.id))) return;
     // 영문대소문자+숫자 8자
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
     let newPw = '';
@@ -2461,7 +2485,9 @@ app.post('/api/users/:id/handover', async (req, res) => {
 // ── 회원가입: 신청 (status='pending'으로 저장, 관리자 승인 대기) ──
 app.post('/api/register', async (req, res) => {
   try {
-    const { name, email, password, dept, role, phone, hqId, position, siteIds } = req.body;
+    const { name, email, password, dept, phone, hqId, position, siteIds } = req.body;
+    // 가입 신청으로는 시스템 관리자 역할을 요청할 수 없음(승인 후 관리자가 지정)
+    const role = req.body.role === 'admin' ? 'staff' : req.body.role;
     if (!name || !email || !password) {
       return res.status(400).json({ error: '이름/아이디/비밀번호는 필수 입력입니다.' });
     }
@@ -2490,6 +2516,7 @@ app.post('/api/register', async (req, res) => {
 // ── 가입 승인: pending → active ──
 app.post('/api/users/:id/approve', async (req, res) => {
   try {
+    if (!(await guardUserWrite(req, res, req.params.id))) return;
     const result = await pool.query(
       `UPDATE users SET status='active' WHERE id=$1 AND status='pending' RETURNING id, name, email, status`,
       [req.params.id]
@@ -2505,6 +2532,7 @@ app.post('/api/users/:id/approve', async (req, res) => {
 // ── 가입 거부: pending 계정 영구 삭제 ──
 app.post('/api/users/:id/reject', async (req, res) => {
   try {
+    if (!(await guardUserWrite(req, res, req.params.id))) return;
     const result = await pool.query(
       `DELETE FROM users WHERE id=$1 AND status='pending' RETURNING id, name, email`,
       [req.params.id]
