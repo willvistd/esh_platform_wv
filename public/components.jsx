@@ -600,7 +600,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     const subs = getSubs(cat);
     const dg = taxGroups(cat);
     // 하위메뉴 목록(없으면 '게시판 보기' 하나)
-    const raw = subs || [{ label: "게시판 보기", nav: { name: "category", id: cat.id }, act: () => catOn(cat), _go: () => goCat(cat) }];
+    const raw = subs || [{ label: cat.name, nav: { name: "category", id: cat.id }, act: () => catOn(cat), _go: () => goCat(cat) }];
     const isBoard = (s) => !!(s.nav && s.nav.name === "category" && s.nav.id === cat.id && !s.nav.dept);
     const secs = raw.map((s, i) => {
       const board = dg.length > 0 && isBoard(s);
@@ -622,7 +622,8 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     const sections = [
       ...dataCats.map((c) => {
         const subs = getSubs(c);
-        const items = subs ? subs.map(subItem) : [{ label: "게시판 보기", go: () => goCat(c), on: catOn(c) }];
+        // 하위메뉴를 따로 만들지 않은 카테고리는 목록을 비워 둔다(오른쪽 제목을 누르면 게시판으로 이동)
+        const items = subs ? subs.map(subItem) : [];
         const groups = taxGroups(c);
         return { id: c.id, label: c.name, go: () => goCat(c), on: catOn(c) || items.some((x) => x.on) || groups.some((g) => g.on || g.items.some((x) => x.on)), items, groups };
       }),
