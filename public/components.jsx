@@ -514,6 +514,8 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
       items: [],   // 메뉴에는 부서만 표시(교육종류는 게시판 화면에서 구분) — 소유자 요청
     }));
   };
+  // 부서별 자료 → 다른 하위메뉴와 같은 점(·) 목록 항목
+  const deptItems = (dg) => dg.map((g) => ({ label: g.label, n: g.count, go: g.go, on: !!(g.on || g.items.some((x) => x.on)) }));
   const Mega = (key, title, cfg) => {
     const secs = cfg.sections || null;
     const real = secs ? secs.filter((s) => !s.sep) : null;      // sep = 왼쪽 목록의 구분 제목(선택 불가)
@@ -557,7 +559,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
                     {list.length > 0 && (
                       <ul className="tn-mega-list">
                         {list.map((x, i) => (
-                          <li key={x.id || i}><a className={x.on ? "on" : ""} onClick={() => go(x.go)}>{x.label}</a></li>
+                          <li key={x.id || i}><a className={x.on ? "on" : ""} onClick={() => go(x.go)}>{x.label}{x.n != null && <span className="tn-mega-cnt">{x.n}</span>}</a></li>
                         ))}
                       </ul>
                     )}
@@ -616,8 +618,8 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
         id: "sub" + i, label: s.label + (s.external ? " ↗" : ""),
         on: !!(s.act && s.act(route)) || (board && (catOn(cat) || dg.some((g) => g.on || g.items.some((x) => x.on)))),
         go: s._go || (() => goSub(s)),
-        direct: !board, items: [],
-        groups: board ? dg : [],   // 부서별 자료 > 교육종류는 '자료 게시판' 항목의 오른쪽 화면에 표시
+        direct: !board, items: board ? deptItems(dg) : [],   // 부서별 자료는 '자료 게시판' 항목의 오른쪽 화면에 점 목록으로 표시
+        groups: [],
       };
     });
     // 다른 메뉴에서 이 메뉴로 옮겨온 기능 항목
@@ -633,7 +635,8 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
         // 하위메뉴를 따로 만들지 않은 카테고리는 목록을 비워 둔다(오른쪽 제목을 누르면 게시판으로 이동)
         const items = subs ? subs.map(subItem) : [];
         const groups = taxGroups(c);
-        return { id: c.id, label: c.name, go: () => goCat(c), on: catOn(c) || items.some((x) => x.on) || groups.some((g) => g.on || g.items.some((x) => x.on)), items, groups };
+        const allItems = [...items, ...deptItems(groups)];
+        return { id: c.id, label: c.name, go: () => goCat(c), on: catOn(c) || allItems.some((x) => x.on), items: allItems, groups: [] };
       }),
       // 다른 상단 메뉴에서 옮겨온 기능 항목 — 누르면 바로 이동
       ...dataFixed.map((x) => ({ id: "fx-" + x.id, label: x.label, go: x.go, on: x.on, direct: true, items: [] })),
