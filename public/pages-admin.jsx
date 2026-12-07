@@ -1207,13 +1207,13 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   const MOVES = (menuMoves && typeof menuMoves === "object") ? menuMoves : {};
   const FXP = window.WV_FIXED_PARENT || {};
   const FXL = window.WV_FIXED_LABEL || {};
-  const MOVE_TARGETS = window.WV_MOVE_TARGETS || ["grp-site", "grp-data", "grp-law", "grp-admin"];
+  const MOVE_TARGETS = [...(window.WV_MOVE_TARGETS || ["grp-site", "grp-sd", "grp-data", "grp-law", "grp-admin"]), ...PROMOTED_TOP.map((id) => "pcat:" + id)];   // 상단 카테고리(위험성평가 등)에도 넣을 수 있음
   const parentOfChild = (id) => MOVES[id] || FXP[id];
   const [childDrag, setChildDrag] = React.useState(null);     // { id } 드래그 중인 하위 항목
   const [childOverTop, setChildOverTop] = React.useState(null);
   const moveChild = async (childId, toTop) => {
     if (!FXP[childId]) return;                                 // 옮길 수 없는 항목(카테고리 등)
-    if (toTop !== "top" && !MOVE_TARGETS.includes(toTop)) { alert("이 메뉴에는 하위 항목을 넣을 수 없어요.\n(사업장관리 / 안전보건자료실 / 법령 / 관리 메뉴로만 옮길 수 있습니다)"); return; }
+    if (toTop !== "top" && !MOVE_TARGETS.includes(toTop)) { alert("이 메뉴에는 하위 항목을 넣을 수 없어요.\n(홈 · 사업장관리 · 중대재해처벌법 대응 · 위험성평가 등 상단 카테고리 · 안전보건자료실 · 법령 · 관리 메뉴로 옮길 수 있습니다.)"); return; }
     if (parentOfChild(childId) === toTop) return;             // 이미 그 메뉴에 있음
     const next = { ...MOVES };
     if (toTop === FXP[childId]) delete next[childId]; else next[childId] = toTop;
@@ -1382,7 +1382,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
       return [...catKids, ...movedIn];
     }
     // 승격 카테고리(pcat:*)의 하위메뉴는 아래 '카테고리' 목록에서 편집 → 여기선 하위 없음
-    if (topId.startsWith("pcat:")) return [];
+    if (topId.startsWith("pcat:")) return movedIn;   // 카테고리 자체의 하위메뉴는 아래 목록에서 편집 · 여기엔 옮겨온 기능 항목만
     const base = ((window.WV_TOPNAV_CHILDREN && window.WV_TOPNAV_CHILDREN[topId]) || [])
       // 카테고리(cat:*)는 그대로, 고정 항목은 '현재 이 메뉴 소속'인 것만 (다른 데로 옮겨갔으면 제외)
       .filter(ch => (ch.cat || String(ch.id).startsWith("cat:")) ? true : parentOfChild(ch.id) === topId);

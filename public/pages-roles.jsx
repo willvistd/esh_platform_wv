@@ -27,6 +27,7 @@ const buildPermCatalog = (cats, ctx) => {
   push("상단 메뉴 기능", ORDER.filter((id) => (moves[id] || FXP[id]) === "top").map((id) => ({ id: permId(id), name: lbl("fx:" + id, lbl(id, FXL[id] || id)) })));
   push("상단 메뉴 카테고리", promoted.map((id) => cats.find((c) => c.id === id)).filter(Boolean)
     .map((c) => ({ id: "cat:" + c.id, name: lbl("pcat:" + c.id, c.name) })));
+  push("상단 메뉴 카테고리", ORDER.filter((id) => String(moves[id] || FXP[id]).startsWith("pcat:")).map((id) => ({ id: permId(id), name: lbl(id, FXL[id] || id) })));
   push(lbl("grp-data", "안전보건자료실"), [
     ...cats.filter((c) => c.id !== "accident-cases" && !promSet.has(c.id) && !(noticeC && c.id === noticeC.id)).map(catItem),
     ...itemsOf("grp-data"),
