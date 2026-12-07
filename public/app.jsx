@@ -307,9 +307,17 @@ const api = {
     if (!res.ok) throw new Error(data.error || `교육종류 삭제 실패 (${res.status})`);
     return data;
   },
+  // ⚡ 사업장 목록은 여러 화면이 동시에 부르므로 20초 동안 재사용(같은 시점 요청은 하나로 합침). 사업장 저장·삭제 시 즉시 비움.
+  _sitesCache: null,
+  _sitesAt: 0,
   async getSites() {
-    const res = await fetch(ENDPOINTS.sites);
-    const data = await res.json();
+    const now = Date.now();
+    if (!this._sitesCache || now - this._sitesAt > 20000) {
+      this._sitesAt = now;
+      this._sitesCache = fetch(ENDPOINTS.sites).then(r => r.json()).catch(e => { this._sitesCache = null; throw e; });
+    }
+    let data;
+    try { data = await this._sitesCache; } catch (e) { this._sitesCache = null; throw e; }
     const items = data.sites || [];
     try { window.WV_recentImport = data.recentImport || null; } catch (_) {}
     return items.map(s => ({
@@ -336,6 +344,7 @@ const api = {
     }));
   },
   async addSite(site) {
+    this._sitesCache = null;
     const res = await fetch(ENDPOINTS.sites, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -363,11 +372,13 @@ const api = {
     return await res.json();
   },
   async deleteSite(rowId) {
+    this._sitesCache = null;
     const res = await fetch(`${ENDPOINTS.sites}/${rowId}`, { method: "DELETE" });
     return await res.json();
   },
   // 사업장 일괄 등록 (엑셀/CSV 가져오기) — rows: 이미 API 필드(name, manager, hqId, orgType…)로 정규화된 배열
   async bulkImportSites(rows, skipDuplicates = true, updateExisting = false) {
+    this._sitesCache = null;
     const res = await fetch(`${ENDPOINTS.sites}/bulk`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -379,6 +390,7 @@ const api = {
   },
   // 사업장명 일괄 변경 (접미사 정리 등) — renames: [{id, name}]
   async renameSitesBulk(renames) {
+    this._sitesCache = null;
     const res = await fetch(`${ENDPOINTS.sites}/rename-bulk`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -588,6 +600,7 @@ const api = {
     await fetch(`${ENDPOINTS.posts}/${rowId}`, { method: "DELETE" });
   },
   async updateSite(rowId, data) {
+    this._sitesCache = null;
     const res = await fetch(`${ENDPOINTS.sites}/${rowId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
