@@ -2252,6 +2252,7 @@ app.post('/api/users/bulk', async (req, res) => {
     const ROLES = ['ceo', 'hs_chief', 'safety', 'manager', 'staff', 'biz_manager', 'site_manager', 'viewer'];
     const hash = hashPw(password);
     const nowIso = new Date().toISOString();
+    const hqIds = new Set((await pool.query('SELECT id FROM hq')).rows.map(r => Number(r.id)));
     let created = 0; const skipped = [];
     const seen = new Set();
     for (const u of list) {
@@ -2265,8 +2266,8 @@ app.post('/api/users/bulk', async (req, res) => {
       const role = ROLES.includes(u.role) ? u.role : 'staff';
       await pool.query(
         `INSERT INTO users (name, email, password, dept, role, status, "hqId", "siteIds", phone, position, "joinedAt", "pwChangedAt", "mustChangePw")
-         VALUES ($1,$2,$3,$4,$5,'active',NULL,'',$6,$7,$8,$8,true)`,
-        [name, loginId, hash, String(u.dept || '').slice(0, 100), role, String(u.phone || '').slice(0, 30), String(u.position || '').slice(0, 30), nowIso]
+         VALUES ($1,$2,$3,$4,$5,'active',$9,'',$6,$7,$8,$8,true)`,
+        [name, loginId, hash, String(u.dept || '').slice(0, 100), role, String(u.phone || '').slice(0, 30), String(u.position || '').slice(0, 30), nowIso, hqIds.has(Number(u.hqId)) ? Number(u.hqId) : null]
       );
       created++;
     }

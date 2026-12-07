@@ -1873,6 +1873,18 @@ const BULK_ROLES = [["ceo", "대표자"], ["hs_chief", "안전보건관리책임
 const bulkRoleByPos = (pos) => (/^(대표|부대표)$/.test(String(pos || "").trim()) ? "ceo" : "staff");
 const bulkPick = (r, ...keys) => { for (const k of keys) { const hit = Object.keys(r).find(x => String(x).replace(/\s/g, "") === k.replace(/\s/g, "")); if (hit && String(r[hit]).trim() !== "") return String(r[hit]).trim(); } return ""; };
 
+// 엑셀 '구분'과 부서/팀 글자로 소속 본부 추정(본부 목록은 서버의 실제 본부 사용). 못 정하면 빈 값 → 미리보기에서 직접 선택
+const bulkAutoHq = (r, hqs) => {
+  const find = (...kws) => (hqs || []).find(h => kws.some(k => String(h.name || "").replace(/\s/g, "").includes(k)));
+  const g = String(r.group || "").replace(/\s/g, ""), d = String(r.dept || "").replace(/\s/g, "");
+  let h = null;
+  if (/동부캐리어/.test(g)) h = find("동부캐리어");
+  else if (/윌비모터스/.test(g)) h = find("윌비모터스");
+  else if (/물류/.test(g)) h = find("물류사업본부") || find("KBCI");
+  else if (/지사/.test(g)) h = /부산/.test(d) ? find("부산") : /대구/.test(d) ? find("대구") : /광주/.test(d) ? find("광주") : /대전/.test(d) ? find("대전") : null;
+  else if (/본사/.test(g)) h = /공항/.test(d) ? find("공항") : /CRM/i.test(d) ? find("CRM") : /HR/i.test(d) ? find("HR사업", "HR") : /FM/i.test(d) ? find("FM사업", "FM") : null;
+  return h ? String(h.id) : "";
+};
 const BulkUserImportModal = ({ existing, onClose, onDone }) => {
   const [rows, setRows] = React.useState(null);        // 미리보기 행
   const [posRole, setPosRole] = React.useState({});    // 직위 → 역할
@@ -1881,6 +1893,8 @@ const BulkUserImportModal = ({ existing, onClose, onDone }) => {
   const [result, setResult] = React.useState(null);
   const [err, setErr] = React.useState("");
   const have = React.useMemo(() => new Set((existing || []).map(e => String(e || "").trim().toLowerCase())), [existing]);
+  const [hqs, setHqs] = React.useState([]);
+  React.useEffect(() => { Promise.resolve(window.WV_API.getHQs()).then(l => setHqs(Array.isArray(l) ? l : [])).catch(() => {}); }, []);
 
   const onFile = async (f) => {
     setErr(""); setResult(null);
@@ -1902,6 +1916,7 @@ const BulkUserImportModal = ({ existing, onClose, onDone }) => {
           name, loginId, dept: bulkPick(r, "부서/팀", "부서"), position: bulkPick(r, "직위(연락망)", "직위"),
           phone: bulkPick(r, "핸드폰", "휴대폰", "전화"), group: bulkPick(r, "구분"), status,
           include: !!loginId && !bad && !unsure && !dupe,
+          hqId: bulkAutoHq({ group: bulkPick(r, "구분"), dept: bulkPick(r, "부서/팀", "부서") }, hqs),
           note: !loginId ? "그룹웨어 ID 없음" : bad ? "아이디 형식 확인" : dupe ? "이미 있는 아이디" : unsure ? "확인 필요" : "",
         });
       });
@@ -1920,7 +1935,7 @@ const BulkUserImportModal = ({ existing, onClose, onDone }) => {
     try {
       const res = await fetch("/api/users/bulk", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password, users: picked.map(r => ({ name: r.name, loginId: r.loginId, dept: r.dept, position: r.position, phone: r.phone, role: posRole[r.position] || "staff" })) }),
+        body: JSON.stringify({ password, users: picked.map(r => ({ name: r.name, loginId: r.loginId, dept: r.dept, position: r.position, phone: r.phone, hqId: r.hqId || null, role: posRole[r.position] || "staff" })) }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || ("등록 실패 (HTTP " + res.status + ")"));
@@ -1966,16 +1981,23 @@ const BulkUserImportModal = ({ existing, onClose, onDone }) => {
                 ))}
               </div>
             </div>
-            <div style={{ padding: "0 4px 6px", fontSize: 12.5, fontWeight: 700 }}>미리보기 · 등록 대상 {picked.length}명 / 전체 {rows.length}명 (확인 필요한 행은 체크가 꺼져 있습니다)</div>
+            <div style={{ padding: "0 4px 6px", fontSize: 12.5, fontWeight: 700 }}>미리보기 · 등록 대상 {picked.length}명 / 전체 {rows.length}명 (확인 필요한 행은 체크가 꺼져 있습니다) · 본부 자동 지정 {picked.filter(r => r.hqId).length}명, 미지정 {picked.filter(r => !r.hqId).length}명</div>
             <div style={{ overflow: "auto", maxHeight: "44vh", margin: "0 4px" }}>
               <table style={{ borderCollapse: "collapse", width: "100%" }}>
-                <thead><tr><th style={th}>등록</th><th style={th}>성명</th><th style={th}>아이디(그룹웨어 ID)</th><th style={th}>부서/팀</th><th style={th}>직위</th><th style={th}>구분</th><th style={th}>역할</th><th style={th}>비고</th></tr></thead>
+                <thead><tr><th style={th}>등록</th><th style={th}>성명</th><th style={th}>아이디(그룹웨어 ID)</th><th style={th}>부서/팀</th><th style={th}>직위</th><th style={th}>구분</th><th style={th}>역할</th><th style={th}>본부</th><th style={th}>비고</th></tr></thead>
                 <tbody>
                   {rows.map((r, i) => (
                     <tr key={i} style={{ opacity: r.include ? 1 : 0.55 }}>
                       <td style={td}><input type="checkbox" checked={r.include} disabled={!r.loginId} onChange={e => setRows(rs => rs.map((x, j) => j === i ? { ...x, include: e.target.checked } : x))} /></td>
                       <td style={td}>{r.name}</td><td style={td}>{r.loginId}</td><td style={td}>{r.dept}</td><td style={td}>{r.position}</td><td style={td}>{r.group}</td>
                       <td style={td}>{(BULK_ROLES.find(x => x[0] === (posRole[r.position] || "staff")) || [])[1]}</td>
+                      <td style={td}>
+                        <select value={r.hqId || ""} onChange={e => setRows(rs => rs.map((x, j) => j === i ? { ...x, hqId: e.target.value } : x))}
+                          style={{ padding: "3px 5px", border: "1px solid var(--line)", borderRadius: 6, background: r.hqId ? "var(--bg-elev)" : "rgba(245,158,11,.14)", color: "var(--fg)", maxWidth: 170 }}>
+                          <option value="">(지정 안 함)</option>
+                          {hqs.map(h => <option key={h.id} value={String(h.id)}>{h.name}</option>)}
+                        </select>
+                      </td>
                       <td style={{ ...td, color: r.note ? "#b45309" : "var(--fg-3)" }}>{r.note || r.status}</td>
                     </tr>
                   ))}
