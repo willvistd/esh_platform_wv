@@ -2979,6 +2979,8 @@ app.get('/api/settings/:key', async (req, res) => {
   }
 });
 app.put('/api/settings/:key', async (req, res) => {
+  // 위험성평가 규정의 본사 검토자·승인자 설정은 관리자급만 변경
+  if (req.params.key === 'risk_rule_base' && deny(isAdminLevel(req), res, '본사 설정은 관리자만 변경할 수 있습니다.')) return;
   try {
     const val = JSON.stringify(req.body.value ?? null);
     // ON CONFLICT는 app_settings.key에 유니크/PK 제약이 있어야만 동작 →

@@ -1603,7 +1603,7 @@ function App() {
         ) : route.name === "legal-checker" ? (
           <LegalCheckerView key={(route.tab || "checker") + (route.lawQuery || "")} onNav={onNav} currentUser={currentUser} initialLawQuery={route.lawQuery || ""} initialTab={route.tab} />
         ) : route.name === "risk-rule" ? (
-          <RiskRuleView onNav={onNav} role={role} />
+          <RiskRuleView onNav={onNav} role={role} currentUser={currentUser} />
         ) : route.name === "risk-guide" ? (
           <RiskGuideView onNav={onNav} currentUser={currentUser} role={role} />
         ) : route.name === "site-opendate" ? (
