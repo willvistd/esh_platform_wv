@@ -837,6 +837,13 @@ window.WV_API = api;
 //   site_manager / site_staff → 본인이 속한 본부의 사업장만 (추후 사업장 단위로 좁힐 수 있음)
 //   본부 매칭 우선순위: user.hqId → user.dept 문자열에서 본부코드/이름 추정 (fallback)
 // ─────────────────────────────────────────────────────────────────────────
+// 업로드 파일 내려받기 주소에 원래 파일 이름을 붙임(/api/file?p=...&n=이름) → 숫자 이름 대신 원래 이름으로 저장됨
+window.WV_fileDl = (url, name) => {
+  const u = String(url || "");
+  if (!name || !/^\/api\/file\?/.test(u)) return u;
+  return u.replace(/&n=[^&]*/, "") + "&n=" + encodeURIComponent(String(name).slice(0, 150));
+};
+
 window.WV_PERMS = {
   // 사용자가 접근 가능한 본부 ID 목록 (문자열 배열)
   // 윌앤비전 물류사업본부와 KBCI는 사업자번호만 다를 뿐 같은 사람들이 일하는 한 조직 →

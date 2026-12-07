@@ -978,7 +978,7 @@ const NewSubmissionModal = ({ sites, hqs, currentUser, preset, onClose, onSubmit
                     }}>
                     <Icon name="external-link" size={12} /> {existing.file}
                   </a>
-                  <a href={existing.fileUrl} download={existing.file}
+                  <a href={window.WV_fileDl ? window.WV_fileDl(existing.fileUrl, existing.file) : existing.fileUrl} download={existing.file}
                     style={{
                       display: "inline-flex", alignItems: "center", gap: 4,
                       padding: "5px 10px", borderRadius: 6,

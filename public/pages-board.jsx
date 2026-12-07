@@ -423,7 +423,7 @@ const PostDetail = ({ postId, onNav, role }) => {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="attach-name">{a.name || a.url}</div>
                 </div>
-                <a href={a.url} target="_blank" rel="noopener noreferrer"
+                <a href={window.WV_fileDl ? window.WV_fileDl(a.url, a.name) : a.url} target="_blank" rel="noopener noreferrer"
                   className="btn btn-secondary btn-sm">
                   <Icon name="download" size={12} /> 열기
                 </a>
@@ -1210,6 +1210,12 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
       ]
     : [{ key: "all", label: "", list: filtered }];
 
+  const firstFileName = (it) => {
+    try {
+      const arr = typeof it.attachments === "string" ? JSON.parse(it.attachments) : it.attachments;
+      return Array.isArray(arr) && arr[0] ? (arr[0].name || "") : "";
+    } catch (_) { return ""; }
+  };
   const firstFileUrl = (it) => {
     try {
       const arr = typeof it.attachments === "string" ? JSON.parse(it.attachments) : it.attachments;
@@ -1384,7 +1390,7 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
                         ▶ 영상 보기
                       </button>
                     ) : fileUrl ? (
-                      <a href={fileUrl} download className="btn btn-primary btn-sm" style={{ flex: 1, justifyContent: "center", textDecoration: "none" }}>
+                      <a href={window.WV_fileDl ? window.WV_fileDl(fileUrl, firstFileName(it)) : fileUrl} download className="btn btn-primary btn-sm" style={{ flex: 1, justifyContent: "center", textDecoration: "none" }}>
                         <Icon name="download" size={12} /> 다운로드
                       </a>
                     ) : (
@@ -1456,7 +1462,7 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
                     <div style={{ fontSize: 12, fontWeight: 700, color: "var(--fg-2)", marginBottom: 8 }}>첨부 자료 ({files.length})</div>
                     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                       {files.map((f, i) => (
-                        <a key={i} href={f.url} download className="btn btn-secondary btn-sm" style={{ justifyContent: "flex-start", textDecoration: "none" }}>
+                        <a key={i} href={window.WV_fileDl ? window.WV_fileDl(f.url, f.name) : f.url} download className="btn btn-secondary btn-sm" style={{ justifyContent: "flex-start", textDecoration: "none" }}>
                           <Icon name="download" size={13} /> {f.name || f.url}
                         </a>
                       ))}

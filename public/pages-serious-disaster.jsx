@@ -247,6 +247,7 @@ function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "var(--bg-sunk)", border: "1px solid var(--line)", borderRadius: 10, padding: "9px 12px", margin: "0 0 16px" }}>
                       <span style={{ fontSize: 13, fontWeight: 700, flex: 1, minWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>📄 {current.fileName || "본사 제공 자료"}{current.fromBoard ? " (안전보건게시판)" : ""}</span>
                       <a className="btn btn-primary btn-sm" href={current.fileUrl} target="_blank" rel="noopener noreferrer">자료 보기</a>
+                      <a className="btn btn-secondary btn-sm" href={window.WV_fileDl ? window.WV_fileDl(current.fileUrl, current.fileName) : current.fileUrl} download={current.fileName || true}>다운로드</a>
                       {canEdit && upBtn("직접 올려 교체")}
                       {picker}
                       {canEdit && <button className="btn btn-ghost btn-sm" onClick={removeFile}>내리기</button>}
@@ -356,7 +357,7 @@ function SdLawMap({ onNav }) {
     if (!d) return null;
     const inner = (hint) => (<><i style={{ background: color }}>{tag}</i><span className="n">{label}</span><span className="a">{hint}</span></>);
     if (d.owner === "hq" && d.fileUrl) {
-      return <li><a className="sdl-it" href={d.fileUrl} target="_blank" rel="noopener noreferrer" title="본사 제공 자료 내려받기">{inner("다운로드 ↓")}</a></li>;
+      return <li><a className="sdl-it" href={window.WV_fileDl ? window.WV_fileDl(d.fileUrl, d.fileName) : d.fileUrl} target="_blank" rel="noopener noreferrer" title="본사 제공 자료 내려받기">{inner("다운로드 ↓")}</a></li>;
     }
     const go = () => (d.owner === "site" && d.ready && d.nav) ? onNav(d.nav) : onNav({ name: "serious-disaster", doc: d.id });
     return <li><button type="button" className="sdl-it" onClick={go}>{inner(d.owner === "site" ? "작성 →" : "본사 제공")}</button></li>;
