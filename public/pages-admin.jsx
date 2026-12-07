@@ -2,11 +2,12 @@
 
 // ─── 이행항목 마스터 (하드코딩 → 추후 마스터 관리 페이지에서 편집 가능)
 const COMPLIANCE_ITEMS = [
-  { key: "risk-regular",          label: "위험성평가",        sub: "정기",   cycle: "분기/연 1회",    color: "#3b82f6", icon: "alert" },
-  { key: "edu-onboarding",        label: "안전보건교육",       sub: "채용시", cycle: "채용 당일 (필수)", note: "교육일자는 반드시 채용 당일", color: "#8b5cf6", icon: "graduation" },
-  { key: "edu-regular",           label: "안전보건교육",       sub: "정기",   cycle: "매월 2시간",      color: "#10b981", icon: "graduation" },
-  { key: "edu-special",           label: "안전보건교육",       sub: "특별",   cycle: "취급 전 필수",    note: "특별교육 공통내용 교육 시 채용시 교육 갈음 가능", color: "#06b6d4", icon: "graduation" },
-  { key: "disaster-drill-report", label: "반기 대응훈련 보고서", sub: "",      cycle: "반기 1회 · 보고서를 저장·제출하면 자동 반영", color: "#f59e0b", icon: "shield", auto: true },
+  { key: "risk-regular",          label: "위험성평가",                sub: "",  cycle: "연 1회 · 위험성평가 서류를 작성하면 자동 반영", color: "#3b82f6", icon: "alert", auto: true, go: { name: "risk-assessment" } },
+  { key: "edu-onboarding",        label: "채용 시 교육",              sub: "",  cycle: "채용 당일 (필수) · 교육일지를 작성하면 자동 반영", note: "교육일자는 반드시 채용 당일", color: "#8b5cf6", icon: "graduation", auto: true, go: { name: "education-log" } },
+  { key: "edu-customer",          label: "고객응대근로자 건강장해 예방", sub: "", cycle: "연 1회 · 교육일지를 작성하면 자동 반영", color: "#10b981", icon: "graduation", auto: true, go: { name: "education-log" } },
+  { key: "edu-special",           label: "특별교육",                  sub: "해당 시", cycle: "취급 전 필수 · 교육일지를 작성하면 자동 반영", note: "특별교육 공통내용 교육 시 채용시 교육 갈음 가능", color: "#06b6d4", icon: "graduation", auto: true, go: { name: "education-log" } },
+  { key: "edu-msds",              label: "MSDS 교육",                 sub: "해당 시", cycle: "MSDS 관리대장이 있는 사업장은 대상 · 교육일지를 작성하면 자동 반영", color: "#0ea5e9", icon: "graduation", auto: true, go: { name: "education-log" } },
+  { key: "disaster-drill-report", label: "반기 대응훈련 보고서", sub: "",      cycle: "반기 1회 · 보고서를 저장·제출하면 자동 반영", color: "#f59e0b", icon: "shield", auto: true, go: { name: "drill-report" } },
   { key: "supervisor-log",        label: "관리감독자 업무일지",  sub: "",      cycle: "주간",          color: "#ef4444", icon: "doc" },
 ];
 
@@ -25,6 +26,7 @@ const periodOptions = () => {
 };
 
 // '2026년 4분기' → '2026-H2' (반기 대응훈련 보고서의 반기 키)
+const quarterParts = (p) => { const m = String(p || "").match(/(\d{4})년\s*(\d)분기/); return m ? { year: Number(m[1]), q: Number(m[2]) } : null; };
 const quarterToHalf = (p) => { const m = String(p || "").match(/(\d{4})년\s*(\d)분기/); return m ? m[1] + (Number(m[2]) <= 2 ? "-H1" : "-H2") : ""; };
 
 // 매트릭스용 mock 데이터 — 빈 상태로 시작 (사용자가 직접 제출해서 채우면 됨)
@@ -45,6 +47,13 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
   const [compliance, setCompliance] = React.useState(COMPLIANCE_MOCK);   // 매트릭스 데이터
   const [showSubmitModal, setShowSubmitModal] = React.useState(false);
   const [matrixHQFilter, setMatrixHQFilter] = React.useState("전체");
+  const [autoMap, setAutoMap] = React.useState({});   // 위험성평가 · 교육일지 · MSDS 자동 연동 결과
+  React.useEffect(() => {
+    const qp = quarterParts(period); if (!qp) return;
+    let off = false;
+    fetch("/api/compliance-auto?year=" + qp.year + "&q=" + qp.q).then(r => (r.ok ? r.json() : null)).then(d => { if (!off) setAutoMap((d && d.items) || {}); }).catch(() => {});
+    return () => { off = true; };
+  }, [period]);
   const [drills, setDrills] = React.useState([]);   // 반기 대응훈련 보고서(저장·제출 현황) — 매트릭스에 자동 반영
   React.useEffect(() => {
     let off = false;
@@ -165,15 +174,21 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
       const d = bySite[k];
       merged[k] = { status: d.status === "submitted" ? "submitted" : "in-progress", submittedAt: (d.submittedAt || d.updatedAt || "").slice(0, 10), submitter: d.createdByName || "—", auto: true };
     });
+    // 위험성평가 · 교육일지 · MSDS: 각 화면 기록에서 자동 반영(직접 올린 파일보다 우선)
+    Object.keys(autoMap || {}).forEach(k => {
+      const a = autoMap[k];
+      merged[k] = { status: a.status, submittedAt: a.date || "", submitter: "자동 연동", auto: true };
+    });
     return merged;
-  }, [compliance, drills, halfKey]);
+  }, [compliance, drills, halfKey, autoMap]);
 
   // 매트릭스 통계 — 접근 가능한 사업장 기준
   const accessibleSiteIds = new Set(accessibleSites.map(s => String(s.id)));
   const accessibleCompliance = Object.fromEntries(
     Object.entries(complianceAll).filter(([k]) => accessibleSiteIds.has(k.split("__")[0]))
   );
-  const totalCells = accessibleSites.length * COMPLIANCE_ITEMS.length;
+  const naCells = Object.values(accessibleCompliance).filter(c => c.status === "na").length;
+  const totalCells = accessibleSites.length * COMPLIANCE_ITEMS.length - naCells;
   const submittedCells = Object.values(accessibleCompliance).filter(c => c.status === "submitted").length;
   const inProgressCells = Object.values(accessibleCompliance).filter(c => c.status === "in-progress").length;
   const complianceRate = totalCells > 0 ? Math.round((submittedCells / totalCells) * 100) : 0;
@@ -324,8 +339,8 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
         compliance={complianceAll}
         hqFilter={isCrossHQ ? matrixHQFilter : "전체"}
         onCellClick={(site, item, cellData) => {
-          // 반기 대응훈련 보고서는 전용 화면에서 작성·확인(자동 연결 항목)
-          if (item.auto) { onNav({ name: "drill-report" }); return; }
+          // 자동 연동 항목(위험성평가·교육일지·MSDS·반기 대응훈련 보고서)은 해당 화면에서 작성·확인
+          if (item.auto) { onNav(item.go || { name: "drill-report" }); return; }
           // 항상 모달 — 기존 데이터 있으면 수정 모드, 없으면 새 제출
           setShowSubmitModal({
             presetSite: site,
@@ -777,7 +792,7 @@ const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick }) => 
   const filteredSites = sites
     .filter(s => hqFilter === "전체" || String(s.hqId) === String(hqFilter))
     .filter(s => !mq.trim() || String(s.사업장명 || "").toLowerCase().includes(mq.trim().toLowerCase()))
-    .filter(s => !onlyMissing || COMPLIANCE_ITEMS.some(it => (compliance[`${s.id}__${it.key}`]?.status || "missing") !== "submitted"));
+    .filter(s => !onlyMissing || COMPLIANCE_ITEMS.some(it => { const st = compliance[`${s.id}__${it.key}`]?.status || "missing"; return st !== "submitted" && st !== "na"; }));
   if (filteredSites.length === 0) {
     return (
       <div className="cmx-wrap">
@@ -799,7 +814,7 @@ const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick }) => 
         <label><input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)} />미제출 있는 곳만</label>
         <span style={{ fontSize: 12, color: "var(--fg-3)" }}>{filteredSites.length}개 사업장</span>
         <span style={{ marginLeft: "auto", display: "inline-flex", gap: 12, fontSize: 12, color: "var(--fg-3)" }}>
-          <span><span style={{ width: 10, height: 10, borderRadius: "50%", display: "inline-block", marginRight: 5, verticalAlign: "-1px", boxSizing: "border-box", background: "var(--success)", border: "none" }} />완료</span><span><span style={{ width: 10, height: 10, borderRadius: "50%", display: "inline-block", marginRight: 5, verticalAlign: "-1px", boxSizing: "border-box", background: "var(--warning)", border: "none" }} />진행 중</span><span><span style={{ width: 10, height: 10, borderRadius: "50%", display: "inline-block", marginRight: 5, verticalAlign: "-1px", boxSizing: "border-box", background: "transparent", border: "2px solid var(--danger)" }} />미제출</span>
+          <span><span style={{ width: 10, height: 10, borderRadius: "50%", display: "inline-block", marginRight: 5, verticalAlign: "-1px", boxSizing: "border-box", background: "var(--success)", border: "none" }} />완료</span><span><span style={{ width: 10, height: 10, borderRadius: "50%", display: "inline-block", marginRight: 5, verticalAlign: "-1px", boxSizing: "border-box", background: "var(--warning)", border: "none" }} />진행 중</span><span><span style={{ width: 10, height: 10, borderRadius: "50%", display: "inline-block", marginRight: 5, verticalAlign: "-1px", boxSizing: "border-box", background: "transparent", border: "2px solid var(--danger)" }} />미제출</span><span><b style={{ color: "var(--fg-4)" }}>-</b> 해당 없음</span>
         </span>
       </div>
       <div className="cmx" style={{ gridTemplateColumns: gridCols }}>
@@ -834,12 +849,13 @@ const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick }) => 
                     onClick={() => onCellClick(site, item, cell)}
                     title={
                       status === "submitted" ? `제출 완료 · ${cell.submitter} · ${cell.submittedAt}${cell.auto ? " · 보고서 화면에서 확인" : ""}`
+                      : status === "na" ? "해당 없음 (대상이 아니거나 기록 없음)"
                       : status === "in-progress" ? `진행 중 · ${cell.submitter || ""}`
-                      : (item.auto ? "미제출 — 클릭하면 보고서 작성 화면으로 이동" : "미제출 — 클릭하여 제출")
+                      : (item.auto ? "미제출 — 클릭하면 작성 화면으로 이동" : "미제출 — 클릭하여 제출")
                     }>
-                    <span style={{ width: 12, height: 12, borderRadius: "50%", display: "inline-block", boxSizing: "border-box",
+                    {status === "na" ? <span style={{ color: "var(--fg-4)", fontSize: 13 }}>-</span> : <span style={{ width: 12, height: 12, borderRadius: "50%", display: "inline-block", boxSizing: "border-box",
                       background: status === "submitted" ? "var(--success)" : status === "in-progress" ? "var(--warning)" : "transparent",
-                      border: status === "missing" ? "2px solid var(--danger)" : "none" }} />
+                      border: status === "missing" ? "2px solid var(--danger)" : "none" }} />}
                   </div>
                 );
               })}

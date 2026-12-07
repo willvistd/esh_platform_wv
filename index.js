@@ -3052,6 +3052,80 @@ app.delete('/api/hq/:id', async (req, res) => {
   }
 });
 
+// ── 이행사항 매트릭스 자동 연동 (위험성평가 · 안전보건교육일지 · MSDS) ──
+//   사업장이 따로 파일을 올리지 않아도, 각 화면에 저장된 내용으로 매트릭스 칸이 자동으로 채워진다.
+//   year/q(분기) 기준. 반환: { items: { "<siteId>__<항목키>": { status, date } } }
+//   status: submitted(완료) · in-progress(진행 중) · missing(미제출) · na(해당 없음)
+app.get('/api/compliance-auto', async (req, res) => {
+  try {
+    const year = parseInt(req.query.year) || new Date().getFullYear();
+    const q = Math.min(4, Math.max(1, parseInt(req.query.q) || 1));
+    const p2 = (n) => String(n).padStart(2, '0');
+    const qStart = year + '-' + p2((q - 1) * 3 + 1) + '-01';
+    const lastDay = new Date(year, q * 3, 0).getDate();
+    const qEnd = year + '-' + p2(q * 3) + '-' + p2(lastDay);
+    const normName = (n) => String(n || '').replace(/\s+/g, '').toLowerCase();
+    const looseName = (n) => normName(n).replace(/\([^)]*\)/g, '');
+    const toYmd = (v) => { const m = String(v || '').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/); return m ? m[1] + '-' + p2(m[2]) + '-' + p2(m[3]) : ''; };
+
+    const sites = (await pool.query('SELECT id, name FROM sites')).rows;
+    const byExact = new Map(), byLoose = new Map();
+    sites.forEach(s => { byExact.set(normName(s.name), s.id); const l = looseName(s.name); if (!byLoose.has(l)) byLoose.set(l, s.id); });
+    const siteOf = (name) => byExact.get(normName(name)) || byLoose.get(looseName(name)) || null;
+
+    const items = {};
+    const put = (siteId, key, status, date) => {
+      if (!siteId) return;
+      const k = siteId + '__' + key;
+      const rank = { submitted: 3, 'in-progress': 2, missing: 1, na: 0 };
+      if (!items[k] || rank[status] > rank[items[k].status]) items[k] = { status, date: date || '' };
+    };
+
+    // 1) 안전보건교육일지: 종류별로 분류
+    const logs = (await pool.query('SELECT "교육종류" AS t, "사업장명" AS n, "교육일자" AS d FROM education_logs')).rows;
+    logs.forEach(l => {
+      const sid = siteOf(l.n); const ymd = toYmd(l.d); const t = String(l.t || '');
+      if (!sid || !ymd) return;
+      const inQ = ymd >= qStart && ymd <= qEnd;
+      const inYear = ymd.slice(0, 4) === String(year);
+      if (/^채용\s*시/.test(t) && inQ) put(sid, 'edu-onboarding', 'submitted', ymd);
+      if (/고객응대/.test(t) && inYear) put(sid, 'edu-customer', 'submitted', ymd);
+      if (/^특별교육/.test(t) && inQ) put(sid, 'edu-special', 'submitted', ymd);
+      if (/MSDS|물질안전보건자료/.test(t) && inQ) put(sid, 'edu-msds', 'submitted', ymd);
+    });
+
+    // 2) MSDS: 관리대장이 있는 사업장은 MSDS 교육 대상(없으면 해당 없음)
+    const ledger = (await pool.query('SELECT DISTINCT "siteId" FROM msds_ledger WHERE "siteId" IS NOT NULL')).rows;
+    ledger.forEach(r => { const k = r.siteId + '__edu-msds'; if (!items[k]) put(r.siteId, 'edu-msds', 'missing'); });
+
+    // 3) 위험성평가: 공유 저장소의 평가 목록(최초·정기, 해당 연도) + 단계별 저장 여부
+    const OWNER = 'org_shared_v1';
+    const lr = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [OWNER, 'wv_risk_evalList']);
+    let evals = []; try { evals = JSON.parse((lr.rows[0] && lr.rows[0].v) || '[]') || []; } catch (e) { evals = []; }
+    const keyRows = (await pool.query(`SELECT k FROM risk_store WHERE owner=$1 AND k ~ '^wv_risk_(cover|meeting|photos|training|table)_'`, [OWNER])).rows;
+    const has = (prefix, evalId) => keyRows.some(r => r.k === prefix + evalId || (prefix === 'wv_risk_table_' && r.k.startsWith(prefix + evalId + '_')));
+    evals.forEach(ev => {
+      if (!ev || ev.type === 'occasional') return;
+      if (String(ev.year || '').slice(0, 4) !== String(year)) return;
+      const sid = (ev.siteId && sites.some(s => String(s.id) === String(ev.siteId))) ? Number(ev.siteId) : siteOf(ev['사업장명']);
+      if (!sid) return;
+      const id = ev.evalId;
+      const done = has('wv_risk_cover_', id) && has('wv_risk_meeting_', id) && has('wv_risk_table_', id) && has('wv_risk_photos_', id) && has('wv_risk_training_', id);
+      put(sid, 'risk-regular', done ? 'submitted' : 'in-progress', String(ev.date || ev.createdAt || '').slice(0, 10));
+    });
+
+    // 4) 특별교육·MSDS는 일지가 없으면 해당 없음으로 표시(대상 판단 기준이 없는 사업장)
+    sites.forEach(s => {
+      if (!items[s.id + '__edu-special']) put(s.id, 'edu-special', 'na');
+      if (!items[s.id + '__edu-msds']) put(s.id, 'edu-msds', 'na');
+    });
+    res.json({ year, q, from: qStart, to: qEnd, items });
+  } catch (e) {
+    console.error('GET /api/compliance-auto', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
 // ── Compliance Submissions (이행사항 제출) ──
 app.get('/api/compliance-submissions', async (req, res) => {
   try {
