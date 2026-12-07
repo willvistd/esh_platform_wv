@@ -466,7 +466,15 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const parentOfFixed = (id) => movesObj[id] || FXP[id];
   // 관리 화면(카테고리·배너·가입 승인·계정·권한)은 시스템 관리자만 — 개별 권한이나 메뉴 이동 설정과 상관없이 적용
   const SYS_ADMIN_ONLY = ["manage-categories", "manage-banners", "manage-approvals", "manage-users", "manage-roles"];
-  const fixedFor = (topId) => FX_ORDER.filter((id) => FXD[id] && parentOfFixed(id) === topId && !(SYS_ADMIN_ONLY.includes(id) && role !== "admin")).map((id) => FXD[id]);
+  // 관리자가 끌어서 정한 메뉴 안 순서(menu_moves.__order[메뉴id] = [항목id...]) — 없는 항목은 기본 순서로 뒤에 붙음
+  const orderMap = (movesObj.__order && typeof movesObj.__order === "object") ? movesObj.__order : {};
+  const sortByOrder = (topId, arr) => {
+    const o = Array.isArray(orderMap[topId]) ? orderMap[topId] : [];
+    if (!o.length) return arr;
+    const rank = (x) => { const i = o.indexOf(x.id); return i < 0 ? 1e6 + arr.indexOf(x) : i; };
+    return [...arr].sort((a, b) => rank(a) - rank(b));
+  };
+  const fixedFor = (topId) => sortByOrder(topId, FX_ORDER.filter((id) => FXD[id] && parentOfFixed(id) === topId && !(SYS_ADMIN_ONLY.includes(id) && role !== "admin")).map((id) => FXD[id]));
   // 관리자가 '상단 메뉴로 올린' 기능 항목(예: 사업장 관리) — 드롭다운 없이 그 자체가 상단 메뉴
   const fixedTop = fixedFor("top");
 

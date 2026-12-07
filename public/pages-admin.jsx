@@ -1219,6 +1219,23 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   const parentOfChild = (id) => MOVES[id] || FXP[id];
   const [childDrag, setChildDrag] = React.useState(null);     // { id } 드래그 중인 하위 항목
   const [childOverTop, setChildOverTop] = React.useState(null);
+  // 같은 메뉴 안에서 기능 항목 순서 바꾸기 (menu_moves.__order에 저장)
+  const [childOverRow, setChildOverRow] = React.useState(null);
+  const reorderChild = async (dragId, targetId, topId, siblingIds) => {
+    if (dragId === targetId) return;
+    const ids = siblingIds.filter(id => id !== dragId);
+    const at = siblingIds.indexOf(targetId);
+    if (at < 0) return;
+    ids.splice(at, 0, dragId);
+    const next = { ...MOVES, __order: { ...((MOVES.__order && typeof MOVES.__order === "object") ? MOVES.__order : {}), [topId]: ids } };
+    setMSaving(true);
+    try {
+      await window.WV_API.saveMenuMoves(next);
+      try { localStorage.setItem("wv_menu_moves", JSON.stringify(next)); } catch (e) {}
+      if (onMenuMovesChange) onMenuMovesChange(next);
+    } catch (e) { alert("순서가 저장되지 않아 원래대로 두었습니다.\n사유: " + (e.message || e)); }
+    setMSaving(false);
+  };
   const moveChild = async (childId, toTop) => {
     if (!FXP[childId]) return;                                 // 옮길 수 없는 항목(카테고리 등)
     if (toTop !== "top" && !MOVE_TARGETS.includes(toTop)) { alert("이 메뉴에는 하위 항목을 넣을 수 없어요.\n(홈 · 사업장관리 · 중대재해처벌법 대응 · 위험성평가 등 상단 카테고리 · 안전보건자료실 · 법령 · 관리 메뉴로 옮길 수 있습니다.)"); return; }
@@ -1378,6 +1395,17 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   };
   const menuName = (id, fallback) => (menuLabels[id] && String(menuLabels[id]).trim()) || fallback;
   // 상단 메뉴의 하위 항목 목록(grp-data는 라이브 카테고리로 동적 생성)
+  // 저장된 순서(menu_moves.__order)를 기능 항목에 적용 — 카테고리 항목은 제자리
+  const orderFixed = (topId, list) => {
+    const o = (MOVES.__order && Array.isArray(MOVES.__order[topId])) ? MOVES.__order[topId] : [];
+    if (!o.length) return list;
+    const isCat = (k) => k.cat || String(k.id).startsWith("cat:");
+    const slots = list.filter(k => !isCat(k));
+    const rank = (k) => { const i = o.indexOf(k.id); return i < 0 ? 1e6 + slots.indexOf(k) : i; };
+    const sorted = [...slots].sort((a, b) => rank(a) - rank(b));
+    let j = 0;
+    return list.map(k => (isCat(k) ? k : sorted[j++]));
+  };
   const childrenOf = (topId) => {
     // 옮겨온(moved-in) 고정 항목: 원래는 다른 메뉴였는데 이 메뉴로 옮겨진 것
     const movedIn = Object.keys(FXP)
@@ -1387,14 +1415,14 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
       // 종사자 의견 청취는 중대재해처벌법 대응 서류(3.3.7)로 들어가 상단 메뉴 자료실에는 나오지 않으므로 여기서도 제외(메뉴와 같게)
       const catKids = cats.filter(c => c.id !== "accident-cases" && c.id !== "worker-feedback" && !/^전사\s*공지$/.test(String(c.name || "").trim()) && !PROMOTED_TOP.includes(c.id))
         .map(c => ({ id: "cat:" + c.id, label: c.name, cat: true }));
-      return [...catKids, ...movedIn];
+      return [...catKids, ...orderFixed(topId, movedIn)];
     }
     // 승격 카테고리(pcat:*)의 하위메뉴는 아래 '카테고리' 목록에서 편집 → 여기선 하위 없음
-    if (topId.startsWith("pcat:")) return movedIn;   // 카테고리 자체의 하위메뉴는 아래 목록에서 편집 · 여기엔 옮겨온 기능 항목만
+    if (topId.startsWith("pcat:")) return orderFixed(topId, movedIn);   // 카테고리 자체의 하위메뉴는 아래 목록에서 편집 · 여기엔 옮겨온 기능 항목만
     const base = ((window.WV_TOPNAV_CHILDREN && window.WV_TOPNAV_CHILDREN[topId]) || [])
       // 카테고리(cat:*)는 그대로, 고정 항목은 '현재 이 메뉴 소속'인 것만 (다른 데로 옮겨갔으면 제외)
       .filter(ch => (ch.cat || String(ch.id).startsWith("cat:")) ? true : parentOfChild(ch.id) === topId);
-    return [...base, ...movedIn];
+    return orderFixed(topId, [...base, ...movedIn]);
   };
 
   const handleDragStart = (i) => (e) => {
@@ -1651,13 +1679,18 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
                     const movable = !!FXP[k.id];
                     const isMoved = movable && parentOfChild(k.id) !== FXP[k.id];
                     const dragging = childDrag && childDrag.id === k.id;
+                    const siblingIds = kids.filter(x => !x.cat && !String(x.id).startsWith("cat:")).map(x => x.id);
+                    const canReorderHere = !!(childDrag && movable && siblingIds.includes(childDrag.id) && childDrag.id !== k.id);
                     return (
                       <div key={k.id}
+                        onDragOver={(e) => { if (canReorderHere) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = "move"; if (childOverRow !== k.id) setChildOverRow(k.id); } }}
+                        onDragLeave={() => { if (childOverRow === k.id) setChildOverRow(null); }}
+                        onDrop={(e) => { if (canReorderHere) { e.preventDefault(); e.stopPropagation(); const d = childDrag.id; setChildDrag(null); setChildOverTop(null); setChildOverRow(null); reorderChild(d, k.id, m.id, siblingIds); } }}
                         draggable={movable && !kren}
                         onDragStart={movable ? (e) => { e.stopPropagation(); setChildDrag({ id: k.id }); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", "child:" + k.id); } catch (_) {} } : undefined}
-                        onDragEnd={() => { setChildDrag(null); setChildOverTop(null); }}
-                        style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", background: "var(--bg-elev)", border: "1px solid var(--line)", borderRadius: 8, marginBottom: 6, opacity: dragging ? 0.4 : 1, cursor: movable ? "grab" : "default" }}>
-                        <span title={movable ? "끌어서 다른 상단 메뉴로 이동" : ""} style={{ color: "var(--fg-4)", fontFamily: "monospace", fontWeight: 700, userSelect: "none" }}>{movable ? "⋮⋮" : "·"}</span>
+                        onDragEnd={() => { setChildDrag(null); setChildOverTop(null); setChildOverRow(null); }}
+                        style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", background: "var(--bg-elev)", border: "1px solid var(--line)", borderRadius: 8, marginBottom: 6, opacity: dragging ? 0.4 : 1, boxShadow: (canReorderHere && childOverRow === k.id) ? "0 0 0 2px var(--primary)" : "none", cursor: movable ? "grab" : "default" }}>
+                        <span title={movable ? "끌어서 순서 변경 · 다른 상단 메뉴로 이동" : ""} style={{ color: "var(--fg-4)", fontFamily: "monospace", fontWeight: 700, userSelect: "none" }}>{movable ? "⋮⋮" : "·"}</span>
                         {kren ? (
                           <input autoFocus defaultValue={menuName(k.id, k.label)}
                             onKeyDown={(e) => { if (e.key === "Enter") saveLabel(k.id, e.target.value); if (e.key === "Escape") setRenamingId(null); }}
