@@ -462,7 +462,9 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const FX_ORDER = window.WV_FIXED_ORDER || Object.keys(FXP);
   const movesObj = (menuMoves && typeof menuMoves === "object") ? menuMoves : {};
   const parentOfFixed = (id) => movesObj[id] || FXP[id];
-  const fixedFor = (topId) => FX_ORDER.filter((id) => FXD[id] && parentOfFixed(id) === topId).map((id) => FXD[id]);
+  // 관리 화면(카테고리·배너·가입 승인·계정·권한)은 시스템 관리자만 — 개별 권한이나 메뉴 이동 설정과 상관없이 적용
+  const SYS_ADMIN_ONLY = ["manage-categories", "manage-banners", "manage-approvals", "manage-users", "manage-roles"];
+  const fixedFor = (topId) => FX_ORDER.filter((id) => FXD[id] && parentOfFixed(id) === topId && !(SYS_ADMIN_ONLY.includes(id) && role !== "admin")).map((id) => FXD[id]);
   // 관리자가 '상단 메뉴로 올린' 기능 항목(예: 사업장 관리) — 드롭다운 없이 그 자체가 상단 메뉴
   const fixedTop = fixedFor("top");
 

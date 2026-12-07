@@ -115,12 +115,13 @@ window.WV_DATA = (() => {
 
   // ─── 역할별 기본 접근 메뉴 ───
   const allMenus = menuCatalog.map(m => m.id);
+  const SYS_ONLY = ["manage-categories", "manage-banners", "manage-approvals", "manage-users", "manage-roles"];   // 시스템 관리자 전용 화면
   const adminMenus = allMenus;
   const NOT_IA = (m) => m !== "industrial-accident";   // 산업재해 관리는 관리자·대표자·안전보건관리책임자·안전관리자만(예전 고정 규칙)
-  const safetyMenus = allMenus.filter(m => !["manage-categories", "manage-banners", "manage-roles"].includes(m));
+  const safetyMenus = allMenus.filter(m => !SYS_ONLY.includes(m));
   // 팀 공용(구 팀장·일반직원 통합): 모든 카테고리 + 사업장 관리 + 운영 기능 전부 접근.
   // 관리자 전용 설정(계정 관리·권한 관리·카테고리 관리·가입 승인 관리)만 제외.
-  const teamMenus = allMenus.filter(m => NOT_IA(m) && !["manage-categories", "manage-banners", "manage-roles", "manage-users", "manage-approvals"].includes(m));
+  const teamMenus = allMenus.filter(m => NOT_IA(m) && !SYS_ONLY.includes(m));
   const managerMenus = teamMenus;
   const staffMenus = teamMenus;
   // 현장대리인: 카테고리는 모두 노출 (자료실 접근 막을 이유 없음).
