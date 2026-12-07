@@ -1462,7 +1462,8 @@ function App() {
               { label: "역할 관리", route: { name: "manage-roles" } },
               { label: "회원가입 승인 관리", route: { name: "manage-approvals" } },
             ];
-            STATIC_PAGES.forEach(p => items.push({ type: "page", label: p.label, sublabel: "메뉴 페이지", route: p.route }));
+            STATIC_PAGES.filter(p => role === "admin" || !["manage-categories", "manage-users", "manage-roles", "manage-approvals", "manage-banners"].includes(p.route.name))
+              .forEach(p => items.push({ type: "page", label: p.label, sublabel: "메뉴 페이지", route: p.route }));
 
             // 2. 카테고리
             (liveCategories || []).forEach(c => items.push({
@@ -1505,6 +1506,12 @@ function App() {
           onUpdateProfile={(updated) => setCurrentUserData(updated)} />
         {composing ? (
           <Compose catId={composing.categoryId} onCancel={closeCompose} onSubmit={submitCompose} role={role} />
+        ) : (["manage-categories", "manage-banners", "manage-approvals", "manage-users", "manage-roles"].includes(route.name) && role !== "admin") ? (
+          <div className="content" style={{ maxWidth: 560 }}>
+            <h1 className="content-title">접근 권한이 없습니다</h1>
+            <p className="meta" style={{ marginTop: 6 }}>이 화면은 시스템 관리자만 사용할 수 있습니다.</p>
+            <button className="btn btn-primary" style={{ marginTop: 14 }} onClick={() => onNav({ name: "dashboard" })}>홈으로 가기</button>
+          </div>
         ) : route.name === "dashboard" ? (
           <Dashboard role={role} onNav={onNav} currentUser={currentUser} />
         ) : route.name === "category" ? (
