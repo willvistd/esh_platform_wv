@@ -2237,6 +2237,43 @@ app.get('/api/users', async (req, res) => {
   res.json({ users });
 });
 
+// ── 계정 일괄 등록 (시스템 관리자 전용) — 엑셀(그룹웨어 ID 기준)에서 만든 목록으로 계정을 한꺼번에 생성 ──
+//   body: { password, users:[{ name, loginId, dept, position, phone, role }] }
+//   아이디=loginId(소문자), 초기 비밀번호 공통(해시 1회 계산), 첫 로그인 때 변경 안내(mustChangePw). 이미 있는 아이디는 건너뜀.
+app.post('/api/users/bulk', async (req, res) => {
+  if (deny(roleOf(req) === 'admin', res, '계정 일괄 등록은 시스템 관리자만 가능합니다.')) return;
+  try {
+    const b = req.body || {};
+    const password = String(b.password || '');
+    if (password.length < 6) return res.status(400).json({ error: '초기 비밀번호는 6자 이상이어야 합니다.' });
+    const list = Array.isArray(b.users) ? b.users : [];
+    if (!list.length) return res.status(400).json({ error: '등록할 사용자가 없습니다.' });
+    if (list.length > 500) return res.status(400).json({ error: '한 번에 500명까지 등록할 수 있습니다.' });
+    const ROLES = ['ceo', 'hs_chief', 'safety', 'manager', 'staff', 'biz_manager', 'site_manager', 'viewer'];
+    const hash = hashPw(password);
+    const nowIso = new Date().toISOString();
+    let created = 0; const skipped = [];
+    const seen = new Set();
+    for (const u of list) {
+      const name = String((u && u.name) || '').trim();
+      const loginId = String((u && u.loginId) || '').trim().toLowerCase();
+      if (!name || !/^[a-z0-9._-]{3,}$/.test(loginId)) { skipped.push({ loginId: loginId || '(없음)', reason: '이름·아이디 형식' }); continue; }
+      if (seen.has(loginId)) { skipped.push({ loginId, reason: '목록 안 중복' }); continue; }
+      seen.add(loginId);
+      const dup = await pool.query('SELECT 1 FROM users WHERE LOWER(TRIM(email))=$1', [loginId]);
+      if (dup.rowCount) { skipped.push({ loginId, reason: '이미 있는 아이디' }); continue; }
+      const role = ROLES.includes(u.role) ? u.role : 'staff';
+      await pool.query(
+        `INSERT INTO users (name, email, password, dept, role, status, "hqId", "siteIds", phone, position, "joinedAt", "pwChangedAt", "mustChangePw")
+         VALUES ($1,$2,$3,$4,$5,'active',NULL,'',$6,$7,$8,$8,true)`,
+        [name, loginId, hash, String(u.dept || '').slice(0, 100), role, String(u.phone || '').slice(0, 30), String(u.position || '').slice(0, 30), nowIso]
+      );
+      created++;
+    }
+    res.json({ created, skipped });
+  } catch (e) { console.error('POST /api/users/bulk 오류:', e); res.status(500).json({ error: e.message }); }
+});
+
 app.post('/api/users', async (req, res) => {
   try {
     const { name, email, password, dept, role, hqId, siteIds, phone, position } = req.body;
