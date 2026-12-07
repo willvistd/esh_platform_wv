@@ -6,7 +6,7 @@ const COMPLIANCE_ITEMS = [
   { key: "edu-onboarding",        label: "안전보건교육",       sub: "채용시", cycle: "채용 당일 (필수)", note: "교육일자는 반드시 채용 당일", color: "#8b5cf6", icon: "graduation" },
   { key: "edu-regular",           label: "안전보건교육",       sub: "정기",   cycle: "매월 2시간",      color: "#10b981", icon: "graduation" },
   { key: "edu-special",           label: "안전보건교육",       sub: "특별",   cycle: "취급 전 필수",    note: "특별교육 공통내용 교육 시 채용시 교육 갈음 가능", color: "#06b6d4", icon: "graduation" },
-  { key: "disaster-drill-report", label: "중대재해 훈련 보고서", sub: "",      cycle: "분기 1회",       color: "#f59e0b", icon: "shield" },
+  { key: "disaster-drill-report", label: "반기 대응훈련 보고서", sub: "",      cycle: "반기 1회 · 보고서를 저장·제출하면 자동 반영", color: "#f59e0b", icon: "shield", auto: true },
   { key: "supervisor-log",        label: "관리감독자 업무일지",  sub: "",      cycle: "주간",          color: "#ef4444", icon: "doc" },
 ];
 
@@ -23,6 +23,9 @@ const periodOptions = () => {
   for (let i = 0; i < 8; i++) { out.push(`${y}년 ${q}분기`); q--; if (q < 1) { q = 4; y--; } }
   return out;
 };
+
+// '2026년 4분기' → '2026-H2' (반기 대응훈련 보고서의 반기 키)
+const quarterToHalf = (p) => { const m = String(p || "").match(/(\d{4})년\s*(\d)분기/); return m ? m[1] + (Number(m[2]) <= 2 ? "-H1" : "-H2") : ""; };
 
 // 매트릭스용 mock 데이터 — 빈 상태로 시작 (사용자가 직접 제출해서 채우면 됨)
 // key: `${siteId}__${itemKey}` → status: "submitted" | "in-progress" | "missing"
@@ -42,6 +45,12 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
   const [compliance, setCompliance] = React.useState(COMPLIANCE_MOCK);   // 매트릭스 데이터
   const [showSubmitModal, setShowSubmitModal] = React.useState(false);
   const [matrixHQFilter, setMatrixHQFilter] = React.useState("전체");
+  const [drills, setDrills] = React.useState([]);   // 반기 대응훈련 보고서(저장·제출 현황) — 매트릭스에 자동 반영
+  React.useEffect(() => {
+    let off = false;
+    fetch("/api/drill-reports").then(r => (r.ok ? r.json() : null)).then(d => { if (!off && d && Array.isArray(d.items)) setDrills(d.items); }).catch(() => {});
+    return () => { off = true; };
+  }, []);
 
   // 백엔드에서 제출 내역 로드 → compliance state로 매핑
   const loadCompliance = React.useCallback(() => {
@@ -142,10 +151,27 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
     }
   };
 
+  // 직접 제출한 내역 + 반기 대응훈련 보고서(자동 연결)를 합쳐 매트릭스에 표시
+  const halfKey = quarterToHalf(period);
+  const complianceAll = React.useMemo(() => {
+    const merged = { ...compliance };
+    const bySite = {};
+    drills.filter(d => d.period === halfKey).forEach(d => {
+      const k = `${d.siteId}__disaster-drill-report`;
+      const prev = bySite[k];
+      if (!prev || (d.status === "submitted" && prev.status !== "submitted")) bySite[k] = d;
+    });
+    Object.keys(bySite).forEach(k => {
+      const d = bySite[k];
+      merged[k] = { status: d.status === "submitted" ? "submitted" : "in-progress", submittedAt: (d.submittedAt || d.updatedAt || "").slice(0, 10), submitter: d.createdByName || "—", auto: true };
+    });
+    return merged;
+  }, [compliance, drills, halfKey]);
+
   // 매트릭스 통계 — 접근 가능한 사업장 기준
   const accessibleSiteIds = new Set(accessibleSites.map(s => String(s.id)));
   const accessibleCompliance = Object.fromEntries(
-    Object.entries(compliance).filter(([k]) => accessibleSiteIds.has(k.split("__")[0]))
+    Object.entries(complianceAll).filter(([k]) => accessibleSiteIds.has(k.split("__")[0]))
   );
   const totalCells = accessibleSites.length * COMPLIANCE_ITEMS.length;
   const submittedCells = Object.values(accessibleCompliance).filter(c => c.status === "submitted").length;
@@ -295,9 +321,11 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
       <ComplianceMatrix
         sites={accessibleSites}
         hqs={accessibleHQs}
-        compliance={compliance}
+        compliance={complianceAll}
         hqFilter={isCrossHQ ? matrixHQFilter : "전체"}
         onCellClick={(site, item, cellData) => {
+          // 반기 대응훈련 보고서는 전용 화면에서 작성·확인(자동 연결 항목)
+          if (item.auto) { onNav({ name: "drill-report" }); return; }
           // 항상 모달 — 기존 데이터 있으면 수정 모드, 없으면 새 제출
           setShowSubmitModal({
             presetSite: site,
@@ -805,9 +833,9 @@ const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick }) => 
                     className={`cmx-cell ${status}`}
                     onClick={() => onCellClick(site, item, cell)}
                     title={
-                      status === "submitted" ? `제출 완료 · ${cell.submitter} · ${cell.submittedAt}`
+                      status === "submitted" ? `제출 완료 · ${cell.submitter} · ${cell.submittedAt}${cell.auto ? " · 보고서 화면에서 확인" : ""}`
                       : status === "in-progress" ? `진행 중 · ${cell.submitter || ""}`
-                      : "미제출 — 클릭하여 제출"
+                      : (item.auto ? "미제출 — 클릭하면 보고서 작성 화면으로 이동" : "미제출 — 클릭하여 제출")
                     }>
                     <span style={{ width: 12, height: 12, borderRadius: "50%", display: "inline-block", boxSizing: "border-box",
                       background: status === "submitted" ? "var(--success)" : status === "in-progress" ? "var(--warning)" : "transparent",
@@ -960,7 +988,7 @@ const NewSubmissionModal = ({ sites, hqs, currentUser, preset, onClose, onSubmit
           <div className="field">
             <label className="field-label">제출할 이행 항목 *</label>
             <div className="nsub-item-grid">
-              {COMPLIANCE_ITEMS.map(item => (
+              {COMPLIANCE_ITEMS.filter(item => !item.auto).map(item => (
                 <button key={item.key} type="button"
                   className={`nsub-item-chip ${itemKey === item.key ? "active" : ""}`}
                   style={{ "--chip-c": item.color }}

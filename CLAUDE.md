@@ -62,3 +62,4 @@
 - 법령 메뉴 4개 화면은 legal-checker 라우트의 tab(checker/search/ai/qa)로 분리. 전사공지는 홈 화면(배너)으로 이동.
 - 중대재해처벌법 대응: 중대재해처벌법이란?(sd-intro) · 대응 서류 허브(serious-disaster, SD_DOCS 3.3.1~3.3.10, 상단 메뉴가 window.WV_SD_DOCS를 공유) · 3.3.3 안내(sd-hazard).
 - 소유자가 '대상 사업장 찾기'는 기억이 없다며 뺐음(필요하면 다시 추가). 개별 사용자 menuOverrides는 서버에 저장되지 않음(클라이언트 상태).
+- 이행사항 제출현황 매트릭스의 '반기 대응훈련 보고서' 열은 drill_reports(제출=완료, 임시저장=진행 중)에서 자동 반영(분기→반기로 환산). 칸을 누르면 보고서 화면으로 이동. 본사 제공 서류(3.3.x)는 관리자가 PDF 등 자료를 올려 모두 열람(설정 serious_disaster_docs의 fileUrl).
