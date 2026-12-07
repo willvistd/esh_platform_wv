@@ -75,13 +75,28 @@ app.use(express.json({ limit: '50mb' }));
 let _dbReady = null;
 //   ⚠ 준비가 '실패'하면 그 실패 결과를 저장해 두지 않는다(저장하면 그 서버가 살아 있는 동안 모든 요청이 계속 500).
 //     실패 시 비워 두어 다음 요청이 처음부터 다시 시도한다.
+//   ⚡ 속도: initDB(약 110개 쿼리)는 코드가 바뀌었을 때만 다시 돌린다.
+//     initDB 코드의 지문(SCHEMA_SIG)을 DB(app_settings.schema_sig)에 남겨 두고, 같으면 쿼리 1번으로 건너뜀.
+const SCHEMA_SIG = crypto.createHash('sha1').update(String(initDB)).digest('hex').slice(0, 16);
 const ensureDb = () => {
   if (!_dbReady) {
-    _dbReady = initDB().catch((e) => { _dbReady = null; throw e; });
+    _dbReady = (async () => {
+      try {
+        const r = await pool.query("SELECT value FROM app_settings WHERE key='schema_sig'");
+        if (r.rows[0] && r.rows[0].value === SCHEMA_SIG) return;
+      } catch (e) { /* 처음 설치 등 테이블이 없으면 전체 초기화 */ }
+      await initDB();
+      try {
+        const u = await pool.query("UPDATE app_settings SET value=$1 WHERE key='schema_sig'", [SCHEMA_SIG]);
+        if (u.rowCount === 0) await pool.query("INSERT INTO app_settings (key, value) VALUES ('schema_sig', $1)", [SCHEMA_SIG]);
+      } catch (e) { console.warn('schema_sig 기록 실패:', e.message); }
+    })().catch((e) => { _dbReady = null; throw e; });
   }
   return _dbReady;
 };
+// 화면 파일(html·jsx·이미지)은 DB 준비를 기다리지 않고 바로 보냄 → API 요청만 DB 준비 후 처리
 app.use((req, res, next) => {
+  if (!req.path.startsWith('/api')) return next();
   ensureDb().then(() => next()).catch((e) => {
     console.error('DB 초기화 실패:', e);
     res.status(500).json({ error: 'DB 초기화 실패' });
