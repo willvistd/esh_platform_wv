@@ -94,7 +94,8 @@ window.WV_TOPNAV_CHILDREN = {
     { id: "manage-sites", label: "사업장 정보 관리" },
   ],
   "grp-sd": [
-    { id: "serious-disaster", label: "중대재해처벌법 대응" },
+    { id: "sd-intro", label: "중대재해처벌법이란?" },
+    { id: "serious-disaster", label: "중대재해처벌법 대응 서류" },
   ],
   "grp-law": [
     { id: "legal-checker", label: "법적의무 자동판정" },
@@ -126,7 +127,7 @@ window.WV_TOPNAV_CHILDREN = {
   window.WV_FIXED_LABEL = L;    // { 항목id: 기본 이름 }
   window.WV_FIXED_ORDER = ORDER;
   // 하위 항목을 담을 수 있는 상단 메뉴(드롭다운형). 단일 링크(홈·게시판)와 승격 카테고리는 제외.
-  window.WV_MOVE_TARGETS = ["dashboard", "grp-site", "grp-data", "grp-law", "grp-admin"];
+  window.WV_MOVE_TARGETS = ["dashboard", "grp-site", "grp-sd", "grp-data", "grp-law", "grp-admin"];
 })();
 
 
@@ -441,6 +442,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     "safety-board": (allowNew("safety-board", true) && vis("safety-board")) && { id: "safety-board", label: lbl("safety-board", "안전보건게시판"), go: () => onNav({ name: "safety-board" }), on: on("safety-board") },
     "submissions": (allow("submissions") && vis("submissions")) && { id: "submissions", label: lbl("submissions", "이행사항 제출현황"), go: () => onNav({ name: "submissions" }), on: on("submissions") },
     "legal-checker": (allow("legal-checker") && vis("legal-checker")) && { id: "legal-checker", label: lbl("legal-checker", "법적의무 자동판정"), go: () => onNav({ name: "legal-checker" }), on: on("legal-checker") },
+    "sd-intro": (allowNew("sd-intro", allow("serious-disaster") || true) && vis("sd-intro")) && { id: "sd-intro", label: lbl("sd-intro", "중대재해처벌법이란?"), go: () => onNav({ name: "sd-intro" }), on: route.name === "sd-intro" },
     "home-notice": (allowNew("home-notice", true) && vis("home-notice")) && { id: "home-notice", label: lbl("home-notice", "전사공지"), go: () => (noticeCat ? goCat(noticeCat) : onNav({ name: "dashboard" })), on: noticeCat ? catOn(noticeCat) : false },
     "site-opendate": (allowNew("site-opendate", allow("cat:risk-assessment")) && vis("site-opendate")) && { id: "site-opendate", label: lbl("site-opendate", "사업개시번호 찾기"), go: () => onNav({ name: "site-opendate" }), on: on("site-opendate") },
     "field-inspection": (allowNew("field-inspection", allow("cat:risk-assessment")) && vis("field-inspection")) && { id: "field-inspection", label: lbl("field-inspection", "현장점검보고서"), go: () => onNav({ name: "field-inspection" }), on: on("field-inspection") },
@@ -449,7 +451,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     "legal-qa": (["admin", "safety", "ceo", "hs_chief", "manager"].includes(role) && allowNew("legal-qa", allow("legal-checker")) && vis("legal-qa")) && { id: "legal-qa", label: lbl("legal-qa", "질의회시 DB"), go: () => onNav({ name: "legal-checker", tab: "qa" }), on: route.name === "legal-checker" && route.tab === "qa" },
     "tool-org-chart": (allow("tool-org-chart") && vis("tool-org-chart")) && { id: "tool-org-chart", label: lbl("tool-org-chart", "안전보건 조직도"), go: () => onNav({ name: "tool-org-chart" }), on: on("tool-org-chart") },
     "industrial-accident": (allowNew("industrial-accident", ["admin", "ceo", "hs_chief", "safety"].includes(role)) && vis("industrial-accident")) && { id: "industrial-accident", label: lbl("industrial-accident", "산업재해현황"), go: () => onNav({ name: "industrial-accident" }), on: on("industrial-accident") },
-    "serious-disaster": (allowNew("serious-disaster", true) && vis("serious-disaster")) && { id: "serious-disaster", label: lbl("serious-disaster", "중대재해처벌법 대응"), go: () => onNav({ name: "serious-disaster" }), on: on("serious-disaster") },
+    "serious-disaster": (allowNew("serious-disaster", true) && vis("serious-disaster")) && { id: "serious-disaster", label: lbl("serious-disaster", "중대재해처벌법 대응 서류"), go: () => onNav({ name: "serious-disaster" }), on: on("serious-disaster") },
     "manage-categories": (allow("manage-categories") && vis("manage-categories")) && { id: "manage-categories", label: lbl("manage-categories", "카테고리 관리"), go: () => onNav({ name: "manage-categories" }), on: on("manage-categories") },
     "manage-banners": (allowNew("manage-banners", allow("manage-categories")) && vis("manage-banners")) && { id: "manage-banners", label: lbl("manage-banners", "홈 배너 관리"), go: () => onNav({ name: "manage-banners" }), on: on("manage-banners") },
     "manage-sites": (allow("manage-sites") && vis("manage-sites")) && { id: "manage-sites", label: lbl("manage-sites", "사업장 관리"), go: () => onNav({ name: "manage-sites" }), on: on("manage-sites") },
@@ -598,17 +600,23 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const CatGroup = (key, title, cat) => {
     if (!cat) return null;
     const subs = getSubs(cat);
-    const list = subs ? subs.map((s) => ({ label: s.label + (s.external ? " ↗" : ""), go: () => goSub(s), on: !!(s.act && s.act(route)) }))
-      : [{ label: "게시판 보기", go: () => goCat(cat), on: catOn(cat) }];
-    const secs = flatSections(list);
     const dg = taxGroups(cat);
-    // 하위메뉴(바로가기) 아래에 '부서' 구분 제목과 부서 목록 → 부서를 고르면 오른쪽에 교육종류
-    const deptSecs = dg.length ? [
-      { sep: true, label: "부서별 자료" },
-      ...dg.map((g) => ({ id: g.id, label: g.label, count: g.count, on: g.on || g.items.some((x) => x.on), go: g.go,
-        items: [{ label: "전체 보기", go: g.go, on: g.on }, ...g.items.map((x) => ({ label: x.label + " (" + x.n + ")", go: x.go, on: x.on }))] })),
-    ] : [];
-    return Mega(key, title, { sections: [...secs, ...deptSecs], on: catOn(cat) });
+    // 하위메뉴 목록(없으면 '게시판 보기' 하나)
+    const raw = subs || [{ label: "게시판 보기", nav: { name: "category", id: cat.id }, act: () => catOn(cat), _go: () => goCat(cat) }];
+    const isBoard = (s) => !!(s.nav && s.nav.name === "category" && s.nav.id === cat.id && !s.nav.dept);
+    const secs = raw.map((s, i) => {
+      const board = dg.length > 0 && isBoard(s);
+      return {
+        id: "sub" + i, label: s.label + (s.external ? " ↗" : ""),
+        on: !!(s.act && s.act(route)) || (board && (catOn(cat) || dg.some((g) => g.on || g.items.some((x) => x.on)))),
+        go: s._go || (() => goSub(s)),
+        direct: !board, items: [],
+        groups: board ? dg : [],   // 부서별 자료 > 교육종류는 '자료 게시판' 항목의 오른쪽 화면에 표시
+      };
+    });
+    // 다른 메뉴에서 이 메뉴로 옮겨온 기능 항목
+    const moved = fixedFor("pcat:" + cat.id).map((x) => ({ id: "fx-" + x.id, label: x.label, go: x.go, on: x.on, direct: true, items: [] }));
+    return Mega(key, title, { sections: [...secs, ...moved], on: catOn(cat) });
   };
   // '안전보건 자료': 왼쪽에 카테고리 목록, 오른쪽에 선택한 카테고리의 하위메뉴
   const DataGroup = (title) => {
@@ -630,7 +638,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const promoMenu = (c) => {
     const subs = getSubs(c);
     const title = lbl("pcat:" + c.id, c.name);
-    if (subs && subs.length) return CatGroup("pc-" + c.id, title, c);
+    if ((subs && subs.length) || fixedFor("pcat:" + c.id).length) return CatGroup("pc-" + c.id, title, c);
     return <a className={"tn-item" + (catOn(c) ? " on" : "")} onClick={() => { goCat(c); setOpen(null); }}>{title}</a>;
   };
 
@@ -652,14 +660,13 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
       return Mega("site", lbl("grp-site", "사업장관리"), { sections: secs });
     },
     "grp-sd": () => {
-      const sd = FXD["serious-disaster"];
-      if (!sd) return null;
+      const items = fixedFor("grp-sd");
+      if (!items.length) return null;
       const docs = window.WV_SD_DOCS || [];
-      const secs = [
-        { id: "sd-intro", label: "중대재해처벌법이란?", go: () => onNav({ name: "sd-intro" }), on: route.name === "sd-intro", direct: true, items: [] },
-        { id: "sd-docs", label: "중대재해처벌법 대응 서류", go: () => onNav({ name: "serious-disaster" }), on: route.name === "serious-disaster" || route.name === "drill-report" || route.name === "sd-hazard",
-          items: docs.map((d) => ({ label: d.short, go: () => (d.nav ? onNav(d.nav) : onNav({ name: "serious-disaster", doc: d.id })), on: false })) },
-      ];
+      const secs = items.map((x) => x.id === "serious-disaster"
+        ? { id: x.id, label: x.label, go: x.go, on: x.on || route.name === "drill-report" || route.name === "sd-hazard",
+            items: docs.map((d) => ({ label: d.short, go: () => (d.nav ? onNav(d.nav) : onNav({ name: "serious-disaster", doc: d.id })), on: false })) }
+        : { id: x.id, label: x.label, go: x.go, on: x.on, direct: true, items: [] });
       return Mega("sd", lbl("grp-sd", "중대재해처벌법 대응"), { sections: secs, topGo: () => onNav({ name: "serious-disaster" }) });
     },
     "grp-data": () => DataGroup(lbl("grp-data", "안전보건자료실")),
