@@ -7,8 +7,8 @@ const COMPLIANCE_ITEMS = [
   { key: "edu-customer",          label: "고객응대근로자 건강장해 예방", sub: "", cycle: "연 1회 · 교육일지를 작성하면 자동 반영", color: "#10b981", icon: "graduation", auto: true, go: { name: "education-log" } },
   { key: "edu-special",           label: "특별교육",                  sub: "해당 시", cycle: "취급 전 필수 · 교육일지를 작성하면 자동 반영", note: "특별교육 공통내용 교육 시 채용시 교육 갈음 가능", color: "#06b6d4", icon: "graduation", auto: true, go: { name: "education-log" } },
   { key: "edu-msds",              label: "MSDS 교육",                 sub: "해당 시", cycle: "MSDS 관리대장이 있는 사업장은 대상 · 교육일지를 작성하면 자동 반영", color: "#0ea5e9", icon: "graduation", auto: true, go: { name: "education-log" } },
-  { key: "disaster-drill-report", label: "반기 대응훈련 보고서", sub: "",      cycle: "반기 1회 · 보고서를 저장·제출하면 자동 반영", color: "#f59e0b", icon: "shield", auto: true, go: { name: "drill-report" } },
-  { key: "supervisor-log",        label: "관리감독자 업무일지",  sub: "",      cycle: "주간",          color: "#ef4444", icon: "doc" },
+  { key: "drill-h1",              label: "상반기 중대재해훈련 보고서", sub: "", cycle: "상반기(1~6월) 1회 · 보고서를 저장·제출하면 자동 반영", color: "#f59e0b", icon: "shield", auto: true, go: { name: "drill-report" }, half: "H1" },
+  { key: "drill-h2",              label: "하반기 중대재해훈련 보고서", sub: "", cycle: "하반기(7~12월) 1회 · 보고서를 저장·제출하면 자동 반영", color: "#ef4444", icon: "shield", auto: true, go: { name: "drill-report" }, half: "H2" },
 ];
 
 // 날짜 표시 유틸 (ISO → 한국식 표기, 로컬시간 기준)
@@ -164,12 +164,18 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
   const halfKey = quarterToHalf(period);
   const complianceAll = React.useMemo(() => {
     const merged = { ...compliance };
+    // 상반기·하반기 중대재해훈련 보고서: 선택한 분기의 '연도' 기준으로 두 반기를 각각 표시
+    const year = String(halfKey || "").slice(0, 4);
     const bySite = {};
-    drills.filter(d => d.period === halfKey).forEach(d => {
-      const k = `${d.siteId}__disaster-drill-report`;
+    drills.filter(d => d.period === year + "-H1" || d.period === year + "-H2").forEach(d => {
+      const k = `${d.siteId}__drill-${String(d.period).slice(-2).toLowerCase()}`;
       const prev = bySite[k];
       if (!prev || (d.status === "submitted" && prev.status !== "submitted")) bySite[k] = d;
     });
+    // 상반기(1·2분기)를 보는 중이면 아직 오지 않은 하반기 칸은 '-'(해당 없음)로 둔다
+    if (/-H1$/.test(halfKey || "")) {
+      accessibleSites.forEach(s => { const k = `${s.id}__drill-h2`; if (!bySite[k]) merged[k] = { status: "na" }; });
+    }
     Object.keys(bySite).forEach(k => {
       const d = bySite[k];
       merged[k] = { status: d.status === "submitted" ? "submitted" : "in-progress", submittedAt: (d.submittedAt || d.updatedAt || "").slice(0, 10), submitter: d.createdByName || "—", auto: true };
@@ -180,7 +186,7 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
       merged[k] = { status: a.status, submittedAt: a.date || "", submitter: "자동 연동", auto: true };
     });
     return merged;
-  }, [compliance, drills, halfKey, autoMap]);
+  }, [compliance, drills, halfKey, autoMap, accessibleSites]);
 
   // 매트릭스 통계 — 접근 가능한 사업장 기준
   const accessibleSiteIds = new Set(accessibleSites.map(s => String(s.id)));
@@ -261,12 +267,12 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
               <Icon name="bell" size={14} /> 미제출자 알림 발송
             </button>
           )}
-          {/* 핵심 액션: 새 제출하기 */}
-          <button className="btn btn-primary"
+          {/* 핵심 액션: 새 제출하기 (직접 올리는 항목이 있을 때만) */}
+          {COMPLIANCE_ITEMS.some(i => !i.auto) && <button className="btn btn-primary"
             onClick={() => setShowSubmitModal(true)}
             style={{ fontWeight: 700 }}>
             <Icon name="upload" size={14} /> 새 제출하기
-          </button>
+          </button>}
         </div>
       </div>
 
