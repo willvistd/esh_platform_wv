@@ -1258,8 +1258,8 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
         )}
       </div>
 
-      {/* 부서 묶기 (자료의 부서 태그가 있을 때만 표시) */}
-      {deptList.length > 1 && (
+      {/* 부서 묶기 (자료의 부서 태그가 있을 때만 표시 · 사고 사례 전파는 부서와 무관해서 숨김) */}
+      {!isAcc && deptList.length > 1 && (
         <div style={{ marginBottom: 10 }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: "var(--fg-3)", marginBottom: 5 }}>부서</div>
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
@@ -1585,15 +1585,15 @@ const LibraryUploadModal = ({ cat, currentUser, editItem, existingSubCats, onClo
           )}
 
           <div className="field">
-            <label className="field-label">교육종류 <span style={{ fontSize: 11, color: "var(--fg-3)" }}>(탭으로 묶임 · 비워도 됨)</span></label>
+            <label className="field-label">{isAccCat ? "재해 유형" : "교육종류"} <span style={{ fontSize: 11, color: "var(--fg-3)" }}>(탭으로 묶임 · 비워도 됨)</span></label>
             <input className="field-input" value={subCategory} onChange={e => setSubCategory(e.target.value)}
-              placeholder="예: 채용시 / 정기 / 특별 / MSDS" list="lib-subcats" />
+              placeholder={isAccCat ? "예: 떨어짐 / 끼임 / 넘어짐 / 부딪힘" : "예: 채용시 / 정기 / 특별 / MSDS"} list="lib-subcats" />
             <datalist id="lib-subcats">
-              {["채용시", "정기", "특별", "작업내용 변경시", "관리감독자", "MSDS", "기타", ...existingSubCats].filter((v, i, a) => v && a.indexOf(v) === i).map(s => <option key={s} value={s} />)}
+              {[...(isAccCat ? ["떨어짐", "넘어짐", "끼임", "부딪힘", "깔림·뒤집힘", "맞음", "질식", "감전", "화재·폭발", "기타"] : ["채용시", "정기", "특별", "작업내용 변경시", "관리감독자", "MSDS", "기타"]), ...existingSubCats].filter((v, i, a) => v && a.indexOf(v) === i).map(s => <option key={s} value={s} />)}
             </datalist>
           </div>
 
-          {allDepts.length > 0 && (
+          {!isAccCat && allDepts.length > 0 && (
             <div className="field">
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                 <label className="field-label" style={{ marginBottom: 0 }}>부서 <span style={{ fontSize: 11, color: "var(--fg-3)" }}>(여러 부서 선택 가능 · 선택한 부서마다 자료가 표시됨)</span></label>
