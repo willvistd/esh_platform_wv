@@ -162,6 +162,7 @@ const SiteOpenDateLookup = () => {
 
 const RiskGuideView = ({ onNav, currentUser, role }) => {
   const canEdit = ["admin", "ceo", "hs_chief", "safety"].includes(role);
+  const canEmailHtml = ["admin", "safety"].includes(role);   // 이메일용 HTML은 시스템 관리자·안전관리자만
   const [g, setG] = React.useState(RG_DEFAULT);
   const [openFaq, setOpenFaq] = React.useState(null);   // 펼친 FAQ index
   const [editing, setEditing] = React.useState(false);
@@ -183,7 +184,7 @@ const RiskGuideView = ({ onNav, currentUser, role }) => {
         <div className="bcr" onClick={() => onNav({ name: "dashboard" })}><Icon name="arrow-left" size={14} /> 대시보드</div>
         {canEdit && (
           <div style={{ display: "flex", gap: 6 }}>
-            <button className="btn btn-secondary btn-sm" onClick={() => setExporting(true)} title="이 내용을 메일에 붙여넣을 HTML로 복사">📧 이메일용 HTML</button>
+            {canEmailHtml && <button className="btn btn-secondary btn-sm" onClick={() => setExporting(true)} title="이 내용을 메일에 붙여넣을 HTML로 복사">📧 이메일용 HTML</button>}
             <button className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}><Icon name="edit" size={13} /> 수정</button>
           </div>
         )}
@@ -286,7 +287,7 @@ const RiskGuideView = ({ onNav, currentUser, role }) => {
       </div>
 
       {editing && <RiskGuideEditor initial={g} onClose={() => setEditing(false)} onSaved={(ng) => { setG(ng); setEditing(false); }} />}
-      {exporting && <RiskGuideExport html={buildGuideEmailHTML(g)} onClose={() => setExporting(false)} />}
+      {exporting && canEmailHtml && <RiskGuideExport html={buildGuideEmailHTML(g)} onClose={() => setExporting(false)} />}
     </div>
   );
 };
