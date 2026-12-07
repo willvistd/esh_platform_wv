@@ -3545,7 +3545,16 @@ app.delete('/api/edu-types/:id', async (req, res) => {
 
 // ── Sites ──
 app.get('/api/sites', async (req, res) => {
-  const result = await pool.query('SELECT * FROM sites ORDER BY "hqId" NULLS LAST, id');
+  let result = await pool.query('SELECT * FROM sites ORDER BY "hqId" NULLS LAST, id');
+  // 현장대리인은 본인 담당 사업장 정보만 내려보냄(다른 사업장 정보가 브라우저로 전달되지 않게)
+  if (isSiteAgent(req)) {
+    let mine = [];
+    try {
+      const u = await pool.query('SELECT "siteIds" FROM users WHERE id=$1', [req.session && req.session.uid]);
+      mine = String((u.rows[0] && u.rows[0].siteIds) || '').split(',').map(x => x.trim()).filter(Boolean);
+    } catch (e) {}
+    result = { rows: result.rows.filter(r => mine.includes(String(r.id))) };
+  }
   // 최근(2024~) 급여기초 가져오기의 '실제 신규 등록 수'(마이그레이션 실행 시 기록된 값)
   let recentImport = null;
   try {

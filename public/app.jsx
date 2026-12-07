@@ -847,6 +847,11 @@ window.WV_PERMS = {
     if (!Array.isArray(allSites)) return [];
     if (!currentUser) return [];
     if (["admin", "safety", "ceo", "hs_chief", "exec", "edu"].includes(currentUser.role)) return allSites;
+    // 현장대리인은 본부 전체가 아니라 '본인 담당 사업장'만
+    if (currentUser.role === "site_manager" || currentUser.role === "site_staff") {
+      const mine = this.parseSiteIds(currentUser);
+      return allSites.filter(s => mine.includes(String(s.id)));
+    }
     const ids = this.getAccessibleHQIds(currentUser, hqs);
     if (ids.length === 0) return [];
     return allSites.filter(s => ids.includes(String(s.hqId)));
@@ -881,9 +886,9 @@ window.WV_PERMS = {
       return allSites.map(s => String(s.id));
     }
     const explicitSiteIds = this.parseSiteIds(currentUser);
-    // site_manager/site_staff는 명시된 siteIds 우선 (없으면 본부 사업장 전체 fallback)
+    // 현장대리인(site_manager/site_staff)은 지정된 담당 사업장만. 지정이 없으면 아무것도 안 보임(다른 사업장 노출 방지)
     if (currentUser.role === "site_manager" || currentUser.role === "site_staff") {
-      if (explicitSiteIds.length > 0) return explicitSiteIds;
+      return explicitSiteIds;
     }
     // 본사 staff/manager: 본인 본부 사업장. siteIds 명시되어 있으면 그 안에서만
     const hqIds = this.getAccessibleHQIds(currentUser, allHQs);
