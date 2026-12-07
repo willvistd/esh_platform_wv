@@ -99,12 +99,15 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
   // admin / 안전관리자만 교육종류 관리 가능
   const canManageTypes = ["admin", "safety", "ceo", "hs_chief", "edu"].includes(role);
 
+  const [hqList, setHqList] = React.useState([]);
   const reloadLogs = React.useCallback(() => {
     setLoading(true);
     Promise.all([
       window.WV_API.getEduLogs(),
       window.WV_API.getSites ? window.WV_API.getSites() : Promise.resolve([]),
-    ]).then(([logData, siteData]) => {
+      window.WV_API.getHQs ? window.WV_API.getHQs().catch(() => []) : Promise.resolve([]),
+    ]).then(([logData, siteData, hqData]) => {
+      setHqList(Array.isArray(hqData) ? hqData : []);
       setLogs(logData);
       setSites(Array.isArray(siteData) ? siteData : (siteData?.sites || []));
       setLoading(false);
@@ -137,8 +140,9 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
       const myHqId = currentUser?.hqId;
       const myIds = String(currentUser?.siteIds || "")
         .split(",").map(s => s.trim()).filter(Boolean);
+      const myHqIds = myHqId ? window.WV_PERMS.expandHQIds([myHqId], hqList) : [];   // 물류사업본부 ↔ KBCI는 함께
       sites.forEach(s => {
-        if (myHqId && String(s.hqId) === String(myHqId)) allowedSiteNames.add(s.name);
+        if (myHqId && myHqIds.includes(String(s.hqId))) allowedSiteNames.add(s.name);
         if (myIds.includes(String(s.id))) allowedSiteNames.add(s.name);
       });
     }
@@ -156,7 +160,7 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
       }
       return false;
     });
-  }, [logs, sites, role, currentUser]);
+  }, [logs, sites, hqList, role, currentUser]);
 
   // 권한 라벨 (안내용)
   const scopeLabel = (() => {

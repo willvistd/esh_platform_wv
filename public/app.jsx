@@ -826,7 +826,19 @@ window.WV_API = api;
 // ─────────────────────────────────────────────────────────────────────────
 window.WV_PERMS = {
   // 사용자가 접근 가능한 본부 ID 목록 (문자열 배열)
+  // 윌앤비전 물류사업본부와 KBCI는 사업자번호만 다를 뿐 같은 사람들이 일하는 한 조직 →
+  //   한쪽 본부로 지정된 계정은 두 본부의 사업장을 모두 조회·관리한다.
+  isLinkedHQ(h) { return !!h && /물류|KBCI/i.test(String(h.name || "").replace(/\s/g, "")); },
+  expandHQIds(ids, hqs) {
+    const list = (ids || []).map(String);
+    if (!Array.isArray(hqs) || !list.length) return list;
+    const linkedIds = hqs.filter(h => this.isLinkedHQ(h)).map(h => String(h.id));
+    return list.some(id => linkedIds.includes(id)) ? Array.from(new Set([...list, ...linkedIds])) : list;
+  },
   getAccessibleHQIds(currentUser, hqs) {
+    return this.expandHQIds(this._accessibleHQIds(currentUser, hqs), hqs);
+  },
+  _accessibleHQIds(currentUser, hqs) {
     if (!currentUser || !Array.isArray(hqs)) return [];
     const r = currentUser.role;
     if (r === "admin" || r === "safety" || r === "exec" || r === "edu") return hqs.map(h => String(h.id));
