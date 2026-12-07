@@ -1867,6 +1867,132 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
 };
 
 // ─── 사용자 권한 관리 (관리자) — 전체 계정 목록 + 필터 + 휴면/만료/연장
+// ─── 엑셀로 계정 일괄 등록 (시스템 관리자) — 그룹웨어 ID를 아이디로, 초기 비밀번호는 입력한 값 ───
+//   엑셀은 브라우저에서만 읽고(서버·저장소에 올라가지 않음), 확인 후 '등록'을 누르면 계정만 만든다.
+const BULK_ROLES = [["ceo", "대표자"], ["hs_chief", "안전보건관리책임자"], ["safety", "안전관리자"], ["manager", "팀장"], ["staff", "팀 공용"], ["biz_manager", "사업 담당자"], ["site_manager", "현장대리인"], ["viewer", "열람 전용"]];
+const bulkRoleByPos = (pos) => (/^(대표|부대표)$/.test(String(pos || "").trim()) ? "ceo" : "staff");
+const bulkPick = (r, ...keys) => { for (const k of keys) { const hit = Object.keys(r).find(x => String(x).replace(/\s/g, "") === k.replace(/\s/g, "")); if (hit && String(r[hit]).trim() !== "") return String(r[hit]).trim(); } return ""; };
+
+const BulkUserImportModal = ({ existing, onClose, onDone }) => {
+  const [rows, setRows] = React.useState(null);        // 미리보기 행
+  const [posRole, setPosRole] = React.useState({});    // 직위 → 역할
+  const [password, setPassword] = React.useState("");   // 초기 비밀번호는 화면에서 직접 입력(코드·저장소에 두지 않음)
+  const [busy, setBusy] = React.useState(false);
+  const [result, setResult] = React.useState(null);
+  const [err, setErr] = React.useState("");
+  const have = React.useMemo(() => new Set((existing || []).map(e => String(e || "").trim().toLowerCase())), [existing]);
+
+  const onFile = async (f) => {
+    setErr(""); setResult(null);
+    try {
+      const buf = await f.arrayBuffer();
+      const wb = XLSX.read(buf, { type: "array" });
+      const ws = wb.Sheets["매칭결과"] || wb.Sheets[wb.SheetNames.find(n => /매칭|계정|명단/.test(n)) || wb.SheetNames[0]];
+      const raw = XLSX.utils.sheet_to_json(ws, { defval: "" });
+      const out = [];
+      raw.forEach((r) => {
+        const name = bulkPick(r, "성명", "이름");
+        const loginId = bulkPick(r, "그룹웨어ID", "아이디", "ID").toLowerCase();
+        if (!name && !loginId) return;
+        const status = bulkPick(r, "매칭 상태", "매칭상태");
+        const bad = !/^[a-z0-9._-]{3,}$/.test(loginId);
+        const unsure = /확인\s*필요|이름\s*상이|미확인|없음/.test(status);
+        const dupe = loginId && have.has(loginId);
+        out.push({
+          name, loginId, dept: bulkPick(r, "부서/팀", "부서"), position: bulkPick(r, "직위(연락망)", "직위"),
+          phone: bulkPick(r, "핸드폰", "휴대폰", "전화"), group: bulkPick(r, "구분"), status,
+          include: !!loginId && !bad && !unsure && !dupe,
+          note: !loginId ? "그룹웨어 ID 없음" : bad ? "아이디 형식 확인" : dupe ? "이미 있는 아이디" : unsure ? "확인 필요" : "",
+        });
+      });
+      const pr = {}; out.forEach(o => { if (o.position && !pr[o.position]) pr[o.position] = bulkRoleByPos(o.position); });
+      setPosRole(pr); setRows(out);
+      if (!out.length) setErr("읽을 수 있는 행이 없습니다. 「매칭결과」 시트(성명, 그룹웨어 ID, 부서/팀, 직위, 핸드폰)를 확인해 주세요.");
+    } catch (e) { setErr("엑셀을 읽지 못했습니다: " + (e.message || e)); }
+  };
+
+  const picked = (rows || []).filter(r => r.include);
+  const submit = async () => {
+    if (!picked.length) return;
+    if (!password || password.length < 6) { setErr("초기 비밀번호는 6자 이상으로 입력해 주세요."); return; }
+    if (!window.confirm(picked.length + "명의 계정을 만듭니다.\n초기 비밀번호는 입력하신 값이고, 첫 로그인 때 바꾸도록 안내됩니다. 진행할까요?")) return;
+    setBusy(true); setErr("");
+    try {
+      const res = await fetch("/api/users/bulk", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password, users: picked.map(r => ({ name: r.name, loginId: r.loginId, dept: r.dept, position: r.position, phone: r.phone, role: posRole[r.position] || "staff" })) }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || ("등록 실패 (HTTP " + res.status + ")"));
+      setResult(d);
+      if (onDone) onDone();
+    } catch (e) { setErr(e.message || String(e)); }
+    setBusy(false);
+  };
+
+  const th = { padding: "6px 8px", fontSize: 11.5, background: "var(--bg-sunk)", border: "1px solid var(--line)", textAlign: "left", whiteSpace: "nowrap" };
+  const td = { padding: "5px 8px", fontSize: 12.5, border: "1px solid var(--line)", whiteSpace: "nowrap" };
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 980, width: "96vw", maxHeight: "92vh", overflow: "auto" }}>
+        <div className="modal-hd">
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>엑셀로 계정 일괄 등록</h2>
+          <button className="btn btn-ghost btn-sm" onClick={onClose}>닫기</button>
+        </div>
+        <div style={{ padding: "6px 4px 14px", fontSize: 13, color: "var(--fg-2)", lineHeight: 1.6 }}>
+          그룹웨어 ID를 로그인 아이디로 만듭니다. 엑셀 파일은 이 화면에서만 읽고 서버에 올라가지 않습니다.
+          <div style={{ marginTop: 8, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <input type="file" accept=".xlsx,.xls" onChange={e => { const f = e.target.files && e.target.files[0]; if (f) onFile(f); }} />
+            <label style={{ fontSize: 12.5 }}>초기 비밀번호 <input type="text" placeholder="6자 이상 입력" value={password} onChange={e => setPassword(e.target.value)} style={{ marginLeft: 6, padding: "6px 9px", border: "1px solid var(--line)", borderRadius: 8, width: 130, background: "var(--bg-elev)", color: "var(--fg)" }} /></label>
+          </div>
+        </div>
+        {err && <div style={{ color: "#b91c1c", fontSize: 13, padding: "0 4px 10px" }}>{err}</div>}
+        {result && (
+          <div style={{ background: "rgba(22,163,74,.1)", border: "1px solid rgba(22,163,74,.4)", borderRadius: 10, padding: "10px 14px", margin: "0 4px 12px", fontSize: 13 }}>
+            <b>{result.created}명</b>의 계정을 만들었습니다.{result.skipped && result.skipped.length > 0 && <> 건너뛴 {result.skipped.length}건: {result.skipped.slice(0, 8).map(s => s.loginId + "(" + s.reason + ")").join(", ")}{result.skipped.length > 8 ? " 외" : ""}</>}
+          </div>
+        )}
+        {rows && rows.length > 0 && (
+          <>
+            <div style={{ padding: "0 4px 8px", fontSize: 12.5, color: "var(--fg-2)" }}>
+              <b>직위별 역할</b> (대표·부대표는 대표자 권한, 나머지는 팀 공용으로 시작합니다. 필요하면 바꿔 주세요. 계정을 만든 뒤에도 계정 목록에서 바꿀 수 있습니다.)
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
+                {Object.keys(posRole).map(pos => (
+                  <label key={pos} style={{ fontSize: 12.5, display: "inline-flex", gap: 5, alignItems: "center" }}>{pos}
+                    <select value={posRole[pos]} onChange={e => setPosRole(p => ({ ...p, [pos]: e.target.value }))} style={{ padding: "4px 6px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-elev)", color: "var(--fg)" }}>
+                      {BULK_ROLES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div style={{ padding: "0 4px 6px", fontSize: 12.5, fontWeight: 700 }}>미리보기 · 등록 대상 {picked.length}명 / 전체 {rows.length}명 (확인 필요한 행은 체크가 꺼져 있습니다)</div>
+            <div style={{ overflow: "auto", maxHeight: "44vh", margin: "0 4px" }}>
+              <table style={{ borderCollapse: "collapse", width: "100%" }}>
+                <thead><tr><th style={th}>등록</th><th style={th}>성명</th><th style={th}>아이디(그룹웨어 ID)</th><th style={th}>부서/팀</th><th style={th}>직위</th><th style={th}>구분</th><th style={th}>역할</th><th style={th}>비고</th></tr></thead>
+                <tbody>
+                  {rows.map((r, i) => (
+                    <tr key={i} style={{ opacity: r.include ? 1 : 0.55 }}>
+                      <td style={td}><input type="checkbox" checked={r.include} disabled={!r.loginId} onChange={e => setRows(rs => rs.map((x, j) => j === i ? { ...x, include: e.target.checked } : x))} /></td>
+                      <td style={td}>{r.name}</td><td style={td}>{r.loginId}</td><td style={td}>{r.dept}</td><td style={td}>{r.position}</td><td style={td}>{r.group}</td>
+                      <td style={td}>{(BULK_ROLES.find(x => x[0] === (posRole[r.position] || "staff")) || [])[1]}</td>
+                      <td style={{ ...td, color: r.note ? "#b45309" : "var(--fg-3)" }}>{r.note || r.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, padding: "12px 4px 4px" }}>
+              <button className="btn btn-secondary" onClick={onClose}>닫기</button>
+              <button className="btn btn-primary" onClick={submit} disabled={busy || !picked.length}>{busy ? "등록 중..." : picked.length + "명 계정 만들기"}</button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
 const ManageUsersView = ({ currentUser }) => {
   const D = window.WV_DATA;
   const today = D.today;
@@ -1876,6 +2002,7 @@ const ManageUsersView = ({ currentUser }) => {
   const [users, setUsers] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
   const [adding, setAdding] = React.useState(false);
+  const [bulkOpen, setBulkOpen] = React.useState(false);   // 엑셀 일괄 등록
   const [detail, setDetail] = React.useState(null);
   const [permEdit, setPermEdit] = React.useState(null);
   const [editing, setEditing] = React.useState(null);  // 전체 정보 편집 모달용
@@ -2061,6 +2188,7 @@ const ManageUsersView = ({ currentUser }) => {
         </div>
         <div style={{display: "flex", gap: 8}}>
           <button className="btn btn-secondary"><Icon name="download" size={14} /> 계정 목록 내보내기</button>
+          {role === "admin" && <button className="btn btn-secondary" onClick={() => setBulkOpen(true)}><Icon name="upload" size={14} /> 엑셀로 일괄 등록</button>}
           <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="user-plus" size={14} /> 계정 추가</button>
         </div>
       </div>
@@ -2459,6 +2587,8 @@ const ManageUsersView = ({ currentUser }) => {
           }}
         />
       )}
+
+      {bulkOpen && <BulkUserImportModal existing={users.map(u => u.email)} onClose={() => setBulkOpen(false)} onDone={() => loadUsers()} />}
 
       {/* Invite Modal */}
       {adding && (
