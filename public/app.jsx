@@ -1328,6 +1328,7 @@ function App() {
         "education-attendee-sheet": "교육_참석자명단", "education-photo-board": "교육_사진대지",
         "field-inspection": "현장점검보고서",
         "tool-worker-survey": "근무환경조사표",
+        "law-check": "안전보건관계법령_이행여부_점검표",
         "tool-safety-signs": "안전보건표지",
         "tool-org-chart": "안전보건관리조직도",
         "legal-checker": "법규진단결과",
@@ -1623,6 +1624,8 @@ function App() {
           <SdIntroView onNav={onNav} />
         ) : route.name === "sd-hazard" ? (
           <SdHazardGuideView onNav={onNav} />
+        ) : route.name === "law-check" ? (
+          <LawCheckView onNav={onNav} currentUser={currentUser} />
         ) : route.name === "drill-report" ? (
           <DrillReportView onNav={onNav} currentUser={currentUser} />
         ) : route.name === "legal-checker" ? (
