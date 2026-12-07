@@ -503,11 +503,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
       id: "dept-" + c.id + "-" + d, label: d, count: t[d].n,
       go: () => onNav({ name: "category", id: c.id, dept: d }),
       on: here && route.dept === d && !route.sub,
-      items: Object.keys(t[d].subs).sort(koSort).map((sub) => ({
-        label: sub, n: t[d].subs[sub],
-        go: () => onNav({ name: "category", id: c.id, dept: d, sub }),
-        on: here && route.dept === d && route.sub === sub,
-      })),
+      items: [],   // 메뉴에는 부서만 표시(교육종류는 게시판 화면에서 구분) — 소유자 요청
     }));
   };
   const Mega = (key, title, cfg) => {
@@ -559,18 +555,20 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
                     )}
                     {groups.length > 0 && (
                       <>
-                        <div className="tn-mega-cap">부서별 자료 · 교육종류</div>
+                        <div className="tn-mega-cap">부서별 자료</div>
                         <div className="tn-mega-groups">
                           {groups.map((g) => (
                             <div key={g.id} className="tn-mega-grp">
                               <a className={"tn-mega-grp-h" + (g.on ? " on" : "")} onClick={() => go(g.go)}>
                                 {g.label}{g.count != null && <span className="tn-mega-cnt">{g.count}</span>}
                               </a>
+                              {g.items.length > 0 && (
                               <ul>
                                 {g.items.map((x, i) => (
                                   <li key={i}><a className={x.on ? "on" : ""} onClick={() => go(x.go)}>{x.label}{x.n != null && <span className="tn-mega-cnt">{x.n}</span>}</a></li>
                                 ))}
                               </ul>
+                              )}
                             </div>
                           ))}
                         </div>
