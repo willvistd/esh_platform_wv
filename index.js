@@ -2249,7 +2249,7 @@ app.post('/api/users/bulk', async (req, res) => {
     const list = Array.isArray(b.users) ? b.users : [];
     if (!list.length) return res.status(400).json({ error: '등록할 사용자가 없습니다.' });
     if (list.length > 500) return res.status(400).json({ error: '한 번에 500명까지 등록할 수 있습니다.' });
-    const ROLES = ['ceo', 'hs_chief', 'safety', 'manager', 'staff', 'biz_manager', 'site_manager', 'viewer'];
+    const ROLES = ['ceo', 'hs_chief', 'safety', 'manager', 'exec', 'staff', 'biz_manager', 'site_manager', 'viewer'];
     const hash = hashPw(password);
     const nowIso = new Date().toISOString();
     const hqIds = new Set((await pool.query('SELECT id FROM hq')).rows.map(r => Number(r.id)));
@@ -3886,7 +3886,7 @@ app.delete('/api/safety-board/:id', async (req, res) => {
 //   조회/작성: 본사급은 전체, 현장 계정은 담당 사업장(users.siteIds)만. 열람 전용(viewer)은 쓰기 불가.
 async function drillSiteScope(req) {
   // null = 전체 허용, 배열 = 허용 사업장 ID 목록
-  if (isSiteMgrLevel(req)) return null;
+  if (isSiteMgrLevel(req) || roleOf(req) === 'exec') return null;   // 임원: 전사 열람(쓰기 불가는 각 라우트에서 막음)
   try {
     const u = await pool.query('SELECT "siteIds" FROM users WHERE id=$1', [req.session && req.session.uid]);
     return String((u.rows[0] && u.rows[0].siteIds) || '').split(',').map(x => x.trim()).filter(Boolean).map(Number);
@@ -3918,7 +3918,7 @@ app.get('/api/drill-reports/:id', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/api/drill-reports', async (req, res) => {
-  if (deny(roleOf(req) !== 'viewer', res, '열람 전용 계정은 작성할 수 없습니다.')) return;
+  if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 작성할 수 없습니다.')) return;
   try {
     const b = req.body || {};
     const siteId = parseInt(b.siteId);
@@ -3938,7 +3938,7 @@ app.post('/api/drill-reports', async (req, res) => {
   } catch (e) { console.error('POST /api/drill-reports', e.message); res.status(500).json({ error: e.message }); }
 });
 app.put('/api/drill-reports/:id', async (req, res) => {
-  if (deny(roleOf(req) !== 'viewer', res, '열람 전용 계정은 수정할 수 없습니다.')) return;
+  if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 수정할 수 없습니다.')) return;
   try {
     const cur = await pool.query('SELECT * FROM drill_reports WHERE id=$1', [req.params.id]);
     if (!cur.rowCount) return res.status(404).json({ error: '보고서를 찾을 수 없습니다.' });
@@ -3970,7 +3970,7 @@ app.put('/api/drill-reports/:id', async (req, res) => {
   } catch (e) { console.error('PUT /api/drill-reports', e.message); res.status(500).json({ error: e.message }); }
 });
 app.delete('/api/drill-reports/:id', async (req, res) => {
-  if (deny(roleOf(req) !== 'viewer', res, '열람 전용 계정은 삭제할 수 없습니다.')) return;
+  if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 삭제할 수 없습니다.')) return;
   try {
     const cur = await pool.query('SELECT "siteId", status FROM drill_reports WHERE id=$1', [req.params.id]);
     if (!cur.rowCount) return res.status(404).json({ error: '보고서를 찾을 수 없습니다.' });
