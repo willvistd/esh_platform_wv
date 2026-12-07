@@ -1114,6 +1114,8 @@ const CategorySubmenuInline = ({ cat, list, cats, onChange, onSave, saving, msg 
       item = { uid: window.WV_SUB.newUid(), kind: "tool", toolKey: t.key, label: t.defaultLabel, enabled: true };
     } else if (kind === "link") {
       item = { uid: window.WV_SUB.newUid(), kind: "link", label: "새 링크", url: "", enabled: true };
+    } else if (kind === "boardsub") {
+      item = { uid: window.WV_SUB.newUid(), kind: "board", label: "새 구분", sub: "", enabled: true };
     } else {
       const cName = ref ? (cats.find((x) => x.id === ref)?.name || "게시판") + " 게시판" : "게시판 보기";
       item = { uid: window.WV_SUB.newUid(), kind: "board", targetCat: ref || undefined, label: cName, enabled: true };
@@ -1149,9 +1151,14 @@ const CategorySubmenuInline = ({ cat, list, cats, onChange, onSave, saving, msg 
               onDragStart={(e) => { setDragI(i); e.dataTransfer.effectAllowed = "move"; }}
               onDragEnd={() => { setDragI(null); setOverI(null); }}
               style={{ cursor: "grab", color: "var(--fg-3)", fontFamily: "monospace", fontSize: 14, fontWeight: 700, userSelect: "none", padding: "0 2px", flexShrink: 0 }}>⋮⋮</span>
-            <span style={{ fontSize: 10, color: "var(--fg-4)", width: 34, textAlign: "center", flexShrink: 0 }}>{it.kind === "tool" ? "기능" : it.kind === "link" ? "링크" : "게시판"}</span>
+            <span style={{ fontSize: 10, color: "var(--fg-4)", width: 34, textAlign: "center", flexShrink: 0 }}>{it.kind === "tool" ? "기능" : it.kind === "link" ? "링크" : (it.sub !== undefined ? "구분" : "게시판")}</span>
             <input value={it.label || ""} onChange={(e) => upd(i, { label: e.target.value })} placeholder={phOf(it)}
               style={{ flex: 1, fontFamily: "inherit", fontSize: 13, padding: "7px 10px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg)", color: "var(--fg)", outline: "none" }} />
+            {it.kind === "board" && it.sub !== undefined && (
+              <input value={it.sub || ""} onChange={(e) => upd(i, { sub: e.target.value })} placeholder="자료 구분 이름 (자료 올릴 때 구분에 적는 이름)"
+                title="이 이름으로 올린 자료만 보여줍니다"
+                style={{ flex: 1.4, fontFamily: "inherit", fontSize: 12, padding: "7px 10px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg)", color: "var(--fg)", outline: "none" }} />
+            )}
             {it.kind === "link" && (
               <input value={it.url || ""} onChange={(e) => upd(i, { url: e.target.value })} placeholder="https://..."
                 style={{ flex: 1.4, fontFamily: "inherit", fontSize: 12, padding: "7px 10px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg)", color: "var(--fg)", outline: "none" }} />
@@ -1168,6 +1175,7 @@ const CategorySubmenuInline = ({ cat, list, cats, onChange, onSave, saving, msg 
         <div style={{ width: 220 }}><KSelect style={{ fontSize: 12, padding: "7px 30px 7px 8px" }} value={addVal} onChange={setAddVal} options={[
           { sep: true, label: "게시판 링크" },
           { value: "board:", label: "이 카테고리 게시판" },
+          { value: "boardsub:", label: "이 카테고리 · 구분별 보기" },
           ...cats.filter((x) => x.id !== cat.id).map((x) => ({ value: "board:" + x.id, label: `${x.name} 게시판` })),
           { sep: true, label: "기능 페이지" },
           ...TOOLS.map((t) => ({ value: "tool:" + t.key, label: t.defaultLabel })),
