@@ -1200,6 +1200,16 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
   });
 
   // attachments(JSON 문자열)에서 첫 파일 URL 뽑기
+  // 사고 사례 전파: 당사 사례와 외부 중대재해(서비스업) 사례를 두 칸으로 나눠 보여줌
+  const isAcc = cat.id === "accident-cases";
+  const accScope = (it) => it.caseScope || (it.sourceAccidentId ? "own" : "external");
+  const listGroups = isAcc
+    ? [
+        { key: "own", label: "당사 사례", desc: "우리 회사에서 발생한 사고 사례", color: "#1e5fcf", list: filtered.filter(it => accScope(it) === "own") },
+        { key: "external", label: "중대재해(서비스업) 사례", desc: "중대재해 사이렌 등 외부 서비스업 중대재해 사례", color: "#c2410c", list: filtered.filter(it => accScope(it) !== "own") },
+      ]
+    : [{ key: "all", label: "", list: filtered }];
+
   const firstFileUrl = (it) => {
     try {
       const arr = typeof it.attachments === "string" ? JSON.parse(it.attachments) : it.attachments;
@@ -1306,8 +1316,19 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
           )}
         </div>
       ) : (
+        <div style={{ display: "grid", gap: 18 }}>{listGroups.map(g => (
+        <div key={g.key} style={g.label ? { border: "1px solid var(--line)", borderTop: "4px solid " + g.color, borderRadius: 12, padding: "14px 16px 16px", background: "var(--bg-elev)" } : null}>
+          {g.label && (
+            <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+              <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: g.color }}>{g.label}</h2>
+              <span style={{ fontSize: 12.5, color: "var(--fg-3)" }}>{g.desc} · {g.list.length}건</span>
+            </div>
+          )}
+          {g.label && g.list.length === 0 ? (
+            <div style={{ padding: "22px 0", textAlign: "center", color: "var(--fg-3)", fontSize: 13 }}>아직 올라온 사례가 없습니다.</div>
+          ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 16 }}>
-          {filtered.map(it => {
+          {g.list.map(it => {
             const fileUrl = firstFileUrl(it);
             const vid = ytId(it.videoUrl);
             const vFileUrl = firstVideoUrl(it);        // 첨부 영상(mp4 등)
@@ -1385,6 +1406,9 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
             );
           })}
         </div>
+          )}
+        </div>
+      ))}</div>
       )}
 
       {showUpload && (
@@ -1480,6 +1504,8 @@ const LibraryUploadModal = ({ cat, currentUser, editItem, existingSubCats, onClo
   const [title, setTitle] = React.useState(editItem?.title || "");
   const [desc, setDesc] = React.useState(editItem?.content || "");
   const [subCategory, setSubCategory] = React.useState(editItem?.subCategory || "");
+  const isAccCat = cat.id === "accident-cases";
+  const [caseScope, setCaseScope] = React.useState(editItem?.caseScope || (editItem?.sourceAccidentId ? "own" : "external"));
   const [videoUrl, setVideoUrl] = React.useState(editItem?.videoUrl || "");
   const [departments, setDepartments] = React.useState(
     String(editItem?.departments || "").split(",").map(s => s.trim()).filter(Boolean)
@@ -1522,6 +1548,7 @@ const LibraryUploadModal = ({ cat, currentUser, editItem, existingSubCats, onClo
         authorId: String(currentUser?.id || ""), authorName: (window.WV_ACTOR?.get(currentUser)) || currentUser?.name || "",
         attachments: JSON.stringify(files), thumbUrl, subCategory: subCategory.trim(),
         departments: departments.join(","), videoUrl: videoUrl.trim(),
+        ...(isAccCat ? { caseScope } : {}),
       };
       if (editItem) await window.WV_API.updatePost(editItem.id, payload);
       else await window.WV_API.addPost(payload);
@@ -1543,6 +1570,19 @@ const LibraryUploadModal = ({ cat, currentUser, editItem, existingSubCats, onClo
             <label className="field-label">제목 *</label>
             <input className="field-input" value={title} onChange={e => setTitle(e.target.value)} placeholder="예: 지게차 운행 안전수칙" />
           </div>
+          {isAccCat && (
+            <div className="field">
+              <label className="field-label">구분 *</label>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {[["own", "당사 사례"], ["external", "중대재해(서비스업) 사례"]].map(([v, t]) => (
+                  <button key={v} type="button" onClick={() => setCaseScope(v)}
+                    style={{ padding: "7px 14px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer",
+                      border: "1px solid " + (caseScope === v ? "var(--primary)" : "var(--line)"),
+                      background: caseScope === v ? "var(--primary)" : "var(--bg)", color: caseScope === v ? "#fff" : "var(--fg-2)" }}>{t}</button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="field">
             <label className="field-label">교육종류 <span style={{ fontSize: 11, color: "var(--fg-3)" }}>(탭으로 묶임 · 비워도 됨)</span></label>

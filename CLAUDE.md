@@ -83,3 +83,4 @@
 - 계정 목록 관리: 권한(역할)·상태를 바꾸면 바로 저장되지 않고 노란 줄로 표시 → 상단 「변경사항 저장」(또는 되돌리기)으로 서버 반영(PUT /api/users/:id). 유효기간 연장·개인 메뉴 설정은 여전히 서버 저장 안 됨.
 - 계정 API 서버 권한(guardUserWrite/canTouchRole): admin=전부, 관리자급(safety·ceo·hs_chief)=admin 계정 제외, 팀 공용(manager·staff·biz_manager)=현장 계정만, site_manager=site_staff만. POST/PUT/DELETE /api/users, reset-password, approve, reject에 적용. 가입 신청(/api/register)에서 admin 역할 요청은 staff로 바뀜.
 - 이행사항 제출현황 매트릭스 열(2026-12-07 소유자 요청): 위험성평가 · 채용 시 교육 · 고객응대 · 특별교육(해당 시) · MSDS 교육(해당 시) · 상반기 중대재해훈련 보고서(drill-h1) · 하반기 중대재해훈련 보고서(drill-h2). 관리감독자 업무일지 열은 삭제. 두 훈련 열은 선택한 분기의 연도 기준으로 drill_reports의 YYYY-H1/H2를 각각 반영, 1·2분기를 볼 때 하반기 칸은 '-'. 직접 제출 항목이 없어 '새 제출하기' 버튼은 숨김.
+- 사고 사례 전파(accident-cases) 화면은 「당사 사례」(파랑)·「중대재해(서비스업) 사례」(주황) 두 칸으로 나뉨. 구분은 posts."caseScope"(own/external), 값이 없으면 산업재해에서 공개한 글(sourceAccidentId 있음)=당사, 나머지=중대재해(서비스업). 자료 등록 창에 '구분' 버튼(기본 중대재해(서비스업)).
