@@ -1376,7 +1376,8 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
       .filter(id => FXP[id] !== topId && parentOfChild(id) === topId)
       .map(id => ({ id, label: FXL[id] || id, moved: true }));
     if (topId === "grp-data") {
-      const catKids = cats.filter(c => c.id !== "accident-cases" && !PROMOTED_TOP.includes(c.id))
+      // 종사자 의견 청취는 중대재해처벌법 대응 서류(3.3.7)로 들어가 상단 메뉴 자료실에는 나오지 않으므로 여기서도 제외(메뉴와 같게)
+      const catKids = cats.filter(c => c.id !== "accident-cases" && c.id !== "worker-feedback" && !PROMOTED_TOP.includes(c.id))
         .map(c => ({ id: "cat:" + c.id, label: c.name, cat: true }));
       return [...catKids, ...movedIn];
     }
