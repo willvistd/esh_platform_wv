@@ -156,6 +156,7 @@ const roleOf = (req) => (req.session && req.session.role) || '';
 // 대표자(ceo)·안전보건관리책임자(hs_chief)는 안전관리자(safety)와 동일 권한(직책만 다름)
 const isAdminLevel = (req) => ['admin', 'safety', 'ceo', 'hs_chief'].includes(roleOf(req));            // 관리자·안전관리자급
 const isSiteMgrLevel = (req) => ['admin', 'safety', 'ceo', 'hs_chief', 'manager', 'staff', 'biz_manager'].includes(roleOf(req)); // 사업장 관리 가능
+const isEduAdmin = (req) => isAdminLevel(req) || roleOf(req) === 'edu';   // 안전보건교육 전권(교육운영팀)
 const isSiteAgent = (req) => ['site_manager', 'site_staff'].includes(roleOf(req));  // 현장대리인
 // ok가 false면 403 응답 후 true 반환 → 호출부에서 `if (deny(...)) return;`
 const deny = (ok, res, msg) => { if (!ok) { res.status(403).json({ error: msg || '권한이 없습니다.' }); return true; } return false; };
@@ -2249,7 +2250,7 @@ app.post('/api/users/bulk', async (req, res) => {
     const list = Array.isArray(b.users) ? b.users : [];
     if (!list.length) return res.status(400).json({ error: '등록할 사용자가 없습니다.' });
     if (list.length > 500) return res.status(400).json({ error: '한 번에 500명까지 등록할 수 있습니다.' });
-    const ROLES = ['ceo', 'hs_chief', 'safety', 'manager', 'exec', 'staff', 'biz_manager', 'site_manager', 'viewer'];
+    const ROLES = ['ceo', 'hs_chief', 'safety', 'manager', 'exec', 'edu', 'staff', 'biz_manager', 'site_manager', 'viewer'];
     const hash = hashPw(password);
     const nowIso = new Date().toISOString();
     const hqIds = new Set((await pool.query('SELECT id FROM hq')).rows.map(r => Number(r.id)));
@@ -3483,7 +3484,7 @@ app.get('/api/edu-types', async (req, res) => {
 });
 
 app.post('/api/edu-types', async (req, res) => {
-  if (deny(isAdminLevel(req), res, '교육종류 설정은 관리자·안전관리자만 가능합니다.')) return;
+  if (deny(isEduAdmin(req), res, '교육종류 설정은 관리자·안전관리자·교육 담당만 가능합니다.')) return;
   try {
     const { id, label, hours, content, sortOrder } = req.body || {};
     if (!id || !String(id).trim()) return res.status(400).json({ error: 'id를 입력해주세요.' });
@@ -3503,7 +3504,7 @@ app.post('/api/edu-types', async (req, res) => {
 });
 
 app.put('/api/edu-types/:id', async (req, res) => {
-  if (deny(isAdminLevel(req), res, '교육종류 설정은 관리자·안전관리자만 가능합니다.')) return;
+  if (deny(isEduAdmin(req), res, '교육종류 설정은 관리자·안전관리자·교육 담당만 가능합니다.')) return;
   try {
     // 부분 업데이트 지원 — body에 들어온 필드만 갱신
     const b = req.body || {};
@@ -3531,7 +3532,7 @@ app.put('/api/edu-types/:id', async (req, res) => {
 });
 
 app.delete('/api/edu-types/:id', async (req, res) => {
-  if (deny(isAdminLevel(req), res, '교육종류 삭제는 관리자·안전관리자만 가능합니다.')) return;
+  if (deny(isEduAdmin(req), res, '교육종류 삭제는 관리자·안전관리자·교육 담당만 가능합니다.')) return;
   try {
     const result = await pool.query('DELETE FROM education_types WHERE id=$1 RETURNING id', [req.params.id]);
     if (result.rowCount === 0) return res.status(404).json({ error: '교육종류를 찾을 수 없습니다.' });

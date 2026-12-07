@@ -1869,10 +1869,10 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
 // ─── 사용자 권한 관리 (관리자) — 전체 계정 목록 + 필터 + 휴면/만료/연장
 // ─── 엑셀로 계정 일괄 등록 (시스템 관리자) — 그룹웨어 ID를 아이디로, 초기 비밀번호는 입력한 값 ───
 //   엑셀은 브라우저에서만 읽고(서버·저장소에 올라가지 않음), 확인 후 '등록'을 누르면 계정만 만든다.
-const BULK_ROLES = [["ceo", "대표자"], ["hs_chief", "안전보건관리책임자"], ["safety", "안전관리자"], ["manager", "팀장"], ["exec", "임원(전사 열람)"], ["staff", "팀 공용"], ["biz_manager", "사업 담당자"], ["site_manager", "현장대리인"], ["viewer", "열람 전용"]];
+const BULK_ROLES = [["ceo", "대표자"], ["hs_chief", "안전보건관리책임자"], ["safety", "안전관리자"], ["manager", "팀장"], ["exec", "임원(전사 열람)"], ["edu", "교육 담당(안전보건교육 전권)"], ["staff", "팀 공용"], ["biz_manager", "사업 담당자"], ["site_manager", "현장대리인"], ["viewer", "열람 전용"]];
 const bulkRoleByPos = (pos) => { const t = String(pos || "").trim(); return /^(대표|부대표)$/.test(t) ? "ceo" : /^(이사|상무|전무|부사장|사장|감사|고문)$/.test(t) ? "exec" : "staff"; };
 // 임원실 소속은 임원(전사 열람) 역할로 시작 — 사람마다 미리보기에서 바꿀 수 있음
-const bulkRoleFor = (r, posRole) => r.roleOverride || (/임원실/.test(r.dept || "") && !/^(대표|부대표)$/.test(String(r.position || "").trim()) ? "exec" : (posRole[r.position] || "staff"));
+const bulkRoleFor = (r, posRole) => r.roleOverride || (/교육운영/.test(r.dept || "") ? "edu" : /임원실/.test(r.dept || "") && !/^(대표|부대표)$/.test(String(r.position || "").trim()) ? "exec" : (posRole[r.position] || "staff"));
 const bulkPick = (r, ...keys) => { for (const k of keys) { const hit = Object.keys(r).find(x => String(x).replace(/\s/g, "") === k.replace(/\s/g, "")); if (hit && String(r[hit]).trim() !== "") return String(r[hit]).trim(); } return ""; };
 
 // 엑셀 '구분'과 부서/팀 글자로 소속 본부 추정(본부 목록은 서버의 실제 본부 사용). 못 정하면 빈 값 → 미리보기에서 직접 선택
