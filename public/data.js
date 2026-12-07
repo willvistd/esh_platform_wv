@@ -41,6 +41,7 @@ window.WV_DATA = (() => {
     { id: "staff",        name: "팀 공용",      desc: "팀 공용계정 · 모든 업무·카테고리 접근", kind: "internal", siteAdmin: false, color: "#7280a5", builtin: true },
     { id: "biz_manager",  name: "사업 담당자",   desc: "담당 사업장 작성 · 올리기 · 관리",        kind: "internal", siteAdmin: false, color: "#4338ca", builtin: true },
     { id: "site_manager", name: "현장대리인",   desc: "단위 사업장 직원",  kind: "site",     siteAdmin: false, color: "#8b5cf6", builtin: true },
+    { id: "edu",          name: "교육 담당",     desc: "안전보건교육 전권 · 교육일지 전사 열람·수정 · 교육종류 관리 · 교육자료 올리기", kind: "internal", siteAdmin: false, color: "#0e7490", builtin: true },
     { id: "exec",         name: "임원",          desc: "전사 사업장 현황 열람 · 보기만 (작성/수정/승인 불가)", kind: "internal", siteAdmin: false, color: "#a16207", builtin: true },
     { id: "viewer",       name: "열람 전용",     desc: "보기만 · 작성/수정/승인 불가",            kind: "internal", siteAdmin: false, color: "#64748b", builtin: true },
   ];
@@ -154,6 +155,7 @@ window.WV_DATA = (() => {
     site_staff:   siteStaffMenus,
     viewer:       viewerMenus,
     exec:         execMenus,
+    edu:          teamMenus,
   };
 
   const can = {
@@ -166,6 +168,8 @@ window.WV_DATA = (() => {
     // 사업 담당자: 팀 공용과 동일(작성·올리기·제출·사업장관리). 승인·관리자설정만 X.
     biz_manager:   { upload: true,  manageCategory: false, manageUser: false, manageRole: false, approveSignup: false, approve: false, submit: true,  comment: true },
     // 열람 전용: 보기만. 작성·제출·승인·댓글 전부 X.
+    // 교육 담당(교육운영팀): 팀 공용과 같은 운영 권한 + 안전보건교육 전권(화면에서 별도 처리)
+    edu:           { upload: true,  manageCategory: false, manageUser: false, manageRole: false, approveSignup: false, approve: false, submit: true,  comment: true },
     exec:          { upload: false, manageCategory: false, manageUser: false, manageRole: false, approveSignup: false, approve: false, submit: false, comment: false },
     viewer:        { upload: false, manageCategory: false, manageUser: false, manageRole: false, approveSignup: false, approve: false, submit: false, comment: false },
     // 팀 공용(팀장·일반직원 통합): 게시판 글쓰기 포함 모든 운영 접근. 관리자 설정(계정/권한/카테고리/가입승인)만 제외.
