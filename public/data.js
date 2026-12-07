@@ -255,6 +255,14 @@ window.WV_SUB = {
       };
     }
     const cid = item.targetCat || c.id; // board
+    // 자료 구분(예: 안전작업수칙, 표준안전작업절차) 하위메뉴 — 같은 게시판을 그 구분만 걸러서 보여줌
+    if (item.sub) {
+      return {
+        label: item.label || item.sub,
+        nav: { name: "category", id: cid, sub: item.sub },
+        act: (r) => r.name === "category" && r.id === cid && r.sub === item.sub,
+      };
+    }
     // 위험성평가 '게시판 보기'는 안내문 페이지('위험성평가란?')로 연결
     if (cid === "risk-assessment" && !item.targetCat) {
       const rlabel = (item.label && item.label !== "게시판 보기") ? item.label : "위험성평가란?";

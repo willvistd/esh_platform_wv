@@ -601,7 +601,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     const dg = taxGroups(cat);
     // 하위메뉴 목록(없으면 '게시판 보기' 하나)
     const raw = subs || [{ label: cat.name, nav: { name: "category", id: cat.id }, act: () => catOn(cat), _go: () => goCat(cat) }];
-    const isBoard = (s) => !!(s.nav && s.nav.name === "category" && s.nav.id === cat.id && !s.nav.dept);
+    const isBoard = (s) => !!(s.nav && s.nav.name === "category" && s.nav.id === cat.id && !s.nav.dept && !s.nav.sub);
     const secs = raw.map((s, i) => {
       const board = dg.length > 0 && isBoard(s);
       return {

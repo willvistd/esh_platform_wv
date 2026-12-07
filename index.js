@@ -2204,6 +2204,28 @@ async function initDB() {
     }
   } catch (e) { console.error('상단 메뉴 구조 개편 마이그레이션 실패:', e); }
 
+  // ── 안전보건 포스터 하위메뉴(1회): 안전작업수칙 · 표준안전작업절차 (SOP) — 소유자 요청. 이후 카테고리 관리에서 자유롭게 수정 ──
+  try {
+    const done = await pool.query("SELECT 1 FROM app_settings WHERE key='submenu_poster_v1'");
+    if (done.rowCount === 0) {
+      const cat = (await pool.query("SELECT id FROM categories WHERE REPLACE(name,' ','') = '안전보건포스터' ORDER BY id LIMIT 1")).rows[0];
+      if (cat) {
+        const sm = await pool.query("SELECT value FROM app_settings WHERE key='submenus'");
+        let cfg = {}; if (sm.rowCount) { try { cfg = JSON.parse(sm.rows[0].value) || {}; } catch (e) { cfg = {}; } }
+        if (!Array.isArray(cfg[cat.id]) || cfg[cat.id].length === 0) {
+          cfg[cat.id] = [
+            { uid: 'sm_poster_1', kind: 'board', label: '안전작업수칙', sub: '안전작업수칙', enabled: true },
+            { uid: 'sm_poster_2', kind: 'board', label: '표준안전작업절차 (SOP)', sub: '표준안전작업절차 (SOP)', enabled: true },
+          ];
+          const v = JSON.stringify(cfg);
+          const u = await pool.query("UPDATE app_settings SET value=$1 WHERE key='submenus'", [v]);
+          if (u.rowCount === 0) await pool.query("INSERT INTO app_settings (key, value) VALUES ('submenus', $1)", [v]);
+        }
+      }
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('submenu_poster_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) { console.error('안전보건 포스터 하위메뉴 설정 실패:', e); }
+
   console.log('DB 초기화 완료!');
 }
 
