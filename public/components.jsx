@@ -424,7 +424,10 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const promoted = Array.isArray(promotedCats) ? promotedCats : (window.WV_PROMOTED_DEFAULT || []);
   const promotedSet = new Set(promoted);
   const catAllowed = categories.filter((c) => allow("cat:" + c.id) && vis("cat:" + c.id));
-  const dataCats = catAllowed.filter((c) => c.id !== ACC && c.id !== "worker-feedback" && !promotedSet.has(c.id));
+  // '전사 공지' 게시판(카테고리)은 홈 > 전사공지 안에만 두고 자료실에서는 뺀다
+  const isNoticeCat = (c) => /^전사\s*공지$/.test(String((c && c.name) || "").trim());
+  const noticeCat = catAllowed.find(isNoticeCat);
+  const dataCats = catAllowed.filter((c) => c.id !== ACC && c.id !== "worker-feedback" && !isNoticeCat(c) && !promotedSet.has(c.id));
   const accCat = catAllowed.find((c) => c.id === ACC);
   // 승격 카테고리(존재·권한 있는 것만), 지정된 순서대로
   const promotedList = promoted.map((id) => catAllowed.find((c) => c.id === id)).filter(Boolean);
@@ -438,7 +441,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     "safety-board": (allowNew("safety-board", true) && vis("safety-board")) && { id: "safety-board", label: lbl("safety-board", "안전보건게시판"), go: () => onNav({ name: "safety-board" }), on: on("safety-board") },
     "submissions": (allow("submissions") && vis("submissions")) && { id: "submissions", label: lbl("submissions", "이행사항 제출현황"), go: () => onNav({ name: "submissions" }), on: on("submissions") },
     "legal-checker": (allow("legal-checker") && vis("legal-checker")) && { id: "legal-checker", label: lbl("legal-checker", "법적의무 자동판정"), go: () => onNav({ name: "legal-checker" }), on: on("legal-checker") },
-    "home-notice": (allowNew("home-notice", true) && vis("home-notice")) && { id: "home-notice", label: lbl("home-notice", "전사공지"), go: () => onNav({ name: "dashboard" }), on: false },
+    "home-notice": (allowNew("home-notice", true) && vis("home-notice")) && { id: "home-notice", label: lbl("home-notice", "전사공지"), go: () => (noticeCat ? goCat(noticeCat) : onNav({ name: "dashboard" })), on: noticeCat ? catOn(noticeCat) : false },
     "site-opendate": (allowNew("site-opendate", allow("cat:risk-assessment")) && vis("site-opendate")) && { id: "site-opendate", label: lbl("site-opendate", "사업개시번호 찾기"), go: () => onNav({ name: "site-opendate" }), on: on("site-opendate") },
     "field-inspection": (allowNew("field-inspection", allow("cat:risk-assessment")) && vis("field-inspection")) && { id: "field-inspection", label: lbl("field-inspection", "현장점검보고서"), go: () => onNav({ name: "field-inspection" }), on: on("field-inspection") },
     "legal-search": (allowNew("legal-search", allow("legal-checker")) && vis("legal-search")) && { id: "legal-search", label: lbl("legal-search", "법령 검색"), go: () => onNav({ name: "legal-checker", tab: "search" }), on: route.name === "legal-checker" && route.tab === "search" },
