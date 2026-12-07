@@ -206,6 +206,23 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
   res.json({ name: originalName, url: `/uploads/${req.file.filename}`, size: req.file.size });
 });
 
+// 업로드 점검(관리자급): 저장소(Supabase Storage)에 작은 파일을 실제로 올렸다 지워 보고, 실패하면 그 이유를 그대로 보여줌
+app.get('/api/upload-check', async (req, res) => {
+  if (deny(isAdminLevel(req), res, '관리자만 확인할 수 있습니다.')) return;
+  if (!supabase) return res.json({ ok: true, mode: 'local' });
+  const out = { mode: 'supabase' };
+  try {
+    const { data: b, error: bErr } = await supabase.storage.getBucket('uploads');
+    out.bucket = bErr ? { error: bErr.message } : { public: b.public, fileSizeLimit: b.file_size_limit, allowed: b.allowed_mime_types };
+    const name = '_healthcheck/' + Date.now() + '.txt';
+    const { error: upErr } = await supabase.storage.from('uploads').upload(name, Buffer.from('ok'), { contentType: 'text/plain', upsert: true });
+    if (upErr) { out.ok = false; out.error = upErr.message; return res.json(out); }
+    await supabase.storage.from('uploads').remove([name]);
+    out.ok = true;
+    res.json(out);
+  } catch (e) { out.ok = false; out.error = e.message; res.json(out); }
+});
+
 // 업로드된 파일을 가리키는 '보호 경로'(로그인 필요). 공개 URL을 DB에 저장하지 않음.
 function fileRef(objectPath) { return '/api/file?p=' + encodeURIComponent(objectPath); }
 // 저장된 참조/URL에서 버킷 내 object 경로만 추출
@@ -528,6 +545,24 @@ async function initDB() {
       "submittedAt" TEXT
     );
     CREATE INDEX IF NOT EXISTS drill_reports_site_idx ON drill_reports ("siteId", period);
+  `);
+  // 안전보건 관계법령 이행여부 점검(중대재해처벌법 시행령 제5조) — 사업장·반기별 1건
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS law_checks (
+      id SERIAL PRIMARY KEY,
+      "siteId" INTEGER,
+      "siteName" TEXT,
+      period TEXT,
+      status TEXT DEFAULT 'draft',
+      data TEXT,
+      "checkDate" TEXT,
+      "createdBy" INTEGER,
+      "createdByName" TEXT,
+      "createdAt" TEXT,
+      "updatedAt" TEXT,
+      "submittedAt" TEXT
+    );
+    CREATE INDEX IF NOT EXISTS law_checks_site_idx ON law_checks ("siteId", period);
   `);
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS departments TEXT;`);          // 자료실 부서 다중 태그(CSV)
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS "videoUrl" TEXT;`);            // 교육자료 유튜브 영상 링크
@@ -4038,6 +4073,71 @@ app.delete('/api/drill-reports/:id', async (req, res) => {
     if (scope && !scope.includes(Number(cur.rows[0].siteId))) return res.status(403).json({ error: '담당 사업장의 보고서만 삭제할 수 있습니다.' });
     if (cur.rows[0].status === 'submitted' && !isAdminLevel(req)) return res.status(403).json({ error: '제출한 보고서는 관리자만 삭제할 수 있습니다.' });
     await pool.query('DELETE FROM drill_reports WHERE id=$1', [req.params.id]);
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── 안전보건 관계법령 이행여부 점검 (중대재해처벌법 시행령 제5조, 반기 1회) ──
+//   사업장·반기(YYYY-H1/H2)마다 1건. 권한은 반기 대응훈련 보고서와 같음(현장 계정은 담당 사업장만, 열람 전용·임원은 쓰기 불가).
+const lawLight = 'id, "siteId", "siteName", period, status, "checkDate", "createdBy", "createdByName", "createdAt", "updatedAt", "submittedAt"';
+const lawPeriodOk = (p) => /^\d{4}-H[12]$/.test(String(p || ''));
+app.get('/api/law-checks', async (req, res) => {
+  try {
+    const scope = await drillSiteScope(req);
+    const params = []; let where = '';
+    if (lawPeriodOk(req.query.period)) { params.push(req.query.period); where = 'WHERE period=$1'; }
+    const r = await pool.query(`SELECT ${lawLight} FROM law_checks ${where} ORDER BY id DESC`, params);
+    res.json({ items: scope ? r.rows.filter(x => scope.includes(Number(x.siteId))) : r.rows });
+  } catch (e) { console.error('GET /api/law-checks', e.message); res.status(500).json({ error: e.message }); }
+});
+app.get('/api/law-checks/:id', async (req, res) => {
+  try {
+    const r = await pool.query('SELECT * FROM law_checks WHERE id=$1', [req.params.id]);
+    if (!r.rowCount) return res.status(404).json({ error: '점검표를 찾을 수 없습니다.' });
+    const scope = await drillSiteScope(req);
+    if (scope && !scope.includes(Number(r.rows[0].siteId))) return res.status(403).json({ error: '담당 사업장의 점검표만 볼 수 있습니다.' });
+    res.json({ item: r.rows[0] });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// 저장(없으면 새로 만들고, 같은 사업장·반기가 있으면 그 건을 고침)
+app.post('/api/law-checks', async (req, res) => {
+  if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 작성할 수 없습니다.')) return;
+  try {
+    const b = req.body || {};
+    const siteId = parseInt(b.siteId);
+    if (!siteId) return res.status(400).json({ error: '사업장을 선택하세요.' });
+    if (!lawPeriodOk(b.period)) return res.status(400).json({ error: '반기를 선택하세요.' });
+    const scope = await drillSiteScope(req);
+    if (scope && !scope.includes(siteId)) return res.status(403).json({ error: '담당 사업장에만 작성할 수 있습니다.' });
+    const sr = await pool.query('SELECT name FROM sites WHERE id=$1', [siteId]);
+    const me = await pool.query('SELECT name FROM users WHERE id=$1', [req.session.uid]);
+    const now = new Date().toISOString();
+    const status = b.status === 'submitted' ? 'submitted' : 'draft';
+    const data = JSON.stringify(b.data || {});
+    const checkDate = String((b.data && b.data.checkDate) || '').slice(0, 10);
+    const ex = await pool.query('SELECT id, status, "submittedAt" FROM law_checks WHERE "siteId"=$1 AND period=$2 ORDER BY id LIMIT 1', [siteId, b.period]);
+    let r;
+    if (ex.rowCount) {
+      if (ex.rows[0].status === 'submitted' && status === 'draft' && !isAdminLevel(req)) return res.status(403).json({ error: '제출한 점검표는 관리자만 임시저장으로 되돌릴 수 있습니다.' });
+      r = await pool.query(`UPDATE law_checks SET status=$1, data=$2, "checkDate"=$3, "siteName"=$4, "updatedAt"=$5, "submittedAt"=COALESCE("submittedAt", $6) WHERE id=$7 RETURNING ${lawLight}`,
+        [status, data, checkDate, (sr.rows[0] && sr.rows[0].name) || '', now, status === 'submitted' ? now : null, ex.rows[0].id]);
+    } else {
+      r = await pool.query(`INSERT INTO law_checks ("siteId","siteName",period,status,data,"checkDate","createdBy","createdByName","createdAt","updatedAt","submittedAt")
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10) RETURNING ${lawLight}`,
+        [siteId, (sr.rows[0] && sr.rows[0].name) || '', b.period, status, data, checkDate, req.session.uid, (me.rows[0] && me.rows[0].name) || '', now, status === 'submitted' ? now : null]);
+    }
+    res.json({ item: r.rows[0] });
+  } catch (e) { console.error('POST /api/law-checks', e.message); res.status(500).json({ error: e.message }); }
+});
+app.delete('/api/law-checks/:id', async (req, res) => {
+  if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 삭제할 수 없습니다.')) return;
+  try {
+    const cur = await pool.query('SELECT "siteId", status FROM law_checks WHERE id=$1', [req.params.id]);
+    if (!cur.rowCount) return res.status(404).json({ error: '점검표를 찾을 수 없습니다.' });
+    const scope = await drillSiteScope(req);
+    if (scope && !scope.includes(Number(cur.rows[0].siteId))) return res.status(403).json({ error: '담당 사업장의 점검표만 삭제할 수 있습니다.' });
+    if (cur.rows[0].status === 'submitted' && !isAdminLevel(req)) return res.status(403).json({ error: '제출한 점검표는 관리자만 삭제할 수 있습니다.' });
+    await pool.query('DELETE FROM law_checks WHERE id=$1', [req.params.id]);
     res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });

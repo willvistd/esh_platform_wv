@@ -173,6 +173,8 @@ const LEGAL_ITEMS = [
   { n:"+7", add:true, t:"휴게시설 설치·관리",         owner:"사업장",      keep:"-", docs:["설치현황","관리기준(면적·온도·위치)"],
     r:c=>c.n>=20?REQ("상시 20인↑ — 휴게시설 설치·관리기준 준수 의무"):COND("특정 직종 2인↑ 등 요건 충족 시") },
 ];
+// 관계법령 이행여부 점검(pages-law-check.jsx)에서 같은 항목을 씀
+window.WV_LEGAL_ITEMS = LEGAL_ITEMS;
 
 const COND_CHIPS = [
   { k:"chem",     label:"화학물질·MSDS 대상물질 취급" },

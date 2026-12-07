@@ -25,7 +25,7 @@ const SD_DOCS = [
     desc: "본사 제공 매뉴얼(조직도·작성자·작성일자·비상연락망만 사업장 입력)에 따라 반기마다 훈련을 하고, 그 조치여부를 반기 대응훈련 보고서(시나리오 13종)로 점검·기록합니다. 저장하면 본사가 사업장별로 모아 봅니다." },
   { id: "contracting",   no: "3.3.9",  short: "도급·용역·위탁 시 기준과 절차의 마련", name: "도급 · 용역 · 위탁 시 기준과 절차의 마련", owner: "hq", icon: "doc", ready: false, cycle: "반기 1회",
     desc: "도급·용역·위탁 시 안전보건 확보 기준과 절차. 본사에서 제공합니다." },
-  { id: "law-check",     no: "3.3.10", short: "안전보건 관계법령 이행여부 점검", name: "안전보건 관계법령 이행여부 점검", owner: "site", icon: "check-square", ready: false, cycle: "반기 1회",
+  { id: "law-check",     no: "3.3.10", short: "안전보건 관계법령 이행여부 점검", name: "안전보건 관계법령 이행여부 점검", owner: "site", icon: "check-square", ready: true, nav: { name: "law-check" }, cycle: "반기 1회",
     desc: "본사가 제공하는 체크리스트로 사업장이 이행 여부를 점검·작성합니다." },
 ];
 // 상단 메뉴(중대재해처벌법 대응 > 대응 서류)가 같은 목록을 씀
