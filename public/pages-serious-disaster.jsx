@@ -44,6 +44,16 @@ function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
   // 상단 메뉴에서 특정 서류를 눌러 들어온 경우 바로 그 서류 안내를 연다
   React.useEffect(() => { if (initialDoc) { setSel(initialDoc); setEditing(false); } }, [initialDoc]);
 
+  // 안전보건게시판에 올라간 파일(같은 자료를 두 번 올리지 않도록 가져다 쓸 수 있게)
+  const [board, setBoard] = React.useState([]);
+  const [notice, setNotice] = React.useState("");
+  React.useEffect(() => {
+    let alive = true;
+    fetch("/api/safety-board").then(r => (r.ok ? r.json() : null))
+      .then(d => { if (alive && d && Array.isArray(d.items)) setBoard(d.items); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
   // 저장된 수정값 로드
   React.useEffect(() => {
     let alive = true;
@@ -55,7 +65,12 @@ function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
   }, []);
 
   // 기본값 + 수정값 병합
-  const docs = SD_DOCS.map(d => ({ ...d, ...(over[d.id] || {}) }));
+  const docs = SD_DOCS.map(d => {
+    const o = over[d.id] || {};
+    // 게시판에서 가져온 자료는 게시판의 최신 파일을 따라간다
+    const b = o.boardId ? board.find(x => String(x.id) === String(o.boardId)) : null;
+    return { ...d, ...o, ...(b && b.fileUrl ? { fileUrl: b.fileUrl, fileName: b.fileName || b.title, fromBoard: true, boardTitle: b.title } : {}) };
+  });
   const docById = (id) => docs.find(d => d.id === id);
   const current = sel ? docById(sel) : null;
 
@@ -75,18 +90,31 @@ function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
     try {
       const up = await window.WV_API.uploadFile(file);
       if (!up || up.error || !up.url) throw new Error((up && up.error) || "업로드 실패");
-      await putOver({ ...over, [sel]: { ...(over[sel] || {}), fileUrl: up.url, fileName: up.name || file.name } });
+      const cur = { ...(over[sel] || {}), fileUrl: up.url, fileName: up.name || file.name };
+      delete cur.boardId;
+      await putOver({ ...over, [sel]: cur });
+      setNotice("자료를 올렸습니다.");
     } catch (e) { window.alert("자료를 올리지 못했습니다: " + (e.message || e)); }
     setUploading(false);
+  };
+  // 안전보건게시판의 파일을 이 서류의 자료로 연결
+  const pickFromBoard = async (boardId) => {
+    if (!boardId) return;
+    try {
+      const cur = { ...(over[sel] || {}), boardId: String(boardId) };
+      delete cur.fileUrl; delete cur.fileName;
+      await putOver({ ...over, [sel]: cur });
+      setNotice("안전보건게시판 자료를 연결했습니다.");
+    } catch (e) { window.alert("자료를 연결하지 못했습니다: " + (e.message || e)); }
   };
   const removeFile = async () => {
     if (!window.confirm("올려 둔 자료를 내릴까요?")) return;
     try {
-      const cur = { ...(over[sel] || {}) }; delete cur.fileUrl; delete cur.fileName;
+      const cur = { ...(over[sel] || {}) }; delete cur.fileUrl; delete cur.fileName; delete cur.boardId;
       await putOver({ ...over, [sel]: cur });
     } catch (e) { window.alert("자료를 내리지 못했습니다."); }
   };
-  const openDoc = (d) => { setSel(d.id); setEditing(false); };
+  const openDoc = (d) => { setSel(d.id); setEditing(false); setNotice(""); };
   const startEdit = () => { setForm({ name: current.name || "", desc: current.desc || "", cycle: current.cycle || "" }); setEditing(true); };
 
   const saveEdit = async () => {
@@ -195,19 +223,40 @@ function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
                   {current.cycle && <span style={{ fontSize: 11, color: "var(--fg-3)", background: "var(--bg-sunk)", border: "1px solid var(--line)", borderRadius: 999, padding: "2px 8px" }}>{current.cycle}</span>}
                 </div>
                 <p style={{ fontSize: 13.5, color: "var(--fg-2)", lineHeight: 1.6, margin: "0 0 14px", whiteSpace: "pre-wrap" }}>{current.desc}</p>
-                {current.fileUrl ? (
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "var(--bg-sunk)", border: "1px solid var(--line)", borderRadius: 10, padding: "9px 12px", margin: "0 0 16px" }}>
-                    <span style={{ fontSize: 13, fontWeight: 700, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>📄 {current.fileName || "본사 제공 자료"}</span>
-                    <a className="btn btn-primary btn-sm" href={current.fileUrl} target="_blank" rel="noopener noreferrer">자료 보기</a>
-                    {canEdit && <label className="btn btn-secondary btn-sm" style={{ cursor: "pointer" }}>{uploading ? "올리는 중..." : "교체"}<input type="file" hidden onChange={e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; attachFile(f); }} /></label>}
-                    {canEdit && <button className="btn btn-ghost btn-sm" onClick={removeFile}>내리기</button>}
-                  </div>
-                ) : (current.owner === "hq" ? (
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", border: "1px dashed var(--line)", borderRadius: 10, padding: "9px 12px", margin: "0 0 16px", fontSize: 12.5, color: "var(--fg-3)" }}>
-                    <span style={{ flex: 1 }}>{canEdit ? "아직 올린 자료가 없습니다. 본사 제공 자료(PDF 등)를 올려 주세요." : "본사에서 자료를 올리면 여기에서 볼 수 있습니다."}</span>
-                    {canEdit && <label className="btn btn-primary btn-sm" style={{ cursor: "pointer" }}>{uploading ? "올리는 중..." : "자료 올리기"}<input type="file" hidden onChange={e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; attachFile(f); }} /></label>}
-                  </div>
-                ) : null)}
+                {(() => {
+                  const boardFiles = board.filter(x => x.fileUrl);
+                  const picker = canEdit && boardFiles.length > 0 ? (
+                    <select value="" onChange={e => { pickFromBoard(e.target.value); e.target.value = ""; }}
+                      style={{ padding: "6px 8px", border: "1px solid var(--line)", borderRadius: 8, fontSize: 12.5, background: "var(--bg-elev)", color: "var(--fg)", maxWidth: 220 }}>
+                      <option value="">안전보건게시판에서 가져오기</option>
+                      {boardFiles.map(x => <option key={x.id} value={x.id}>{x.title}</option>)}
+                    </select>
+                  ) : null;
+                  const upBtn = (label) => (
+                    <label className={"btn btn-sm " + (current.fileUrl ? "btn-secondary" : "btn-primary")} style={{ cursor: "pointer" }}>
+                      {uploading ? "올리는 중..." : label}
+                      <input type="file" style={{ display: "none" }} onChange={e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; attachFile(f); }} />
+                    </label>
+                  );
+                  if (current.fileUrl) return (
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "var(--bg-sunk)", border: "1px solid var(--line)", borderRadius: 10, padding: "9px 12px", margin: "0 0 16px" }}>
+                      <span style={{ fontSize: 13, fontWeight: 700, flex: 1, minWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>📄 {current.fileName || "본사 제공 자료"}{current.fromBoard ? " (안전보건게시판)" : ""}</span>
+                      <a className="btn btn-primary btn-sm" href={current.fileUrl} target="_blank" rel="noopener noreferrer">자료 보기</a>
+                      {canEdit && upBtn("직접 올려 교체")}
+                      {picker}
+                      {canEdit && <button className="btn btn-ghost btn-sm" onClick={removeFile}>내리기</button>}
+                    </div>
+                  );
+                  if (current.owner === "hq" || canEdit) return (
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", border: "1px dashed var(--line)", borderRadius: 10, padding: "9px 12px", margin: "0 0 16px", fontSize: 12.5, color: "var(--fg-3)" }}>
+                      <span style={{ flex: 1, minWidth: 140 }}>{canEdit ? "아직 연결된 자료가 없습니다. 파일을 올리거나 안전보건게시판의 자료를 가져오세요." : "본사에서 자료를 올리면 여기에서 볼 수 있습니다."}</span>
+                      {canEdit && upBtn("자료 올리기")}
+                      {picker}
+                    </div>
+                  );
+                  return null;
+                })()}
+                {notice && <div style={{ fontSize: 12, color: "#15803d", margin: "-8px 0 12px" }}>{notice}</div>}
               </>
             )}
 
