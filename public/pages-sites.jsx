@@ -940,7 +940,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
     const hqIdStr = String(form.hqId);
     const q = assigneeSearch.trim().toLowerCase();
     return users
-      .filter(u => String(u.hqId || "") === hqIdStr)
+      .filter(u => window.WV_PERMS.expandHQIds([hqIdStr], hqs).includes(String(u.hqId || "")))
       .filter(u => u.status !== "deleted" && u.status !== "pending")
       .filter(u => HQ_ROLES.includes(u.role))         // ✅ 본사 직원만
       .filter(u => !isSiteNameAccount(u) || assigneeIds.includes(u.id))  // 사업장명 계정 제외(이미 선택된 건 해제할 수 있게 유지)
@@ -952,7 +952,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
         if (aSel !== bSel) return aSel ? -1 : 1;
         return (a.name || "").localeCompare(b.name || "", "ko");
       });
-  }, [users, form.hqId, assigneeSearch, assigneeIds, siteNameBases]);
+  }, [users, form.hqId, hqs, assigneeSearch, assigneeIds, siteNameBases]);
 
   // 담당자는 사업장당 1명 — 체크하면 그 사람만 남기고, 같은 사람 다시 누르면 해제
   const toggleAssignee = (uid) => {

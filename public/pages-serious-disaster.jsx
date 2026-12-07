@@ -33,6 +33,16 @@ window.WV_SD_DOCS = SD_DOCS;
 
 const SD_SETTINGS_KEY = "serious_disaster_docs";
 
+// 기본 목록 + 관리자 수정값(이름·설명·자료) + 안전보건게시판 연결 자료를 합침
+function sdMergeDocs(over, board) {
+  return SD_DOCS.map(d => {
+    const o = (over && over[d.id]) || {};
+    // 게시판에서 가져온 자료는 게시판의 최신 파일을 따라간다
+    const b = o.boardId ? (board || []).find(x => String(x.id) === String(o.boardId)) : null;
+    return { ...d, ...o, ...(b && b.fileUrl ? { fileUrl: b.fileUrl, fileName: b.fileName || b.title, fromBoard: true, boardTitle: b.title } : {}) };
+  });
+}
+
 function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
   const canEdit = ["admin", "safety", "ceo", "hs_chief"].includes(currentUser && currentUser.role);
   const [over, setOver] = React.useState({});       // { id: {name, desc, cycle} }
@@ -65,12 +75,7 @@ function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
   }, []);
 
   // 기본값 + 수정값 병합
-  const docs = SD_DOCS.map(d => {
-    const o = over[d.id] || {};
-    // 게시판에서 가져온 자료는 게시판의 최신 파일을 따라간다
-    const b = o.boardId ? board.find(x => String(x.id) === String(o.boardId)) : null;
-    return { ...d, ...o, ...(b && b.fileUrl ? { fileUrl: b.fileUrl, fileName: b.fileName || b.title, fromBoard: true, boardTitle: b.title } : {}) };
-  });
+  const docs = sdMergeDocs(over, board);
   const docById = (id) => docs.find(d => d.id === id);
   const current = sel ? docById(sel) : null;
 
@@ -301,6 +306,95 @@ function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
 
 
 // ─────────────────────────────────────────────────────────
+// 법 제4조 제1항(원문) → 시행령 구체 항목. 항목을 누르면 작성 화면으로 가거나 본사 제공 자료를 받는다
+// ─────────────────────────────────────────────────────────
+const SD_LAW_ITEMS = [
+  { ho: 1, color: "#1e5fcf", text: "재해예방에 필요한 인력 및 예산 등 안전보건관리체계의 구축 및 그 이행에 관한 조치",
+    decree: "시행령 제4조", docs: ["goal-policy", "dedicated-org", "hazard-process", "budget", "manager-eval", "expert-staff", "worker-opinion", "drill-report", "contracting"] },
+  { ho: 2, color: "#c2410c", text: "재해 발생 시 재발방지 대책의 수립 및 그 이행에 관한 조치" },
+  { ho: 3, color: "#6d3fc0", text: "중앙행정기관ㆍ지방자치단체가 관계 법령에 따라 개선, 시정 등을 명한 사항의 이행에 관한 조치" },
+  { ho: 4, color: "#13795b", text: "안전ㆍ보건 관계 법령에 따른 의무이행에 필요한 관리상의 조치",
+    decree: "시행령 제5조", doc: "law-check",
+    lines: ["관계법령 의무이행 여부 점검 (반기 1회)", "의무 미이행 시 개선 조치 (인력 배치·예산 편성)", "안전보건 교육 실시 여부 점검 (반기 1회)", "교육 미실시 시 실시 조치 (이행 지시·예산 확보)"] },
+];
+const SD_LAW_CSS = `
+.sdl-pair{display:grid;grid-template-columns:minmax(0,1fr) 40px minmax(0,1.3fr);align-items:stretch;margin-bottom:12px}
+.sdl-law{border-radius:12px;padding:14px 16px;color:#fff;display:flex;flex-direction:column;gap:6px}
+.sdl-law b{font-size:13.5px}
+.sdl-law div{font-size:15px;font-weight:700;line-height:1.6}
+.sdl-arrow{display:grid;place-items:center;font-size:22px;font-weight:800;color:var(--fg-3)}
+.sdl-dec{border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg-elev)}
+.sdl-dec .t{font-size:13.5px;font-weight:800;margin:0 0 7px}
+.sdl-dec ol{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.sdl-it{display:flex;gap:9px;align-items:center;width:100%;font:inherit;font-size:13.5px;color:var(--fg);text-align:left;background:var(--bg-sunk);border:1px solid transparent;border-radius:8px;padding:6px 9px;cursor:pointer;text-decoration:none;box-sizing:border-box}
+.sdl-it:hover{border-color:var(--primary,#1e5fcf);background:var(--primary-soft,rgba(30,95,207,.08))}
+.sdl-it:focus-visible{outline:2px solid var(--primary,#1e5fcf);outline-offset:1px}
+.sdl-it i{font-style:normal;min-width:44px;text-align:center;font-size:11.5px;font-weight:800;border-radius:6px;padding:1px 6px;color:#fff;flex-shrink:0}
+.sdl-it span.n{flex:1;min-width:0;line-height:1.5}
+.sdl-it span.a{font-size:11.5px;font-weight:700;color:var(--fg-3);white-space:nowrap}
+.sdl-none{border:2px dashed var(--line);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.sdl-none b{font-size:14px}
+.sdl-none span{font-size:12.5px;color:var(--fg-3)}
+@media (max-width:760px){.sdl-pair{grid-template-columns:minmax(0,1fr)}.sdl-arrow{transform:rotate(90deg);height:30px}}
+`;
+function SdLawMap({ onNav }) {
+  const [over, setOver] = React.useState({});
+  const [board, setBoard] = React.useState([]);
+  React.useEffect(() => {
+    let alive = true;
+    fetch("/api/settings/" + SD_SETTINGS_KEY).then(r => r.json())
+      .then(d => { if (alive && d && d.value && typeof d.value === "object") setOver(d.value); }).catch(() => {});
+    fetch("/api/safety-board").then(r => (r.ok ? r.json() : null))
+      .then(d => { if (alive && d && Array.isArray(d.items)) setBoard(d.items); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const docs = sdMergeDocs(over, board);
+  const byId = (id) => docs.find(d => d.id === id);
+  const nameOf = (d) => String((d && (d.name || d.short)) || "").replace(/\s*\(시행령[^)]*\)\s*$/, "");
+  // 항목 하나: 본사 자료가 있으면 내려받기, 작성 화면이 있으면 그 화면으로, 아니면 서류 안내 창으로
+  const Item = ({ d, label, tag, color }) => {
+    if (!d) return null;
+    const inner = (hint) => (<><i style={{ background: color }}>{tag}</i><span className="n">{label}</span><span className="a">{hint}</span></>);
+    if (d.owner === "hq" && d.fileUrl) {
+      return <li><a className="sdl-it" href={d.fileUrl} target="_blank" rel="noopener noreferrer" title="본사 제공 자료 내려받기">{inner("다운로드 ↓")}</a></li>;
+    }
+    const go = () => (d.owner === "site" && d.ready && d.nav) ? onNav(d.nav) : onNav({ name: "serious-disaster", doc: d.id });
+    return <li><button type="button" className="sdl-it" onClick={go}>{inner(d.owner === "site" ? "작성 →" : "본사 제공")}</button></li>;
+  };
+  const box = { background: "var(--bg-elev)", border: "1px solid var(--line)", borderRadius: "var(--r-md)", padding: "16px 20px", marginBottom: 12, boxShadow: "var(--shadow)" };
+  return (
+    <div style={box}>
+      <style>{SD_LAW_CSS}</style>
+      <h2 style={{ fontSize: 15, fontWeight: 800, margin: "0 0 6px" }}>사업주·경영책임자가 해야 할 일 (법 제4조 안전 및 보건 확보의무)</h2>
+      <p style={{ fontSize: 13, lineHeight: 1.7, color: "var(--fg-2)", background: "var(--bg-sunk)", borderRadius: 8, padding: "9px 12px", margin: "0 0 8px" }}>
+        <b>제4조 ①</b> 사업주 또는 경영책임자등은 사업주나 법인 또는 기관이 실질적으로 지배ㆍ운영ㆍ관리하는 사업 또는 사업장에서 종사자의 안전ㆍ보건상 유해 또는 위험을 방지하기 위하여 그 사업 또는 사업장의 특성 및 규모 등을 고려하여 다음 각 호에 따른 조치를 하여야 한다.
+      </p>
+      <p style={{ fontSize: 12.5, color: "var(--fg-3)", margin: "0 0 12px" }}>오른쪽 항목을 누르면 서류 작성 화면으로 가거나, 본사 제공 자료를 내려받습니다.</p>
+      {SD_LAW_ITEMS.map(it => (
+        <div key={it.ho} className="sdl-pair">
+          <div className="sdl-law" style={{ background: it.color }}><b>{it.ho}호</b><div>{it.text}</div></div>
+          <div className="sdl-arrow" aria-hidden="true">→</div>
+          {it.docs ? (
+            <div className="sdl-dec" style={{ borderColor: it.color }}>
+              <div className="t">{it.decree}</div>
+              <ol>{it.docs.map((id, k) => <Item key={id} d={byId(id)} label={nameOf(byId(id))} tag={"제" + (k + 1) + "호"} color={it.color} />)}</ol>
+            </div>
+          ) : it.lines ? (
+            <div className="sdl-dec" style={{ borderColor: it.color }}>
+              <div className="t">{it.decree}</div>
+              <ol>{it.lines.map((t, k) => <Item key={k} d={byId(it.doc)} label={t} tag={"제" + (k + 1) + "호"} color={it.color} />)}</ol>
+            </div>
+          ) : (
+            <div className="sdl-none"><b>시행령 없음</b><span>제2항이 제1호ㆍ제4호만 시행령으로 정하도록 함</span></div>
+          )}
+        </div>
+      ))}
+      <p style={{ fontSize: 13, color: "var(--fg-2)", background: "var(--bg-sunk)", borderRadius: 8, padding: "9px 12px", margin: "4px 0 0" }}><b>②</b> 제1항제1호ㆍ제4호의 조치에 관한 구체적인 사항은 대통령령으로 정한다.</p>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────
 // 3.1 중대재해처벌법이란? (안내 화면)
 // ─────────────────────────────────────────────────────────
 function SdIntroView({ onNav }) {
@@ -309,7 +403,7 @@ function SdIntroView({ onNav }) {
   const p = { fontSize: 13.5, lineHeight: 1.75, color: "var(--fg-2)", margin: "0 0 4px" };
   const li = { fontSize: 13.5, lineHeight: 1.75, color: "var(--fg-2)" };
   return (
-    <div className="content" style={{ maxWidth: 860 }}>
+    <div className="content" style={{ maxWidth: 1040 }}>
       <h1 className="content-title">중대재해처벌법이란?</h1>
       <p className="meta" style={{ marginTop: 4, marginBottom: 18 }}>사업주와 경영책임자가 안전·보건 확보 의무를 다하지 않아 중대재해가 발생하면 처벌하는 법입니다. 아래는 핵심만 쉽게 정리한 안내이며, 정확한 내용은 법령 원문과 고용노동부 해설서를 함께 확인하세요.</p>
 
@@ -327,16 +421,7 @@ function SdIntroView({ onNav }) {
         </ul>
       </div>
 
-      <div style={box}>
-        <h2 style={h}>사업주·경영책임자가 해야 할 일 (안전보건 확보 의무)</h2>
-        <ul style={{ margin: 0, paddingLeft: 20 }}>
-          <li style={li}>안전보건관리체계의 구축과 이행: 목표·경영방침, 전담조직, 유해위험요인 확인·개선, 예산, 책임자 권한과 평가, 전문인력 배치, 종사자 의견 청취, 중대산업재해 대응 매뉴얼, 도급·용역·위탁 시 기준과 절차</li>
-          <li style={li}>재발방지 대책의 수립과 이행</li>
-          <li style={li}>중앙행정기관·지방자치단체의 시정명령 이행</li>
-          <li style={li}>안전보건 관계 법령에 따른 의무 이행 점검(반기 1회 이상)</li>
-        </ul>
-        <p style={{ ...p, marginTop: 8 }}>위 항목별로 사업장이 해야 할 서류와 기록은 「중대재해처벌법 대응 서류」에서 한눈에 볼 수 있습니다.</p>
-      </div>
+      <SdLawMap onNav={onNav} />
 
       <div style={box}>
         <h2 style={h}>처벌과 책임</h2>

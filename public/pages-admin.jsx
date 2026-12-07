@@ -2742,8 +2742,9 @@ const EditUserModal = ({ user, onClose, onSave }) => {
   // 선택된 본부의 사업장만 표시
   const sitesInHQ = React.useMemo(() => {
     if (!form.hqId) return [];
-    return sites.filter(s => String(s.hqId) === String(form.hqId));
-  }, [sites, form.hqId]);
+    const ids = window.WV_PERMS.expandHQIds([form.hqId], hqs);   // 물류사업본부 ↔ KBCI는 함께
+    return sites.filter(s => ids.includes(String(s.hqId)));
+  }, [sites, form.hqId, hqs]);
 
   // 현재 siteIds 배열 (CSV 파싱)
   const selectedSiteIds = React.useMemo(() => {
@@ -2760,12 +2761,13 @@ const EditUserModal = ({ user, onClose, onSave }) => {
   // 본부 변경 시 → 그 본부에 속하지 않는 사업장 자동 제거
   React.useEffect(() => {
     if (!form.hqId || sites.length === 0) return;
-    const validIds = sites.filter(s => String(s.hqId) === String(form.hqId)).map(s => String(s.id));
+    const hqIds = window.WV_PERMS.expandHQIds([form.hqId], hqs);
+    const validIds = sites.filter(s => hqIds.includes(String(s.hqId))).map(s => String(s.id));
     const filtered = selectedSiteIds.filter(id => validIds.includes(id));
     if (filtered.length !== selectedSiteIds.length) {
       upd("siteIds", filtered.join(","));
     }
-  }, [form.hqId, sites]);
+  }, [form.hqId, sites, hqs]);
 
   const handleSave = async () => {
     if (!form.name.trim()) { setError("이름을 입력해주세요."); return; }
