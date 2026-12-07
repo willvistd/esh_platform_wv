@@ -60,12 +60,38 @@ function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
   const current = sel ? docById(sel) : null;
 
 
+  const [uploading, setUploading] = React.useState(false);
+  const putOver = async (next) => {
+    const r = await fetch("/api/settings/" + SD_SETTINGS_KEY, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: next }),
+    });
+    if (!r.ok) throw new Error("저장 실패");
+    setOver(next);
+  };
+  // 본사 제공 자료(PDF 등) 올리기: 관리자급만. 모든 사용자는 '자료 보기'로 열람
+  const attachFile = async (file) => {
+    if (!file) return;
+    setUploading(true);
+    try {
+      const up = await window.WV_API.uploadFile(file);
+      if (!up || up.error || !up.url) throw new Error((up && up.error) || "업로드 실패");
+      await putOver({ ...over, [sel]: { ...(over[sel] || {}), fileUrl: up.url, fileName: up.name || file.name } });
+    } catch (e) { window.alert("자료를 올리지 못했습니다: " + (e.message || e)); }
+    setUploading(false);
+  };
+  const removeFile = async () => {
+    if (!window.confirm("올려 둔 자료를 내릴까요?")) return;
+    try {
+      const cur = { ...(over[sel] || {}) }; delete cur.fileUrl; delete cur.fileName;
+      await putOver({ ...over, [sel]: cur });
+    } catch (e) { window.alert("자료를 내리지 못했습니다."); }
+  };
   const openDoc = (d) => { setSel(d.id); setEditing(false); };
   const startEdit = () => { setForm({ name: current.name || "", desc: current.desc || "", cycle: current.cycle || "" }); setEditing(true); };
 
   const saveEdit = async () => {
     setSaving(true);
-    const next = { ...over, [sel]: { name: form.name.trim(), desc: form.desc.trim(), cycle: form.cycle.trim() } };
+    const next = { ...over, [sel]: { ...(over[sel] || {}), name: form.name.trim(), desc: form.desc.trim(), cycle: form.cycle.trim() } };
     try {
       await fetch("/api/settings/" + SD_SETTINGS_KEY, {
         method: "PUT",
@@ -103,6 +129,7 @@ function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 4 }}>
           <span style={{ fontWeight: 700, fontSize: 15 }}>{d.name}</span>
           <OwnerBadge owner={d.owner} />
+          {d.fileUrl && <span style={{ fontSize: 11, fontWeight: 800, color: "#15803d", background: "rgba(22,163,74,.12)", borderRadius: 999, padding: "2px 9px" }}>자료 있음</span>}
           {d.cycle && <span style={{ fontSize: 11, color: "var(--fg-3)", background: "var(--bg-sunk)", border: "1px solid var(--line)", borderRadius: 999, padding: "2px 8px" }}>{d.cycle}</span>}
         </div>
         <div style={{ fontSize: 12.5, color: "var(--fg-3)", lineHeight: 1.5 }}>{d.desc}</div>
@@ -167,7 +194,20 @@ function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
                   <OwnerBadge owner={current.owner} />
                   {current.cycle && <span style={{ fontSize: 11, color: "var(--fg-3)", background: "var(--bg-sunk)", border: "1px solid var(--line)", borderRadius: 999, padding: "2px 8px" }}>{current.cycle}</span>}
                 </div>
-                <p style={{ fontSize: 13.5, color: "var(--fg-2)", lineHeight: 1.6, margin: "0 0 18px", whiteSpace: "pre-wrap" }}>{current.desc}</p>
+                <p style={{ fontSize: 13.5, color: "var(--fg-2)", lineHeight: 1.6, margin: "0 0 14px", whiteSpace: "pre-wrap" }}>{current.desc}</p>
+                {current.fileUrl ? (
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "var(--bg-sunk)", border: "1px solid var(--line)", borderRadius: 10, padding: "9px 12px", margin: "0 0 16px" }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>📄 {current.fileName || "본사 제공 자료"}</span>
+                    <a className="btn btn-primary btn-sm" href={current.fileUrl} target="_blank" rel="noopener noreferrer">자료 보기</a>
+                    {canEdit && <label className="btn btn-secondary btn-sm" style={{ cursor: "pointer" }}>{uploading ? "올리는 중..." : "교체"}<input type="file" hidden onChange={e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; attachFile(f); }} /></label>}
+                    {canEdit && <button className="btn btn-ghost btn-sm" onClick={removeFile}>내리기</button>}
+                  </div>
+                ) : (current.owner === "hq" ? (
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", border: "1px dashed var(--line)", borderRadius: 10, padding: "9px 12px", margin: "0 0 16px", fontSize: 12.5, color: "var(--fg-3)" }}>
+                    <span style={{ flex: 1 }}>{canEdit ? "아직 올린 자료가 없습니다. 본사 제공 자료(PDF 등)를 올려 주세요." : "본사에서 자료를 올리면 여기에서 볼 수 있습니다."}</span>
+                    {canEdit && <label className="btn btn-primary btn-sm" style={{ cursor: "pointer" }}>{uploading ? "올리는 중..." : "자료 올리기"}<input type="file" hidden onChange={e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; attachFile(f); }} /></label>}
+                  </div>
+                ) : null)}
               </>
             )}
 
@@ -190,12 +230,14 @@ function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
                       ? <button className="btn btn-primary" onClick={() => { const r = current.nav || { name: current.route }; setSel(null); onNav(r); }}>
                           {current.owner === "site" ? "작성하기" : "열기"}
                         </button>
-                      : <button className="btn btn-primary" disabled style={{ opacity: 0.55, cursor: "default" }}>작성 화면 준비 중</button>}
+                      : (current.fileUrl
+                          ? null
+                          : <button className="btn btn-primary" disabled style={{ opacity: 0.55, cursor: "default" }}>{current.owner === "hq" ? "자료 준비 중" : "작성 화면 준비 중"}</button>)}
                   </>
                 )}
               </div>
             </div>
-            {!editing && !current.ready && (
+            {!editing && !current.ready && !current.fileUrl && (
               <p style={{ fontSize: 11.5, color: "var(--fg-4)", margin: "12px 0 0", textAlign: "right" }}>
                 작성·보기 화면은 순차적으로 추가됩니다.
               </p>
