@@ -1703,6 +1703,20 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
                         {isMoved && <span style={{ fontSize: 10, fontWeight: 700, color: "#15803d", background: "#dcfce7", border: "1px solid #86efac", borderRadius: 8, padding: "1px 6px" }}>옮겨옴</span>}
                         {kh && <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--fg-4)" }}>숨김</span>}
                         <div style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
+                          {movable && (() => {
+                            const at = siblingIds.indexOf(k.id);
+                            const step = (d) => { const j = at + d; if (j < 0 || j >= siblingIds.length) return; reorderChild(k.id, siblingIds[j], m.id, siblingIds); };
+                            const bs = { width: 26, height: 26, border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", cursor: "pointer", fontSize: 11, color: "var(--fg-2)", padding: 0 };
+                            return (<>
+                              <button type="button" style={{ ...bs, opacity: at <= 0 ? 0.35 : 1 }} disabled={mSaving || at <= 0} title="위로" onClick={() => step(-1)}>▲</button>
+                              <button type="button" style={{ ...bs, opacity: at >= siblingIds.length - 1 ? 0.35 : 1 }} disabled={mSaving || at >= siblingIds.length - 1} title="아래로" onClick={() => step(1)}>▼</button>
+                              <select title="다른 상단 메뉴로 이동" disabled={mSaving} value="" onChange={(e) => { const v = e.target.value; e.target.value = ""; if (v) moveChild(k.id, v); }}
+                                style={{ height: 26, fontSize: 11.5, border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--fg-2)", maxWidth: 110 }}>
+                                <option value="">다른 메뉴로 ▾</option>
+                                {menuDefs.filter(d => MOVE_TARGETS.includes(d.id) && d.id !== parentOfChild(k.id)).map(d => <option key={d.id} value={d.id}>→ {(d.id.startsWith("pcat:") ? (cats.find(c => "pcat:" + c.id === d.id) || {}).name : menuName(d.id, d.label)) || d.label}</option>)}
+                              </select>
+                            </>);
+                          })()}
                           {movable && <button type="button" className="btn btn-ghost btn-sm" title="이 항목을 상단 메뉴로 올리기" disabled={mSaving}
                             onClick={() => moveChild(k.id, "top")} style={{ color: "#0f766e", fontWeight: 700 }}>⬆ 상단</button>}
                           {isMoved && <button type="button" className="btn btn-ghost btn-sm" title="원래 메뉴로 되돌리기"
