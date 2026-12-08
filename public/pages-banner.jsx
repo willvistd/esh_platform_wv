@@ -18,7 +18,7 @@ const BANNER_LINKS = [
 ];
 const bannerBg = (c) => (BANNER_COLORS[c] || BANNER_COLORS.blue).bg;
 const bannerInk = (c) => (BANNER_COLORS[c] || BANNER_COLORS.blue).ink;
-const todayStr = () => new Date().toISOString().slice(0, 10);
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 const bannerIsLive = (b) => {
   if (!b || !b.active) return false;
   const t = todayStr();
@@ -231,4 +231,4 @@ const BannerManageView = ({ currentUser }) => {
   );
 };
 
-Object.assign(window, { HomeBanner, BannerManageView });
+Object.assign(window, { HomeBanner, BannerManageView, bannerIsLive });
