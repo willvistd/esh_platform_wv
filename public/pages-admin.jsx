@@ -4,7 +4,7 @@
 const COMPLIANCE_ITEMS = [
   { key: "risk-regular",          label: "위험성평가",                sub: "",  cycle: "연 1회 · 위험성평가 서류를 작성하면 자동 반영", color: "#3b82f6", icon: "alert", auto: true, go: { name: "risk-assessment" } },
   { key: "edu-onboarding",        label: "채용 시 교육",              sub: "",  cycle: "채용 당일 (필수) · 교육일지를 작성하면 자동 반영", note: "교육일자는 반드시 채용 당일", color: "#8b5cf6", icon: "graduation", auto: true, go: { name: "education-log" } },
-  { key: "edu-customer",          label: "고객응대근로자 건강장해 예방", sub: "", cycle: "연 1회 · 교육일지를 작성하면 자동 반영", color: "#10b981", icon: "graduation", auto: true, go: { name: "education-log" } },
+  { key: "edu-customer",          label: "고객응대근로자 건강장해 예방", head: ["고객응대근로자", "건강장해 예방"], sub: "", cycle: "연 1회 · 교육일지를 작성하면 자동 반영", color: "#10b981", icon: "graduation", auto: true, go: { name: "education-log" } },
   { key: "edu-special",           label: "특별교육",                  sub: "해당 시", cycle: "취급 전 필수 · 교육일지를 작성하면 자동 반영", note: "특별교육 공통내용 교육 시 채용시 교육 갈음 가능", color: "#06b6d4", icon: "graduation", auto: true, go: { name: "education-log" } },
   { key: "edu-msds",              label: "MSDS 교육",                 sub: "해당 시", cycle: "MSDS 관리대장이 있는 사업장은 대상 · 교육일지를 작성하면 자동 반영", color: "#0ea5e9", icon: "graduation", auto: true, go: { name: "education-log" } },
   { key: "drill-h1",              label: "상반기 중대재해훈련 보고서", sub: "", cycle: "상반기(1~6월) 1회 · 보고서를 저장·제출하면 자동 반영", color: "#f59e0b", icon: "shield", auto: true, go: { name: "drill-report" }, half: "H1" },
@@ -328,7 +328,7 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
 
       {/* ── 사업장 × 이행항목 매트릭스 ── */}
       <SectionHd
-        title={isCrossHQ ? "사업장 × 이행항목 매트릭스" : `${accessibleHQs[0]?.name || "내 본부"} 사업장 매트릭스`}
+        title={isCrossHQ ? "사업장별 이행사항 제출현황" : `${accessibleHQs[0]?.name || "내 본부"} 사업장별 이행사항 제출현황`}
         sub={`${period} · 전체 ${totalCells}건 중 ${submittedCells}건 제출 (${complianceRate}%)${!isCrossHQ ? " · 본인 본부 사업장만 표시" : ""}`}
         action={
           isCrossHQ && accessibleHQs.length > 1 ? (
@@ -346,7 +346,7 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
         hqFilter={isCrossHQ ? matrixHQFilter : "전체"}
         onCellClick={(site, item, cellData) => {
           // 자동 연동 항목(위험성평가·교육일지·MSDS·반기 대응훈련 보고서)은 해당 화면에서 작성·확인
-          if (item.auto) { onNav(item.go || { name: "drill-report" }); return; }
+          if (item.auto) { onNav({ ...(item.go || { name: "drill-report" }), back: { name: "submissions" }, backLabel: "이행사항 제출현황" }); return; }
           // 항상 모달 — 기존 데이터 있으면 수정 모드, 없으면 새 제출
           setShowSubmitModal({
             presetSite: site,
@@ -831,7 +831,7 @@ const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick }) => 
         {COMPLIANCE_ITEMS.map(item => (
           <div key={item.key} className="cmx-th" title={item.cycle + (item.note ? " · " + item.note : "")}>
             <span className="cmx-th-main" style={{ color: item.color, fontSize: 12 }}>
-              {item.label}{item.sub && <span style={{ fontSize: 10.5, marginLeft: 3, opacity: .8 }}>({item.sub})</span>}
+              {item.head ? item.head.map((t, i) => <React.Fragment key={i}>{i > 0 && <br />}{t}</React.Fragment>) : item.label}{item.sub && <span style={{ fontSize: 10.5, marginLeft: 3, opacity: .8 }}>({item.sub})</span>}
             </span>
           </div>
         ))}
