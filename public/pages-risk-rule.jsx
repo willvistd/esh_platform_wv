@@ -45,8 +45,8 @@ const RR_CSS = `
 .rrd .fill.empty{background:#fff3a8;color:#a16207}
 .rrd .cv{border:1.5px solid #1e3a5f;min-height:236mm;padding:0 0 10mm;position:relative}
 .rrd .cv .top{text-align:right;font-size:8pt;padding:3px 8px;border-bottom:1px solid #1e3a5f}
-.rrd .cv .big{text-align:center;font-size:32pt;font-weight:400;margin:34mm 0 8mm;letter-spacing:1px}
-.rrd .cv .sn{text-align:center;color:#1e40af;font-size:16pt;margin:30mm 0 6mm}
+.rrd .cv .big{text-align:center;font-size:32pt;font-weight:800;margin:52mm 0 8mm;letter-spacing:1px}
+.rrd .cv .sn{text-align:center;color:#1e40af;font-size:16pt;margin:30mm 0 10mm}
 .rrd .sig{height:14mm;max-width:30mm;object-fit:contain;display:block;margin:0 auto}
 .rrd .cb{display:inline-block;width:3.3mm;height:3.3mm;border:1px solid #222;vertical-align:-0.5mm;margin-right:1mm}
 .rrd .org{width:100%;margin:6px 0}
@@ -132,10 +132,10 @@ const RiskRuleDoc = ({ v, base }) => {
       <div className="sn">(사업장명: <RF v={v.siteName} ph="사업장명" />)</div>
       <table style={{ margin: "0 auto", width: "108mm" }}>
         <tbody>
-          <tr><th>구 분</th><th>작 성</th><th>검 토</th><th>승 인</th></tr>
-          <tr><th>성 명</th><td style={{ textAlign: "center" }}><RF v={v.writer} ph="작성자" /></td><td style={{ textAlign: "center" }}>{base.reviewer}</td><td style={{ textAlign: "center" }}>{base.approver}</td></tr>
-          <tr><th>서명(확인)</th><td style={{ height: "17mm" }}>{" "}</td><td><SigImg url={base.sigReviewer} /></td><td><SigImg url={base.sigApprover} /></td></tr>
-          <tr><th>일 자</th><td style={{ textAlign: "center" }}><RF v={dW} ph="작성일" /></td><td style={{ textAlign: "center" }}><RF v={dR} ph="검토일" /></td><td style={{ textAlign: "center" }}><RF v={dA} ph="승인일" /></td></tr>
+          <tr><th style={{ height: "9mm" }}>구 분</th><th>작 성</th><th>검 토</th><th>승 인</th></tr>
+          <tr><th style={{ height: "11mm" }}>성 명</th><td style={{ textAlign: "center" }}><RF v={v.writer} ph="작성자" /></td><td style={{ textAlign: "center" }}>{base.reviewer}</td><td style={{ textAlign: "center" }}>{base.approver}</td></tr>
+          <tr><th>서명(확인)</th><td style={{ height: "24mm" }}>{" "}</td><td><SigImg url={base.sigReviewer} /></td><td><SigImg url={base.sigApprover} /></td></tr>
+          <tr><th style={{ height: "11mm" }}>일 자</th><td style={{ textAlign: "center" }}><RF v={dW} ph="작성일" /></td><td style={{ textAlign: "center" }}><RF v={dR} ph="검토일" /></td><td style={{ textAlign: "center" }}><RF v={dA} ph="승인일" /></td></tr>
         </tbody>
       </table>
       <div style={{ position: "absolute", bottom: "13mm", left: 0, right: 0, textAlign: "center" }}><img src={rrAbs(RR_LOGO_WIDE)} alt="" style={{ width: "55mm", height: "15mm" }} /></div>
