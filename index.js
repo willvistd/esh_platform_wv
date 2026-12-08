@@ -566,6 +566,24 @@ async function initDB() {
     );
     CREATE INDEX IF NOT EXISTS law_checks_site_idx ON law_checks ("siteId", period);
   `);
+  // 안전보건예산 편성표(시행령 제4조 제4호) — 사업장·연도별 1건(산출내역서 바탕으로 사업장이 작성)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS site_budgets (
+      id SERIAL PRIMARY KEY,
+      "siteId" INTEGER,
+      "siteName" TEXT,
+      period TEXT,
+      status TEXT DEFAULT 'draft',
+      data TEXT,
+      total NUMERIC,
+      "createdBy" INTEGER,
+      "createdByName" TEXT,
+      "createdAt" TEXT,
+      "updatedAt" TEXT,
+      "submittedAt" TEXT
+    );
+    CREATE INDEX IF NOT EXISTS site_budgets_site_idx ON site_budgets ("siteId", period);
+  `);
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS departments TEXT;`);          // 자료실 부서 다중 태그(CSV)
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS "videoUrl" TEXT;`);            // 교육자료 유튜브 영상 링크
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS "caseScope" TEXT;`);  // 사고 사례 전파 구분(own=당사, external=중대재해(서비스업))
@@ -4140,6 +4158,69 @@ app.delete('/api/law-checks/:id', async (req, res) => {
     if (scope && !scope.includes(Number(cur.rows[0].siteId))) return res.status(403).json({ error: '담당 사업장의 점검표만 삭제할 수 있습니다.' });
     if (cur.rows[0].status === 'submitted' && !isAdminLevel(req)) return res.status(403).json({ error: '제출한 점검표는 관리자만 삭제할 수 있습니다.' });
     await pool.query('DELETE FROM law_checks WHERE id=$1', [req.params.id]);
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── 안전보건예산 편성표 (시행령 제4조 제4호, 연 1회) ──
+//   사업장·연도(YYYY)마다 1건. 권한은 반기 대응훈련 보고서와 같음.
+const budLight = 'id, "siteId", "siteName", period, status, total, "createdBy", "createdByName", "createdAt", "updatedAt", "submittedAt"';
+const budPeriodOk = (p) => /^\d{4}$/.test(String(p || ''));
+app.get('/api/site-budgets', async (req, res) => {
+  try {
+    const scope = await drillSiteScope(req);
+    const params = []; let where = '';
+    if (budPeriodOk(req.query.period)) { params.push(req.query.period); where = 'WHERE period=$1'; }
+    const r = await pool.query(`SELECT ${budLight} FROM site_budgets ${where} ORDER BY id DESC`, params);
+    res.json({ items: scope ? r.rows.filter(x => scope.includes(Number(x.siteId))) : r.rows });
+  } catch (e) { console.error('GET /api/site-budgets', e.message); res.status(500).json({ error: e.message }); }
+});
+app.get('/api/site-budgets/:id', async (req, res) => {
+  try {
+    const r = await pool.query('SELECT * FROM site_budgets WHERE id=$1', [req.params.id]);
+    if (!r.rowCount) return res.status(404).json({ error: '예산 편성표를 찾을 수 없습니다.' });
+    const scope = await drillSiteScope(req);
+    if (scope && !scope.includes(Number(r.rows[0].siteId))) return res.status(403).json({ error: '담당 사업장의 편성표만 볼 수 있습니다.' });
+    res.json({ item: r.rows[0] });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/site-budgets', async (req, res) => {
+  if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 작성할 수 없습니다.')) return;
+  try {
+    const b = req.body || {};
+    const siteId = parseInt(b.siteId);
+    if (!siteId) return res.status(400).json({ error: '사업장을 선택하세요.' });
+    if (!budPeriodOk(b.period)) return res.status(400).json({ error: '연도를 선택하세요.' });
+    const scope = await drillSiteScope(req);
+    if (scope && !scope.includes(siteId)) return res.status(403).json({ error: '담당 사업장에만 작성할 수 있습니다.' });
+    const sr = await pool.query('SELECT name FROM sites WHERE id=$1', [siteId]);
+    const me = await pool.query('SELECT name FROM users WHERE id=$1', [req.session.uid]);
+    const now = new Date().toISOString();
+    const status = b.status === 'submitted' ? 'submitted' : 'draft';
+    const total = Number(b.total) || 0;
+    const ex = await pool.query('SELECT id, status FROM site_budgets WHERE "siteId"=$1 AND period=$2 ORDER BY id LIMIT 1', [siteId, b.period]);
+    let r;
+    if (ex.rowCount) {
+      if (ex.rows[0].status === 'submitted' && status === 'draft' && !isAdminLevel(req)) return res.status(403).json({ error: '제출한 편성표는 관리자만 임시저장으로 되돌릴 수 있습니다.' });
+      r = await pool.query(`UPDATE site_budgets SET status=$1, data=$2, total=$3, "siteName"=$4, "updatedAt"=$5, "submittedAt"=COALESCE("submittedAt", $6) WHERE id=$7 RETURNING ${budLight}`,
+        [status, JSON.stringify(b.data || {}), total, (sr.rows[0] && sr.rows[0].name) || '', now, status === 'submitted' ? now : null, ex.rows[0].id]);
+    } else {
+      r = await pool.query(`INSERT INTO site_budgets ("siteId","siteName",period,status,data,total,"createdBy","createdByName","createdAt","updatedAt","submittedAt")
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10) RETURNING ${budLight}`,
+        [siteId, (sr.rows[0] && sr.rows[0].name) || '', b.period, status, JSON.stringify(b.data || {}), total, req.session.uid, (me.rows[0] && me.rows[0].name) || '', now, status === 'submitted' ? now : null]);
+    }
+    res.json({ item: r.rows[0] });
+  } catch (e) { console.error('POST /api/site-budgets', e.message); res.status(500).json({ error: e.message }); }
+});
+app.delete('/api/site-budgets/:id', async (req, res) => {
+  if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 삭제할 수 없습니다.')) return;
+  try {
+    const cur = await pool.query('SELECT "siteId", status FROM site_budgets WHERE id=$1', [req.params.id]);
+    if (!cur.rowCount) return res.status(404).json({ error: '예산 편성표를 찾을 수 없습니다.' });
+    const scope = await drillSiteScope(req);
+    if (scope && !scope.includes(Number(cur.rows[0].siteId))) return res.status(403).json({ error: '담당 사업장의 편성표만 삭제할 수 있습니다.' });
+    if (cur.rows[0].status === 'submitted' && !isAdminLevel(req)) return res.status(403).json({ error: '제출한 편성표는 관리자만 삭제할 수 있습니다.' });
+    await pool.query('DELETE FROM site_budgets WHERE id=$1', [req.params.id]);
     res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
