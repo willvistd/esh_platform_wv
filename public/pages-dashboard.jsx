@@ -151,8 +151,23 @@ const Dashboard = ({ role, currentUser, onNav }) => {
 
   return (
     <div className="content dash-page">
-      {/* ─── 홈 공지 배너 (관리자 직접 입력) ─── */}
-      {window.HomeBanner && <HomeBanner onNav={onNav} />}
+      {/* ─── 홈 공지 배너 + 자주 찾는 서비스 (나란히) ─── */}
+      <div className="dash-top">
+        <div className="dash-top-banner">
+          {window.HomeBanner && <HomeBanner onNav={onNav} />}
+        </div>
+        <div className="dash-svc">
+          <div className="dash-svc-hd">자주 찾는 서비스</div>
+          <div className="dash-svc-grid">
+            {quickActions.map((a, i) => (
+              <button key={i} className="dash-svc-tile" onClick={a.action} style={{ "--qa-c": a.color }}>
+                <span className="dash-svc-ico"><Icon name={a.icon} size={22} /></span>
+                <span className="dash-svc-label">{a.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
       {/* ─── HERO ─── */}
       <section className="dash-hero">
         <div>
@@ -378,75 +393,23 @@ const Dashboard = ({ role, currentUser, onNav }) => {
         </div>
       )}
 
-      {/* ─── 빠른 액션 ─── */}
-      <SectionHd title="빠른 액션" sub="자주 사용하는 기능 바로가기" />
-      <div className="dash-quick-grid">
-        {quickActions.map((a, i) => (
-          <button key={i} className="dash-quick-card" onClick={a.action} style={{ "--qa-c": a.color }}>
-            <div className="dash-quick-ico"><Icon name={a.icon} size={20} /></div>
-            <div className="dash-quick-body">
-              <div className="dash-quick-label">{a.label}</div>
-              <div className="dash-quick-desc">{a.desc}</div>
-            </div>
-            <Icon name="arrow" size={14} className="dash-quick-arrow" />
-          </button>
-        ))}
-      </div>
-
-      {/* ─── 2-column: 최근활동 + 카테고리 바로가기 ─── */}
-      <div className="dash-2col">
-        <div>
-          <SectionHd title="최근 활동" />
-          <div className="card activity-card">
-            {allActivity.length === 0 ? (
-              <div style={{ padding: 24, textAlign: "center", color: "var(--fg-3)" }}>활동 기록이 없습니다.</div>
-            ) : allActivity.slice(0, 6).map((a, i) => (
-              <div key={i} className="activity-row">
-                <div className="activity-avatar">{a.who?.[0] || "?"}</div>
-                <div style={{flex: 1, minWidth: 0}}>
-                  <div className="activity-line">
-                    <b>{a.who}</b>님이 <span className="activity-action">{a.action}</span><br/>
-                    <span className="activity-target">{a.what}</span>
-                  </div>
-                </div>
-                <div className="activity-when">{a.when}</div>
-              </div>
-            ))}
-          </div>
-
-          {unreadMustRead.length > 0 && (
-            <div style={{ marginTop: 24 }}>
-              <SectionHd title="필독" />
-              <div className="card">
-                {unreadMustRead.map(p => (
-                  <div key={p.id} className="must-row" onClick={() => onNav({ name: "post", id: p.id })}>
-                    <Icon name="flag" size={14} style={{ color: "var(--urgent)" }} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="must-title">{p.title}</div>
-                      <div className="meta">{p.author} · {KOSHORTDATE(p.createdAt)}</div>
-                    </div>
-                    <Icon name="chevron-right" size={14} className="muted" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 우측: 카테고리 바로가기 */}
-        <div>
-          <SectionHd title="자료 카테고리" sub="권한이 부여된 카테고리만 표시" />
-          <div className="dash-cat-grid">
-            {allowedCats.length === 0 ? (
-              <div className="dash-empty">접근 가능한 카테고리가 없습니다.</div>
-            ) : allowedCats.map(c => (
-              <CategoryCard key={c.id} cat={c} onClick={() => onNav({ name: "category", id: c.id })} />
-            ))}
-          </div>
-        </div>
-      </div>
-
       <style>{`
+        /* ── 배너 + 자주 찾는 서비스 ── */
+        .dash-top { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 16px; align-items: stretch; margin-bottom: 20px; }
+        .dash-top-banner { min-width: 0; display: flex; }
+        .dash-top-banner > div { width: 100%; margin-bottom: 0 !important; }
+        /* 배너가 없으면(관리자가 안 올림) 자주 찾는 서비스가 한 줄 전체를 쓰도록 */
+        .dash-top-banner:empty { display: none; }
+        .dash-top:has(.dash-top-banner:empty) { grid-template-columns: 1fr; }
+        .dash-svc { background: var(--bg-elev); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow); }
+        .dash-svc-hd { font-size: 15px; font-weight: 800; margin-bottom: 12px; letter-spacing: -0.01em; }
+        .dash-svc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+        .dash-svc-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card-bg); cursor: pointer; transition: transform .1s, box-shadow .15s, border-color .15s; color: inherit; }
+        .dash-svc-tile:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(16,24,40,.08); border-color: var(--qa-c); }
+        .dash-svc-ico { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; color: var(--qa-c); background: color-mix(in oklab, var(--qa-c) 12%, transparent); }
+        .dash-svc-label { font-size: 13px; font-weight: 700; text-align: center; line-height: 1.3; }
+        @media (max-width: 1000px) { .dash-top { grid-template-columns: 1fr; } }
+
         .dash-page { padding-bottom: 60px; }
 
         /* ── HERO ── */
