@@ -12,7 +12,7 @@ const DR_CSS = `
 .dr-num.g{background:#0f766e}
 .dr-pill{font-size:11px;font-weight:800;border-radius:99px;padding:2px 10px}
 .dr-pill.ok{background:rgba(22,163,74,.14);color:#15803d}
-.dr-pill.ing{background:rgba(245,158,11,.2);color:#9a6a00}
+.dr-pill.ing{background:rgba(220,38,38,.14);color:#b91c1c}
 .dr-pill.auto{background:var(--bg-sunk);color:var(--fg-3)}
 .dr-chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .dr-chip{border-radius:99px;padding:5px 12px;font-size:12.5px;font-weight:700;border:1px solid var(--line);background:var(--bg-elev);color:var(--fg-2)}
@@ -29,7 +29,7 @@ const DR_CSS = `
 .dr-f{position:relative;border:1px solid var(--line);border-radius:8px;background:var(--bg-sunk);min-height:36px;display:flex;align-items:center}
 .dr-f input,.dr-f textarea,.dr-f select{width:100%;border:0;background:transparent;font:inherit;font-size:13.5px;color:var(--fg);padding:8px 38px 8px 10px;outline:none;box-sizing:border-box;resize:vertical}
 .dr-f textarea{min-height:64px;line-height:1.55}
-.dr-f.todo{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.6)}
+.dr-f.todo{background:rgba(220,38,38,.1);border-color:rgba(220,38,38,.55)}
 .dr-f.done{background:rgba(22,163,74,.08);border-color:rgba(22,163,74,.5)}
 .dr-f.opt{background:var(--bg-elev);border-color:var(--line)}
 .dr-f.auto{background:var(--bg-sunk);border-color:var(--line-2)}
@@ -62,7 +62,7 @@ const DR_CSS = `
 .dr-ok{color:#15803d;font-weight:800}.dr-no{color:#b91c1c;font-weight:800}
 .dr-photos{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .dr-ph{position:relative;height:190px;border-radius:12px;display:grid;place-items:center;text-align:center;font-weight:800;font-size:13px;cursor:pointer;overflow:hidden}
-.dr-ph.todo{border:2px dashed rgba(245,158,11,.7);background:rgba(245,158,11,.1);color:#9a6a00}
+.dr-ph.todo{border:2px dashed rgba(220,38,38,.6);background:rgba(220,38,38,.07);color:#b91c1c}
 .dr-ph.done{border:2px solid rgba(22,163,74,.55);background:#000}
 .dr-ph img{width:100%;height:100%;object-fit:cover;display:block}
 .dr-ph .ck{position:absolute;right:10px;top:10px;width:26px;height:26px;border-radius:50%;background:#16a34a;color:#fff;font-weight:900;display:grid;place-items:center}
@@ -215,12 +215,10 @@ function drChecks(form) {
   add("basic", drHasText(form.measurer), "측정자");
   add("basic", Number(form.headcount) > 0, "참석 인원");
   DR_ORG_FIELDS.forEach(o => add("basic", drHasText(form.org[o.k][0]), "조직 구성 · " + o.t));
-  const n = Math.min(6, Math.max(1, Number(form.headcount) || 1));
-  for (let i = 0; i < n; i++) add("sign", drHasText(form.attendees[i].name) && form.attendees[i].signed, "참석자 서명 " + (i + 1));
+  (form.attendees || []).forEach((a, i) => add("sign", drHasText(a.name), "참석자 " + (i + 1)));
   add("overview", drHasText(form.occurPlace), "사고 발생 위치");
   add("overview", drHasText(form.damage), "피해 상황(가상)");
   add("result", drHasText(form.summary), "종합 평가");
-  add("result", form.measured.every(m => m.m !== "" || m.s !== ""), "단계별 측정시간");
   add("result", drHasText(form.good), "우수 사항");
   add("result", drHasText(form.bad), "미흡 사항");
   add("problem", form.problems.some(p => drHasText(p.p) && drHasText(p.fix)), "문제점 및 개선사항");
@@ -255,7 +253,7 @@ tr{page-break-inside:avoid}
 .rpt td{height:34px}
 `;
 
-function drPrintHtml(form, siteName, reportsDates) {
+function drPrintHtml(form, siteName) {
   const sc = drScenByAnnex(form.scenario);
   const steps = drSteps(form);
   const kindTxt = (k) => ["self", "sub", "fire"].map((x, i) => (form.kind === x ? "☑" : "☐") + " " + ["자체", "수급업체 주관", "소방서 합동"][i]).join(" ");
@@ -264,22 +262,17 @@ function drPrintHtml(form, siteName, reportsDates) {
     const a = form.org[o.k] || ["", ""];
     return o.t.replace(/ \(.*\)/, "") + " " + (a[0] || "○○○") + (a[1] ? "(비번 시 " + a[1] + ")" : "");
   }).join(" · ");
-  const n = 6;
-  const signCells = Array.from({ length: n }, (_, i) => `<td style="text-align:center">${drEsc(form.attendees[i].name)}</td>`).join("");
-  const signBoxes = Array.from({ length: n }, (_, i) => `<td style="height:30px;text-align:center;color:#666;font-size:8.5pt">${form.attendees[i].signed ? "서명" : ""}</td>`).join("");
+  const n = Math.max(1, (form.attendees || []).length);
+  const signCells = Array.from({ length: n }, (_, i) => `<td style="text-align:center">${drEsc((form.attendees[i] || {}).name)}</td>`).join("");
+  const signBoxes = Array.from({ length: n }, (_, i) => `<td style="height:30px;text-align:center;color:#666;font-size:8.5pt">${drHasText((form.attendees[i] || {}).name) ? "서명" : ""}</td>`).join("");
   const stepRows = steps.map(r => `<tr><td class="k" style="width:19%">${drEsc(r.org)}${r.role ? "<br><span style='font-weight:400;font-size:8.5pt'>(" + drEsc(r.role) + ")</span>" : ""}</td>
     <td style="width:14%;text-align:center">${drEsc(r.time).replace(" (", "<br>(")}</td>
     <td style="width:33%">${r.actions.map(a => "· " + drEsc(a)).join("<br>")}</td>
     <td style="width:34%">${r.lines.map(l => drEsc(l)).join("<br>")}</td></tr>`).join("");
-  const resRows = steps.map((r, i) => {
-    const sec = drSecOf(form.measured[i]); const tg = r.dur * 60;
-    return `<tr><td class="k" style="width:20%">${drEsc(r.org)}</td><td style="text-align:center">${r.dur}분 이내</td><td style="text-align:center">${sec == null ? "" : drFmtSec(sec)}</td><td style="text-align:center">${sec == null ? "" : (sec <= tg ? "달성" : "미달성")}</td></tr>`;
-  }).join("");
   const probRows = form.problems.filter(p => drHasText(p.p) || drHasText(p.fix)).map(p => `<tr><td>${drNl(p.p)}</td><td>${drNl(p.fix)}</td></tr>`).join("") || "<tr><td>&nbsp;</td><td>&nbsp;</td></tr>";
   const nextSc = drScenByAnnex(form.nextScenario);
   const abs = (u) => { try { return new URL(u, window.location.origin).href; } catch (e) { return u; } };
   const photos = form.photos.map((u, i) => `<div><div class="i">${u ? `<img src="${drEsc(abs(u))}">` : "[ 사진 " + (i + 1) + " ]"}</div><div class="cap">사진 ${i + 1}. ${drEsc(DR_PHOTO_CAPS[i])}</div></div>`).join("");
-  const rd = reportsDates || {};
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${drEsc(form.name)}</title><style>${DR_PRINT_CSS}</style></head><body>
   <h1>중대재해발생대비 · 대응 훈련 보고서</h1><div class="sub">${drEsc(siteName)} · ${drEsc(form.name)}</div>
   <h3>1. 훈련 기본사항</h3>
@@ -304,17 +297,16 @@ function drPrintHtml(form, siteName, reportsDates) {
     <tr><td class="k">우수사항</td><td>${drNl(form.good)}</td></tr>
     <tr><td class="k">미흡사항</td><td>${drNl(form.bad)}</td></tr>
   </table>
-  <table><tr><th>대응 조직</th><th>목표시간</th><th>측정결과</th><th>달성 여부</th></tr>${resRows}</table>
   <h3>5. 문제점 및 개선사항</h3>
   <table><tr><th style="width:42%">문제점</th><th>개선사항(조치계획)</th></tr>${probRows}</table>
   <h3>6. 기타 사항</h3>
   <table>
     <tr><td class="k" style="width:72px">차기 훈련</td><td>훈련일시: ${drEsc(drKoDate(form.nextDate))} · 시나리오: ${drEsc(nextSc.name)} · 주관부서: ${drEsc(form.nextDept)}</td></tr>
-    <tr><td class="k">첨부서류</td><td>훈련 현장 사진(사진 대지), 참석자 서명부(6명 초과 시)</td></tr>
+    <tr><td class="k">첨부서류</td><td>훈련 현장 사진(사진 대지), 참석자 서명부(칸이 부족할 때)</td></tr>
   </table>
-  <h3>결재 · 보고</h3>
-  <table class="rpt"><tr><th>작성(측정자)</th><th>안전보건관리책임자 보고</th><th>산업안전보건위원회 보고</th><th>노사협의회 보고</th></tr>
-    <tr><td style="text-align:center">${drEsc(form.measurer)}</td><td style="text-align:center">${drEsc(rd.chief ? drKoDate(rd.chief) : "")}</td><td style="text-align:center">${drEsc(rd.committee ? drKoDate(rd.committee) : "")}</td><td style="text-align:center">${drEsc(rd.council ? drKoDate(rd.council) : "")}</td></tr></table>
+  <h3>작성</h3>
+  <table class="rpt"><tr><th>작성(측정자)</th></tr>
+    <tr><td style="text-align:center">${drEsc(form.measurer)}</td></tr></table>
   <div class="pb"></div>
   <h1>비상훈련 실시 사진 대지</h1><div class="sub">${drEsc(form.name)} · ${drEsc(timeTxt)}</div>
   <div class="ph">${photos}</div>
@@ -461,7 +453,6 @@ function DrPhoto({ url, idx, onPick, onClear, busy }) {
 // ───────────────────────── 작성 화면 ─────────────────────────
 function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSaved, currentUser }) {
   const [form, setForm] = React.useState(() => drNormalize(init.data));
-  const [reports, setReports] = React.useState(init.reports || {});
   const [id, setId] = React.useState(reportId || null);
   const [status, setStatus] = React.useState(init.status || "draft");
   const [saving, setSaving] = React.useState(false);
@@ -473,6 +464,8 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
   const upd = (k, v) => { setForm(f => ({ ...f, [k]: v })); setDirty(true); };
   const updOrg = (k, i, v) => { setForm(f => { const a = [...f.org[k]]; a[i] = v; return { ...f, org: { ...f.org, [k]: a } }; }); setDirty(true); };
   const updAtt = (i, patch) => { setForm(f => ({ ...f, attendees: f.attendees.map((a, j) => j === i ? { ...a, ...patch } : a) })); setDirty(true); };
+  const addAtt = () => { setForm(f => ({ ...f, attendees: [...f.attendees, { name: "", signed: true }] })); setDirty(true); };
+  const rmAtt = (i) => { setForm(f => ({ ...f, attendees: f.attendees.length > 1 ? f.attendees.filter((_, j) => j !== i) : f.attendees })); setDirty(true); };
   const updMeas = (i, patch) => { setForm(f => ({ ...f, measured: f.measured.map((a, j) => j === i ? { ...a, ...patch } : a) })); setDirty(true); };
   const updProb = (i, patch) => { setForm(f => ({ ...f, problems: f.problems.map((a, j) => j === i ? { ...a, ...patch } : a) })); setDirty(true); };
 
@@ -516,7 +509,7 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
     }
     setSaving(true); setMsg("");
     try {
-      const body = { siteId: form.siteId, scenario: form.scenario, trainDate: form.trainDate, data: form, reports, status: nextStatus || status };
+      const body = { siteId: form.siteId, scenario: form.scenario, trainDate: form.trainDate, data: form, reports: {}, status: nextStatus || status };
       const r = id ? await drApi("PUT", "/api/drill-reports/" + id, body) : await drApi("POST", "/api/drill-reports", body);
       const it = r.item || {};
       if (it.id) setId(it.id);
@@ -541,7 +534,6 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
   const siteOptions = sites.map(s => ({ value: String(s.id), label: s["사업장명"] || s.name || ("사업장 " + s.id) }));
 
   const nextSc = drScenByAnnex(form.nextScenario);
-  const rptDone = ["chief", "committee", "council"].filter(k => reports[k]).length;
 
   return (
     <div className="content dr-wrap">
@@ -554,7 +546,7 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button className="btn btn-secondary" onClick={() => drPrintDoc(drSignHtml(form, siteName))}>서명부 출력</button>
-          <button className="btn btn-secondary" onClick={() => drPrintDoc(drPrintHtml(form, siteName, reports))}>인쇄 · PDF 저장</button>
+          <button className="btn btn-secondary" onClick={() => drPrintDoc(drPrintHtml(form, siteName))}>인쇄 · PDF 저장</button>
           {!ro && <button className="btn btn-secondary" onClick={() => save("draft")} disabled={saving}>{saving ? "저장 중..." : "임시 저장"}</button>}
         </div>
       </div>
@@ -570,7 +562,7 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
       </div>
 
       <div className="dr-legend">
-        <span><i style={{ background: "rgba(245,158,11,.3)", border: "1px solid rgba(245,158,11,.7)" }}></i>아직 작성 안 한 칸 (노란색)</span>
+        <span><i style={{ background: "rgba(220,38,38,.25)", border: "1px solid rgba(220,38,38,.6)" }}></i>아직 작성 안 한 칸 (붉은색)</span>
         <span><i style={{ background: "#16a34a", borderRadius: "50%" }}></i>작성 완료 (연두색 체크)</span>
         <span><i style={{ background: "var(--bg-sunk)", border: "1px solid var(--line)" }}></i>자동 입력 (필요하면 수정 가능)</span>
       </div>
@@ -638,22 +630,19 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
 
       {/* 참석자 서명 */}
       <div className="dr-card">
-        <h2><span className="dr-num">1-2</span> 참석자 서명 <DrPill c={chk.need.sign} /><span style={{ fontWeight: 500, color: "var(--fg-3)", fontSize: 12 }}>6칸 · 참석 인원만큼 작성 · 보고서에 함께 출력됩니다</span></h2>
+        <h2><span className="dr-num">1-2</span> 참석자 명단 <DrPill c={chk.need.sign} /><span style={{ fontWeight: 500, color: "var(--fg-3)", fontSize: 12 }}>참석 인원만큼 칸을 추가·삭제 · 이름을 적으면 보고서에 '서명'으로 출력됩니다</span></h2>
         <div className="dr-signs">
-          {form.attendees.map((a, i) => {
-            const need = i < Math.min(6, Math.max(1, Number(form.headcount) || 1));
-            return (
-              <div className="dr-sign" key={i}>
-                <div className="rt">참석자 {i + 1}</div>
-                <DrInput optional={!need} value={a.name} onChange={v => updAtt(i, { name: v })} placeholder="이름" disabled={ro} />
-                <button type="button" disabled={ro || !drHasText(a.name)} className={"dr-sgbtn" + (a.signed ? " on" : "")} onClick={() => updAtt(i, { signed: !a.signed })}>
-                  {a.signed ? "✓ 서명 완료" : "서명 대기"}
-                </button>
+          {form.attendees.map((a, i) => (
+            <div className="dr-sign" key={i}>
+              <div className="rt">참석자 {i + 1}
+                {!ro && form.attendees.length > 1 && <button type="button" onClick={() => rmAtt(i)} title="이 칸 삭제" style={{ float: "right", border: "none", background: "none", color: "#b91c1c", fontSize: 15, cursor: "pointer", lineHeight: 1, padding: 0 }}>×</button>}
               </div>
-            );
-          })}
+              <DrInput value={a.name} onChange={v => updAtt(i, { name: v })} placeholder="이름" disabled={ro} />
+            </div>
+          ))}
         </div>
-        <div className="dr-rule" style={{ margin: "10px 0 0" }}>참석자가 6명을 넘으면 위쪽 <b>서명부 출력</b> 버튼으로 빈 서명부를 따로 뽑아 서명을 받고, 보고서와 함께 사업장에서 보관하세요.</div>
+        {!ro && <div style={{ marginTop: 10 }}><button type="button" className="dr-act" onClick={addAtt}>+ 참석자 추가</button></div>}
+        <div className="dr-rule" style={{ margin: "10px 0 0" }}>참석 인원이 적으면 칸을 삭제하고, 많으면 「+ 참석자 추가」로 늘리세요. 칸이 부족하면 위쪽 <b>서명부 출력</b>으로 빈 서명부를 따로 뽑아 보관할 수 있습니다.</div>
       </div>
 
       {/* 2. 시나리오 개요 */}
@@ -709,28 +698,6 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
         <div className="dr-grid one">
           <div className="dr-l">종합 평가</div>
           <DrText value={form.summary} onChange={v => upd("summary", v)} placeholder="예: 경보 및 전파 체계 준수 양호, 소화기 사용 방법 숙달 필요" />
-          <div className="dr-l">목표 · 측정<small>목표시간은 선택한 시나리오의 지침 조치 시간으로 자동 설정</small></div>
-          <div style={{ overflowX: "auto" }}>
-            <table className="dr-t">
-              <thead><tr><th>대응 조직</th><th style={{ width: 90 }}>목표시간</th><th style={{ width: 190 }}>측정 결과</th><th style={{ width: 130 }}>달성 여부</th></tr></thead>
-              <tbody>
-                {steps.map((r, i) => {
-                  const sec = drSecOf(form.measured[i]); const tg = r.dur * 60;
-                  return (
-                    <tr key={i}>
-                      <td className="k">{r.org}</td>
-                      <td>{r.dur}분 이내</td>
-                      <td style={{ whiteSpace: "nowrap" }}>
-                        <DrInput mini type="number" value={form.measured[i].m} onChange={v => updMeas(i, { m: v })} placeholder="분" disabled={ro} /> 분{" "}
-                        <DrInput mini type="number" value={form.measured[i].s} onChange={v => updMeas(i, { s: v })} placeholder="초" disabled={ro} /> 초
-                      </td>
-                      <td>{sec == null ? <span style={{ color: "var(--fg-4)" }}>측정 후 자동 판정</span> : (sec <= tg ? <span className="dr-ok">● 달성</span> : <span className="dr-no">● 미달성</span>)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
           <div className="dr-l">우수 사항</div>
           <DrText value={form.good} onChange={v => upd("good", v)} placeholder="잘한 점을 입력하세요" />
           <div className="dr-l">미흡 사항</div>
@@ -789,18 +756,6 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
         </div>
       </div>
 
-      {/* 보고 현황 */}
-      <div className="dr-card">
-        <h2>보고 현황 <span style={{ fontWeight: 500, color: "var(--fg-3)", fontSize: 12 }}>보고한 날짜를 입력하면 본사 현황에 반영됩니다 ({rptDone} / 3)</span></h2>
-        <div className="dr-flow">
-          <div className={"dr-fs" + (status === "submitted" ? " done" : "")}><b>① 작성 · 제출</b><span>{status === "submitted" ? "제출 완료" : "아직 제출 전"}</span></div>
-          {[["chief", "② 안전보건관리책임자 보고"], ["committee", "③ 산업안전보건위원회 보고"], ["council", "④ 노사협의회 보고"]].map(([k, t]) => (
-            <div key={k} className={"dr-fs" + (reports[k] ? " done" : "")}><b>{t}</b>
-              <input type="date" min="1920-01-01" max="2100-12-31" value={reports[k] || ""} disabled={ro} onChange={e => { setReports(r => ({ ...r, [k]: e.target.value })); setDirty(true); }} />
-            </div>
-          ))}
-        </div>
-      </div>
 
       <div className="dr-bar">
         <div className="dr-prog">
@@ -926,8 +881,7 @@ function DrillReportView({ onNav, currentUser }) {
       const last = (submitted[0] || draft[0]) || null;
       const h1 = rs.some(it => it.period === year + "-H1" && it.status === "submitted");
       const h2 = rs.some(it => it.period === year + "-H2" && it.status === "submitted");
-      const rc = submitted[0] ? repCount(submitted[0]) : -1;
-      return { s, last, state: submitted.length ? "ok" : (draft.length ? "ing" : "no"), h1, h2, rc };
+      return { s, last, state: submitted.length ? "ok" : (draft.length ? "ing" : "no"), h1, h2 };
     })
     .filter(r => !onlyMissing || r.state !== "ok");
   const total = statusRows.length;
@@ -942,7 +896,6 @@ function DrillReportView({ onNav, currentUser }) {
         본부: hqName(r.s.hqId), 사업장: siteName(r.s), [year + " 상반기"]: r.h1 ? "제출" : "미제출", [year + " 하반기"]: r.h2 ? "제출" : "미제출",
         "선택 반기 상태": r.state === "ok" ? "제출" : r.state === "ing" ? "작성 중" : "미제출",
         "최근 시나리오": r.last ? scName(r.last.scenario) : "", "훈련일": r.last ? r.last.trainDate : "",
-        "상위 보고(3곳 중)": r.rc < 0 ? "" : r.rc + "곳",
       }));
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
@@ -955,7 +908,8 @@ function DrillReportView({ onNav, currentUser }) {
   const selSt = { padding: "7px 10px", border: "1px solid var(--line)", borderRadius: 8, fontSize: 13, background: "var(--bg-elev)", color: "var(--fg)" };
 
   // 내 사업장 한 곳일 때 상단 반기 칩
-  const oneSite = mySites.length === 1 ? mySites[0] : null;
+  // 본사·관리자·임원은 '제출할 내 사업장'이 없으므로 상단 제출완료 뱃지를 띄우지 않는다
+  const oneSite = (!isAdmin && role !== "exec" && !multi && mySites.length === 1) ? mySites[0] : null;
   const chipFor = (p) => {
     const rs = list.filter(it => it.period === p && (!oneSite || String(it.siteId) === String(oneSite.id)));
     const sub = rs.find(it => it.status === "submitted");
@@ -977,7 +931,7 @@ function DrillReportView({ onNav, currentUser }) {
         {canWrite && <button className="btn btn-primary" onClick={openNew} disabled={busy}>+ 새 보고서 작성</button>}
       </div>
 
-      <div className="dr-chips">{chipFor(nowY + (new Date().getMonth() < 6 ? "-H1" : "-H2"))}{chipFor(new Date().getMonth() < 6 ? (nowY - 1) + "-H2" : nowY + "-H1")}</div>
+      {oneSite && <div className="dr-chips">{chipFor(nowY + (new Date().getMonth() < 6 ? "-H1" : "-H2"))}{chipFor(new Date().getMonth() < 6 ? (nowY - 1) + "-H2" : nowY + "-H1")}</div>}
       <div className="dr-rule">중대산업재해가 발생하거나 발생할 급박한 위험이 있을 경우를 대비하여 매뉴얼을 마련하고, 해당 매뉴얼에 따라 조치하는지를 반기 1회 이상 점검합니다.</div>
       {loadErr && <div className="dr-rule" style={{ background: "rgba(220,38,38,.08)", borderColor: "rgba(220,38,38,.3)", color: "#b91c1c" }}>보고서 목록을 불러오지 못했습니다. ({loadErr}) 잠시 후 새로고침해 주세요.</div>}
 
@@ -992,9 +946,9 @@ function DrillReportView({ onNav, currentUser }) {
         {items === null ? <div style={{ color: "var(--fg-3)", padding: 14 }}>불러오는 중...</div> : (
           <div style={{ overflowX: "auto" }}>
             <table className="dr-t dr-list">
-              <thead><tr><th>반기</th>{multi && <th>사업장</th>}<th>시나리오</th><th>훈련일</th><th>상태</th><th>상위 보고</th><th>보관</th></tr></thead>
+              <thead><tr><th>반기</th>{multi && <th>사업장</th>}<th>시나리오</th><th>훈련일</th><th>상태</th><th>보관</th></tr></thead>
               <tbody>
-                {archive.length === 0 && <tr><td colSpan={multi ? 7 : 6} style={{ textAlign: "center", color: "var(--fg-3)", padding: 22 }}>{year}년에 저장한 보고서가 없습니다. 위의 「새 보고서 작성」으로 시작하세요.</td></tr>}
+                {archive.length === 0 && <tr><td colSpan={multi ? 6 : 5} style={{ textAlign: "center", color: "var(--fg-3)", padding: 22 }}>{year}년에 저장한 보고서가 없습니다. 위의 「새 보고서 작성」으로 시작하세요.</td></tr>}
                 {archive.map(it => (
                   <tr key={it.id}>
                     <td className="k" style={{ textAlign: "center" }}>{drPeriodLabel(it.period)}</td>
@@ -1002,7 +956,6 @@ function DrillReportView({ onNav, currentUser }) {
                     <td>{scName(it.scenario)}</td>
                     <td>{it.trainDate}</td>
                     <td>{it.status === "submitted" ? <span className="dr-st ok">제출 완료</span> : <span className="dr-st ing">작성 중</span>}</td>
-                    <td>{it.status === "submitted" ? (repCount(it) === 3 ? <span className="dr-st ok">보고 완료</span> : <span className="dr-st ing">{repCount(it)} / 3</span>) : <span className="dr-st na">-</span>}</td>
                     <td>
                       <button className="dr-act" onClick={() => openReport(it)} disabled={busy}>{canWrite ? (it.status === "submitted" ? "열람 · 수정" : "이어서 작성") : "열람"}</button>
                       <button className="dr-act" onClick={() => printReport(it)} disabled={busy}>인쇄 · PDF</button>
@@ -1032,9 +985,9 @@ function DrillReportView({ onNav, currentUser }) {
           </div>
           <div style={{ overflowX: "auto" }}>
             <table className="dr-t dr-list">
-              <thead><tr><th>본부</th><th>사업장</th><th>{year} 상반기</th><th>{year} 하반기</th><th>최근 시나리오</th><th>상위 보고</th><th>보기</th></tr></thead>
+              <thead><tr><th>본부</th><th>사업장</th><th>{year} 상반기</th><th>{year} 하반기</th><th>최근 시나리오</th><th>보기</th></tr></thead>
               <tbody>
-                {statusRows.length === 0 && <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--fg-3)", padding: 22 }}>해당하는 사업장이 없습니다.</td></tr>}
+                {statusRows.length === 0 && <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--fg-3)", padding: 22 }}>해당하는 사업장이 없습니다.</td></tr>}
                 {statusRows.slice(0, limit).map(r => (
                   <tr key={r.s.id}>
                     <td>{hqName(r.s.hqId)}</td>
@@ -1042,7 +995,6 @@ function DrillReportView({ onNav, currentUser }) {
                     <td>{r.h1 ? <span className="dr-st ok">제출</span> : <span className="dr-st no">미제출</span>}</td>
                     <td>{r.h2 ? <span className="dr-st ok">제출</span> : <span className="dr-st no">미제출</span>}</td>
                     <td>{r.last ? scName(r.last.scenario) : <span style={{ color: "var(--fg-4)" }}>-</span>}</td>
-                    <td>{r.rc < 0 ? <span className="dr-st na">-</span> : r.rc === 3 ? <span className="dr-st ok">보고 완료</span> : <span className="dr-st ing">{r.rc} / 3</span>}</td>
                     <td>{r.last ? <button className="dr-act" onClick={() => openReport(r.last)} disabled={busy}>열람</button> : <span style={{ color: "var(--fg-4)" }}>-</span>}</td>
                   </tr>
                 ))}
@@ -1050,7 +1002,7 @@ function DrillReportView({ onNav, currentUser }) {
             </table>
           </div>
           {statusRows.length > limit && <div style={{ textAlign: "center", marginTop: 10 }}><button className="btn btn-secondary btn-sm" onClick={() => setLimit(l => l + 100)}>더 보기 ({statusRows.length - limit}곳 남음)</button></div>}
-          <div className="dr-rule" style={{ margin: "12px 0 0" }}>상위 보고는 안전보건관리책임자 · 산업안전보건위원회 · 노사협의회 3곳의 보고일이 모두 입력되면 「보고 완료」가 됩니다. 사업장 이름과 본부는 사업장 관리 기준입니다.</div>
+          <div className="dr-rule" style={{ margin: "12px 0 0" }}>사업장 이름과 본부는 사업장 관리 기준입니다.</div>
         </div>
       )}
     </div>
