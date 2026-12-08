@@ -596,6 +596,30 @@ async function initDB() {
     );
     CREATE INDEX IF NOT EXISTS site_budgets_site_idx ON site_budgets ("siteId", period);
   `);
+  // 사업장별 관리감독자 현황(시행령 제4조 제5호: 권한 부여와 평가)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS site_supervisors (
+      id SERIAL PRIMARY KEY,
+      "siteId" INTEGER,
+      "siteName" TEXT,
+      name TEXT,
+      phone TEXT,
+      jikjong TEXT,
+      "hqTeam" TEXT,
+      "appointedAt" TEXT,
+      "eduDate" TEXT,
+      "authNote" TEXT,
+      "evalDate" TEXT,
+      "evalResult" TEXT,
+      note TEXT,
+      status TEXT DEFAULT 'active',
+      "createdBy" INTEGER,
+      "createdByName" TEXT,
+      "createdAt" TEXT,
+      "updatedAt" TEXT
+    );
+    CREATE INDEX IF NOT EXISTS site_supervisors_site_idx ON site_supervisors ("siteId");
+  `);
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS departments TEXT;`);          // 자료실 부서 다중 태그(CSV)
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS "videoUrl" TEXT;`);            // 교육자료 유튜브 영상 링크
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS "caseScope" TEXT;`);  // 사고 사례 전파 구분(own=당사, external=중대재해(서비스업))
@@ -4235,6 +4259,97 @@ app.delete('/api/site-budgets/:id', async (req, res) => {
     await pool.query('DELETE FROM site_budgets WHERE id=$1', [req.params.id]);
     res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── 사업장별 관리감독자 현황 (시행령 제4조 제5호) ──
+//   현장 계정은 담당 사업장만, 열람 전용·임원은 보기만. 엑셀 일괄 등록은 본사급(isSiteMgrLevel).
+const supLight = 'id, "siteId", "siteName", name, phone, jikjong, "hqTeam", "appointedAt", "eduDate", "authNote", "evalDate", "evalResult", note, status, "createdByName", "updatedAt"';
+async function supSave(req, b, id) {
+  const siteId = parseInt(b.siteId) || null;
+  let siteName = String(b.siteName || '').slice(0, 200);
+  if (siteId) { const sr = await pool.query('SELECT name FROM sites WHERE id=$1', [siteId]); if (sr.rowCount) siteName = sr.rows[0].name; }
+  const now = new Date().toISOString();
+  const vals = [siteId, siteName, String(b.name || '').slice(0,60), String(b.phone || '').slice(0,30), String(b.jikjong || '').slice(0,30),
+    String(b.hqTeam || '').slice(0,60), String(b.appointedAt || '').slice(0,10), String(b.eduDate || '').slice(0,10),
+    String(b.authNote || '').slice(0,500), String(b.evalDate || '').slice(0,10), String(b.evalResult || '').slice(0,200), String(b.note || '').slice(0,500)];
+  if (id) {
+    const r = await pool.query(`UPDATE site_supervisors SET "siteId"=$1,"siteName"=$2,name=$3,phone=$4,jikjong=$5,"hqTeam"=$6,"appointedAt"=$7,"eduDate"=$8,"authNote"=$9,"evalDate"=$10,"evalResult"=$11,note=$12,"updatedAt"=$13 WHERE id=$14 RETURNING ${supLight}`,
+      [...vals, now, id]);
+    return r.rows[0];
+  }
+  const me = await pool.query('SELECT name FROM users WHERE id=$1', [req.session.uid]);
+  const r = await pool.query(`INSERT INTO site_supervisors ("siteId","siteName",name,phone,jikjong,"hqTeam","appointedAt","eduDate","authNote","evalDate","evalResult",note,status,"createdBy","createdByName","createdAt","updatedAt")
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'active',$13,$14,$15,$15) RETURNING ${supLight}`,
+    [...vals, req.session.uid, (me.rows[0] && me.rows[0].name) || '', now]);
+  return r.rows[0];
+}
+app.get('/api/supervisors', async (req, res) => {
+  try {
+    const scope = await drillSiteScope(req);
+    const r = await pool.query(`SELECT ${supLight} FROM site_supervisors WHERE status='active' ORDER BY "siteName", name`);
+    res.json({ items: scope ? r.rows.filter(x => scope.includes(Number(x.siteId))) : r.rows });
+  } catch (e) { console.error('GET /api/supervisors', e.message); res.status(500).json({ error: e.message }); }
+});
+app.post('/api/supervisors', async (req, res) => {
+  if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 작성할 수 없습니다.')) return;
+  try {
+    const b = req.body || {};
+    const siteId = parseInt(b.siteId);
+    if (!siteId) return res.status(400).json({ error: '사업장을 선택하세요.' });
+    if (!String(b.name || '').trim()) return res.status(400).json({ error: '성명을 입력하세요.' });
+    const scope = await drillSiteScope(req);
+    if (scope && !scope.includes(siteId)) return res.status(403).json({ error: '담당 사업장에만 작성할 수 있습니다.' });
+    res.json({ item: await supSave(req, b, null) });
+  } catch (e) { console.error('POST /api/supervisors', e.message); res.status(500).json({ error: e.message }); }
+});
+app.put('/api/supervisors/:id', async (req, res) => {
+  if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 수정할 수 없습니다.')) return;
+  try {
+    const cur = await pool.query('SELECT "siteId" FROM site_supervisors WHERE id=$1', [req.params.id]);
+    if (!cur.rowCount) return res.status(404).json({ error: '관리감독자를 찾을 수 없습니다.' });
+    const scope = await drillSiteScope(req);
+    if (scope && !scope.includes(Number(cur.rows[0].siteId))) return res.status(403).json({ error: '담당 사업장만 수정할 수 있습니다.' });
+    const b = req.body || {};
+    if (b.siteId && scope && !scope.includes(parseInt(b.siteId))) return res.status(403).json({ error: '담당 사업장만 선택할 수 있습니다.' });
+    res.json({ item: await supSave(req, b, parseInt(req.params.id)) });
+  } catch (e) { console.error('PUT /api/supervisors', e.message); res.status(500).json({ error: e.message }); }
+});
+app.delete('/api/supervisors/:id', async (req, res) => {
+  if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 삭제할 수 없습니다.')) return;
+  try {
+    const cur = await pool.query('SELECT "siteId" FROM site_supervisors WHERE id=$1', [req.params.id]);
+    if (!cur.rowCount) return res.status(404).json({ error: '관리감독자를 찾을 수 없습니다.' });
+    const scope = await drillSiteScope(req);
+    if (scope && !scope.includes(Number(cur.rows[0].siteId))) return res.status(403).json({ error: '담당 사업장만 삭제할 수 있습니다.' });
+    await pool.query('DELETE FROM site_supervisors WHERE id=$1', [req.params.id]);
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// 엑셀 일괄 등록(본사급): [{siteName,name,phone,jikjong,hqTeam,eduDate}] → 사업장명으로 siteId 매칭
+app.post('/api/supervisors/bulk', async (req, res) => {
+  if (deny(isSiteMgrLevel(req), res, '일괄 등록은 본사 관리자만 가능합니다.')) return;
+  try {
+    const list = Array.isArray(req.body && req.body.rows) ? req.body.rows : [];
+    if (!list.length) return res.status(400).json({ error: '등록할 행이 없습니다.' });
+    const sites = (await pool.query('SELECT id, name FROM sites')).rows;
+    const norm = (n) => String(n || '').replace(/\s+/g, '').toLowerCase();
+    const loose = (n) => norm(n).replace(/\([^)]*\)/g, '');
+    const byExact = new Map(), byLoose = new Map();
+    sites.forEach(s => { byExact.set(norm(s.name), s.id); const l = loose(s.name); if (!byLoose.has(l)) byLoose.set(l, s.id); });
+    const me = await pool.query('SELECT name FROM users WHERE id=$1', [req.session.uid]);
+    const now = new Date().toISOString();
+    let added = 0; const unmatched = [];
+    for (const r of list) {
+      const sid = byExact.get(norm(r.siteName)) || byLoose.get(loose(r.siteName)) || null;
+      if (!sid) { unmatched.push(r.siteName || r.name); continue; }
+      const sName = (sites.find(s => s.id === sid) || {}).name || r.siteName;
+      await pool.query(`INSERT INTO site_supervisors ("siteId","siteName",name,phone,jikjong,"hqTeam","eduDate",status,"createdBy","createdByName","createdAt","updatedAt")
+        VALUES ($1,$2,$3,$4,$5,$6,$7,'active',$8,$9,$10,$10)`,
+        [sid, sName, String(r.name||'').slice(0,60), String(r.phone||'').slice(0,30), String(r.jikjong||'').slice(0,30), String(r.hqTeam||'').slice(0,60), String(r.eduDate||'').slice(0,10), req.session.uid, (me.rows[0]&&me.rows[0].name)||'', now]);
+      added++;
+    }
+    res.json({ added, unmatched });
+  } catch (e) { console.error('POST /api/supervisors/bulk', e.message); res.status(500).json({ error: e.message }); }
 });
 
 // ── 사이드바 고정 메뉴 순서(관리자만 변경) ──

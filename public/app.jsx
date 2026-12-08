@@ -1337,6 +1337,7 @@ function App() {
         "tool-worker-survey": "근무환경조사표",
         "law-check": "안전보건관계법령_이행여부_점검표",
         "site-budget": "안전보건예산_편성표",
+        "supervisors": "사업장별_관리감독자_현황",
         "tool-safety-signs": "안전보건표지",
         "tool-org-chart": "안전보건관리조직도",
         "legal-checker": "법규진단결과",
@@ -1543,6 +1544,14 @@ function App() {
           onCompose={() => onCompose(route.id || null)}
           onLogout={logout}
           onUpdateProfile={(updated) => setCurrentUserData(updated)} />
+        {route.back && (
+          <div className="content" style={{ paddingBottom: 0 }}>
+            <button className="btn btn-secondary" onClick={() => onNav(route.back)}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
+              ← {route.backLabel ? `${route.backLabel}(으)로 돌아가기` : "뒤로가기"}
+            </button>
+          </div>
+        )}
         {composing ? (
           <Compose catId={composing.categoryId} onCancel={closeCompose} onSubmit={submitCompose} role={role} />
         ) : (["manage-categories", "manage-banners", "manage-approvals", "manage-users", "manage-roles"].includes(route.name) && role !== "admin") ? (
@@ -1632,6 +1641,8 @@ function App() {
           <SdIntroView onNav={onNav} />
         ) : route.name === "sd-hazard" ? (
           <SdHazardGuideView onNav={onNav} />
+        ) : route.name === "supervisors" ? (
+          <SupervisorsView onNav={onNav} currentUser={currentUser} />
         ) : route.name === "site-budget" ? (
           <SiteBudgetView onNav={onNav} currentUser={currentUser} />
         ) : route.name === "law-check" ? (
