@@ -596,7 +596,7 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
             ))}
           </div></div></div>
           <div className="dr-l">훈련 일자</div>
-          <DrInput type="date" value={form.trainDate} onChange={v => upd("trainDate", v)} disabled={ro} />
+          <DrInput type="date" min="1920-01-01" max="2100-12-31" value={form.trainDate} onChange={v => upd("trainDate", v)} disabled={ro} />
           <div className="dr-l">훈련 시간</div>
           <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
             <DrInput type="time" value={form.startTime} onChange={v => upd("startTime", v)} disabled={ro} /> ~
@@ -761,7 +761,7 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
         <h2><span className="dr-num">6</span> 기타 사항 <DrPill c={chk.need.etc} /></h2>
         <div className="dr-grid">
           <div className="dr-l">차기 훈련 일시</div>
-          <DrInput type="date" value={form.nextDate} onChange={v => upd("nextDate", v)} disabled={ro} />
+          <DrInput type="date" min="1920-01-01" max="2100-12-31" value={form.nextDate} onChange={v => upd("nextDate", v)} disabled={ro} />
           <div className="dr-l">차기 주관 부서</div>
           <DrInput value={form.nextDept} onChange={v => upd("nextDept", v)} placeholder="예: 시설팀" disabled={ro} />
           <div className="dr-l">차기 시나리오</div>
@@ -796,7 +796,7 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
           <div className={"dr-fs" + (status === "submitted" ? " done" : "")}><b>① 작성 · 제출</b><span>{status === "submitted" ? "제출 완료" : "아직 제출 전"}</span></div>
           {[["chief", "② 안전보건관리책임자 보고"], ["committee", "③ 산업안전보건위원회 보고"], ["council", "④ 노사협의회 보고"]].map(([k, t]) => (
             <div key={k} className={"dr-fs" + (reports[k] ? " done" : "")}><b>{t}</b>
-              <input type="date" value={reports[k] || ""} disabled={ro} onChange={e => { setReports(r => ({ ...r, [k]: e.target.value })); setDirty(true); }} />
+              <input type="date" min="1920-01-01" max="2100-12-31" value={reports[k] || ""} disabled={ro} onChange={e => { setReports(r => ({ ...r, [k]: e.target.value })); setDirty(true); }} />
             </div>
           ))}
         </div>

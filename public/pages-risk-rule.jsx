@@ -10,7 +10,9 @@ const RR_DOCNO = "WILLVI-SH-P-05";
 const RR_LS = "wv_risk_rule_v1";
 const RR_TOTAL_PAGES = 21;
 
-const rrFmt = (iso) => (iso ? String(iso).replace(/-/g, ".") + "." : "");
+// 날짜 안전화: 브라우저 date 입력이 연도를 5~6자리까지 받는 문제(yyyyy) 방지 → 4자리로 자름
+const rrSafeDate = (s) => { const m = /^(\d{1,6})-(\d{1,2})-(\d{1,2})$/.exec(String(s || "").trim()); if (!m) return String(s || ""); const y = m[1].length > 4 ? m[1].slice(-4) : m[1]; return `${y}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`; };
+const rrFmt = (iso) => (iso ? rrSafeDate(iso).replace(/-/g, ".") + "." : "");
 const rrAbs = (p) => { try { return new URL(p, window.location.href).href; } catch (e) { return p; } };
 
 // ── 문서 서식(화면 미리보기와 인쇄 공용) ──
@@ -800,10 +802,10 @@ const RiskRuleView = ({ onNav, role, currentUser }) => {
           <div style={card}>
             {step(2, "날짜")}
             <label style={lbl}>착수일 (표지·쪽 머리·제개정 이력에 모두 들어갑니다)</label>
-            <input type="date" style={inp} value={v.rev} onChange={e => upd({ rev: e.target.value })} />
+            <input type="date" min="2000-01-01" max="2099-12-31" style={inp} value={v.rev} onChange={e => upd({ rev: rrSafeDate(e.target.value) })} />
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
               {[["dateW", "작성일"], ["dateR", "검토일"], ["dateA", "승인일"]].map(([k, t]) => (
-                <div key={k}><label style={{ ...lbl, fontSize: 11.5 }}>{t}</label><input type="date" style={{ ...inp, padding: "6px 4px", fontSize: 12 }} value={v[k]} onChange={e => upd({ [k]: e.target.value })} /></div>
+                <div key={k}><label style={{ ...lbl, fontSize: 11.5 }}>{t}</label><input type="date" min="2000-01-01" max="2099-12-31" style={{ ...inp, padding: "6px 4px", fontSize: 12 }} value={v[k]} onChange={e => upd({ [k]: rrSafeDate(e.target.value) })} /></div>
               ))}
             </div>
             <div style={{ fontSize: 11.5, color: "var(--fg-3)", marginTop: 5 }}>작성일·검토일·승인일을 비워 두면 착수일과 같은 날짜로 들어갑니다.</div>

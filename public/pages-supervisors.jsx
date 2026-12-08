@@ -155,14 +155,14 @@ function SupervisorEditor({ sup, sites, canWrite, onClose, onSaved }) {
             <div><label style={lbl}>휴대폰</label><input style={inp} value={f.phone} disabled={locked} onChange={e => set("phone", e.target.value)} placeholder="010-0000-0000" /></div>
             <div><label style={lbl}>직종</label><input style={inp} value={f.jikjong} disabled={locked} onChange={e => set("jikjong", e.target.value)} placeholder="현장직 / 사무직 등" /></div>
             <div><label style={lbl}>본부·팀 (참고)</label><input style={inp} value={f.hqTeam} disabled={locked} onChange={e => set("hqTeam", e.target.value)} /></div>
-            <div><label style={lbl}>관리감독자 선임일</label><input type="date" style={inp} value={f.appointedAt} disabled={locked} onChange={e => set("appointedAt", e.target.value)} /></div>
-            <div><label style={lbl}>관리감독자교육 이수일</label><input type="date" style={inp} value={f.eduDate} disabled={locked} onChange={e => set("eduDate", e.target.value)} /></div>
+            <div><label style={lbl}>관리감독자 선임일</label><input type="date" min="1920-01-01" max="2100-12-31" style={inp} value={f.appointedAt} disabled={locked} onChange={e => set("appointedAt", e.target.value)} /></div>
+            <div><label style={lbl}>관리감독자교육 이수일</label><input type="date" min="1920-01-01" max="2100-12-31" style={inp} value={f.eduDate} disabled={locked} onChange={e => set("eduDate", e.target.value)} /></div>
           </div>
           <div style={{ fontSize: 13.5, fontWeight: 800, margin: "16px 0 2px", paddingTop: 12, borderTop: "1px solid var(--line)" }}>권한 부여와 평가 (제5호)</div>
           <label style={lbl}>권한 부여 내용 (업무·예산 등)</label>
           <textarea style={{ ...inp, minHeight: 60, resize: "vertical", lineHeight: 1.6 }} value={f.authNote} disabled={locked} onChange={e => set("authNote", e.target.value)} placeholder="예: 담당 공정의 안전점검·개선 요청 권한, 필요 예산 신청 권한 부여" />
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            <div><label style={lbl}>평가일</label><input type="date" style={inp} value={f.evalDate} disabled={locked} onChange={e => set("evalDate", e.target.value)} /></div>
+            <div><label style={lbl}>평가일</label><input type="date" min="1920-01-01" max="2100-12-31" style={inp} value={f.evalDate} disabled={locked} onChange={e => set("evalDate", e.target.value)} /></div>
             <div><label style={lbl}>평가 결과</label><input style={inp} value={f.evalResult} disabled={locked} onChange={e => set("evalResult", e.target.value)} placeholder="예: 우수 / 보통 / 보완 필요" /></div>
           </div>
           <label style={lbl}>비고</label><textarea style={{ ...inp, minHeight: 48, resize: "vertical" }} value={f.note} disabled={locked} onChange={e => set("note", e.target.value)} />
