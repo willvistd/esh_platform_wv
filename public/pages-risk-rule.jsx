@@ -4,7 +4,7 @@
 //   · 본문은 고정(본사 표준). 본사 검토자·승인자 이름/서명은 DB 설정(risk_rule_base)에서 관리(코드에 이름을 적지 않음)
 
 const RR_FIG = "assets/risk-rule-fig1.png";
-const RR_LOGO = "assets/logo-will-vision2.png";
+const RR_LOGO = "assets/logo-will-vision.png";
 const RR_DOCNO = "WILLVI-SH-P-05";
 const RR_LS = "wv_risk_rule_v1";
 const RR_TOTAL_PAGES = 21;
@@ -16,8 +16,8 @@ const rrAbs = (p) => { try { return new URL(p, window.location.href).href; } cat
 const RR_CSS = `
 .rrd{font-family:'Malgun Gothic','맑은 고딕','Noto Sans KR','Apple SD Gothic Neo',sans-serif;color:#111;font-size:12pt;line-height:1.4;word-break:keep-all}
 .rrd *{box-sizing:border-box}
-.rrd .pg{width:210mm;min-height:295mm;padding:10mm 15mm 16mm;background:#fff;position:relative;break-after:page;page-break-after:always}
-.rrd .pg.land{width:297mm;min-height:208mm;padding:8mm 12mm 13mm;page:land}
+.rrd .pg{width:210mm;min-height:295mm;padding:9mm 15mm 11mm;background:#fff;position:relative;break-after:page;page-break-after:always}
+.rrd .pg.land{width:297mm;min-height:208mm;padding:7mm 12mm 9mm;page:land}
 .rrd .pg:last-child{break-after:auto;page-break-after:auto}
 .rrd table{border-collapse:collapse}
 .rrd td,.rrd th{border:1px solid #222;padding:2px 4px;vertical-align:middle;font-size:11pt;line-height:1.3}
@@ -27,9 +27,9 @@ const RR_CSS = `
 .rrd .hd td{font-size:10pt}
 .rrd .hd .tt{text-align:center;font-weight:800;font-size:12pt;line-height:1.35}
 .rrd .hd .k{background:#f1f1f1;text-align:center;white-space:nowrap;width:22mm}
-.rrd .hd img{height:11mm;display:block;margin:0 auto}
-.rrd .ft{position:absolute;right:15mm;bottom:8mm;font-size:8pt;color:#444;border:1px solid #888;padding:1px 10px}
-.rrd .land .ft{right:12mm;bottom:5mm}
+.rrd .hd img{height:12mm;width:auto;max-width:26mm;object-fit:contain;display:block;margin:0 auto}
+.rrd .ft{position:absolute;right:15mm;bottom:5mm;font-size:8pt;color:#444;border:1px solid #888;padding:1px 10px}
+.rrd .land .ft{right:12mm;bottom:4mm}
 .rrd h2{font-size:12pt;margin:14px 0 4px;font-weight:800}
 .rrd .art{margin:7px 0 2px;text-indent:0}
 .rrd .art b.n{font-weight:800}
@@ -127,7 +127,6 @@ const RiskRuleDoc = ({ v, base }) => {
   // 1쪽 표지
   add(false, (n) => (
     <div className="cv">
-      <RRHead no={n} total={TOTAL} date={rev} />
       <div className="big">위험성평가 규정</div>
       <div className="sn">(사업장명: <RF v={v.siteName} ph="사업장명" />)</div>
       <table style={{ margin: "0 auto", width: "108mm" }}>
@@ -719,7 +718,7 @@ const RiskRuleView = ({ onNav, role, currentUser }) => {
   const dv = { rev: rrFmt(v.rev), dateW: rrFmt(v.dateW), dateR: rrFmt(v.dateR), dateA: rrFmt(v.dateA) };
   const docVals = { ...v, ...dv };
 
-  const filled = [!!v.siteName, !!v.rev, !!v.writer, !!v.manager, (v.depts || []).some(d => d && (d.dept || d.names))].filter(Boolean).length;
+  const filled = [!!v.siteName, !!v.rev, !!v.writer, (!!v.manager || (v.depts || []).some(d => d && (d.dept || d.names)))].filter(Boolean).length;
 
   const print = () => {
     if (!docRef.current) return;
@@ -783,7 +782,7 @@ const RiskRuleView = ({ onNav, role, currentUser }) => {
         <div style={{ position: "sticky", top: 70, maxHeight: "calc(100vh - 90px)", overflowY: "auto", paddingRight: 4 }}>
           <div style={{ ...card, background: "#eef2ff", borderColor: "#c7d2fe", fontSize: 13, lineHeight: 1.7, color: "#312e81" }}>
             <b>이렇게 하세요</b><br />
-            1. 아래 노란 칸 5가지만 입력합니다.<br />
+            1. 아래 노란 칸 4가지만 입력합니다.<br />
             2. 오른쪽에서 전체 {RR_TOTAL_PAGES}쪽을 확인합니다.<br />
             3. <b>「전체 인쇄」</b>를 눌러 <b>모든 쪽</b>을 출력합니다. (일부만 출력하지 마세요)<br />
             4. 작성·검토·승인 서명을 하고, 사업장에 <b>5년간 보관</b>합니다.
@@ -826,7 +825,7 @@ const RiskRuleView = ({ onNav, role, currentUser }) => {
           </div>
 
           <div style={{ ...card, display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ fontSize: 12.5, color: "var(--fg-3)" }}>입력 {filled}/5 완료 · 입력한 내용은 이 컴퓨터에 자동 저장됩니다.</div>
+            <div style={{ fontSize: 12.5, color: "var(--fg-3)" }}>입력 {filled}/4 완료 · 입력한 내용은 이 컴퓨터에 자동 저장됩니다.</div>
             <button className="btn btn-primary" onClick={print} style={{ justifyContent: "center", padding: "11px 14px", fontSize: 15 }}>
               <Icon name="printer" size={16} /> 전체 인쇄 ({RR_TOTAL_PAGES}쪽)
             </button>
