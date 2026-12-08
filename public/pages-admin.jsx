@@ -2823,6 +2823,7 @@ const EditUserModal = ({ user, onClose, onSave }) => {
   const handleSave = async () => {
     if (!form.name.trim()) { setError("이름을 입력해주세요."); return; }
     if (!form.email.trim()) { setError("아이디를 입력해주세요."); return; }
+    if (isSiteAcct && selectedSiteIds.length === 0) { setError(form.hqId ? "현장을 한 곳 지정해야 합니다." : "소속 본부를 고른 뒤 현장을 한 곳 지정해야 합니다."); return; }
     setSaving(true); setError("");
     try {
       // 비밀번호가 비어있으면 payload에서 제외 (기존 비밀번호 유지)
@@ -2915,11 +2916,6 @@ const EditUserModal = ({ user, onClose, onSave }) => {
                       </button>
                     );
                   })}
-                </div>
-              )}
-              {isSiteAcct && (
-                <div style={{ fontSize: 11.5, color: "var(--fg-3)", marginTop: 4 }}>
-                  💡 현장대리인은 관리소장과 현장 직원이 함께 쓰는 공용계정이라, 현장 한 곳만 지정합니다. 이 계정은 그 현장 자료만 보고 쓸 수 있습니다.
                 </div>
               )}
               {(form.role === "staff" || form.role === "manager") && (
