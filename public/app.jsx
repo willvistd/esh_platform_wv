@@ -1336,6 +1336,7 @@ function App() {
         "field-inspection": "현장점검보고서",
         "tool-worker-survey": "근무환경조사표",
         "law-check": "안전보건관계법령_이행여부_점검표",
+        "site-budget": "안전보건예산_편성표",
         "tool-safety-signs": "안전보건표지",
         "tool-org-chart": "안전보건관리조직도",
         "legal-checker": "법규진단결과",
@@ -1631,6 +1632,8 @@ function App() {
           <SdIntroView onNav={onNav} />
         ) : route.name === "sd-hazard" ? (
           <SdHazardGuideView onNav={onNav} />
+        ) : route.name === "site-budget" ? (
+          <SiteBudgetView onNav={onNav} currentUser={currentUser} />
         ) : route.name === "law-check" ? (
           <LawCheckView onNav={onNav} currentUser={currentUser} />
         ) : route.name === "drill-report" ? (

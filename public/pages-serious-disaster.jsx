@@ -13,7 +13,7 @@ const SD_DOCS = [
     desc: "안전보건 전담조직 구성 자료. 본사에서 제공합니다." },
   { id: "hazard-process", no: "3.3.3", short: "유해위험요인 확인 및 개선 업무절차 마련", name: "유해위험요인 확인 및 개선 업무절차의 마련", owner: "site", icon: "alert", ready: true, nav: { name: "sd-hazard" }, cycle: "반기 1회",
     desc: "산업안전보건법상 위험성평가를 실시하면 이 의무를 이행한 것으로 갈음할 수 있습니다. 안내문을 확인하고 위험성평가로 이동하세요." },
-  { id: "budget",        no: "3.3.4",  short: "인력·시설·장비 및 예산의 편성과 집행", name: "인력 · 시설 · 장비 및 예산의 편성과 집행", owner: "site", icon: "chart", ready: false, cycle: "연 1회",
+  { id: "budget",        no: "3.3.4",  short: "인력·시설·장비 및 예산의 편성과 집행", name: "인력 · 시설 · 장비 및 예산의 편성과 집행", owner: "site", icon: "chart", ready: true, nav: { name: "site-budget" }, cycle: "연 1회",
     desc: "사업장 산출내역서를 바탕으로 예산을 작성합니다. 최초 작성 후 집행 실적 증빙을 기록해 두면 좋습니다." },
   { id: "manager-eval",  no: "3.3.5",  short: "안전보건관리책임자등의 권한 부여와 평가", name: "안전보건관리책임자 등의 권한 부여와 평가", owner: "hq", icon: "doc", ready: false, cycle: "반기 1회",
     desc: "안전보건관리책임자 등에 대한 권한 부여와 평가 자료. 본사에서 제공합니다." },
