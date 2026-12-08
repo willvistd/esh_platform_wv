@@ -44,7 +44,7 @@ const RR_CSS = `
 .rrd .cv{border:1.5px solid #1e3a5f;min-height:236mm;padding:0 0 10mm;position:relative}
 .rrd .cv .top{text-align:right;font-size:8pt;padding:3px 8px;border-bottom:1px solid #1e3a5f}
 .rrd .cv .big{text-align:center;font-size:25pt;font-weight:400;margin:38mm 0 8mm;letter-spacing:1px}
-.rrd .cv .sn{text-align:left;color:#1e40af;font-size:11pt;padding-left:12mm;margin:34mm 0 6mm}
+.rrd .cv .sn{text-align:center;color:#1e40af;font-size:11pt;margin:34mm 0 6mm}
 .rrd .sig{height:14mm;max-width:30mm;object-fit:contain;display:block;margin:0 auto}
 .rrd .cb{display:inline-block;width:3.3mm;height:3.3mm;border:1px solid #222;vertical-align:-0.5mm;margin-right:1mm}
 .rrd .org{width:100%;margin:6px 0}
