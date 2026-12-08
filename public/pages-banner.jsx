@@ -28,14 +28,16 @@ const bannerIsLive = (b) => {
 };
 
 // ─── 홈에 뜨는 공지 배너 (자동 넘김) ───
-const HomeBanner = ({ onNav }) => {
-  const [banners, setBanners] = React.useState([]);
+const HomeBanner = ({ onNav, banners: bannersProp }) => {
+  const [fetched, setFetched] = React.useState([]);
   const [i, setI] = React.useState(0);
   React.useEffect(() => {
+    if (bannersProp) return;
     let ok = true;
-    window.WV_API.getBanners().then((list) => { if (ok) setBanners((list || []).filter(bannerIsLive)); });
+    window.WV_API.getBanners().then((list) => { if (ok) setFetched((list || []).filter(bannerIsLive)); });
     return () => { ok = false; };
-  }, []);
+  }, [!bannersProp]);
+  const banners = bannersProp || fetched;
   React.useEffect(() => {
     if (banners.length < 2) return;
     const t = setInterval(() => setI((x) => (x + 1) % banners.length), 5000);
