@@ -4850,18 +4850,22 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     refreshList();
   };
 
-  // 필터링된 평가 목록 (선택한 종류·본부에 해당하는 것)
-  const filteredList = evalList
-    .filter(e => selectedType && e.type === selectedType.id)
-    // ⚡ 본부 단위: 본인 권한 본부만 (전사 권한 admin/safety는 전체)
+  // ⚡ 권한으로 볼 수 있는 평가만 (본부 + 사업장 범위) — 건수 배지와 목록이 같은 기준을 쓰도록 공용화
+  //   (이 필터를 안 거치면 사업장 계정이 못 보는 평가까지 '○건'으로 잡혀 목록은 0건인데 배지는 숫자가 떠 보임)
+  const visibleEvals = evalList
+    // 본부 단위: 본인 권한 본부만 (전사 권한 admin/safety는 전체)
     .filter(e => isCrossHQ || accessibleCompanies.includes(e.company))
-    // ⚡ 사업장 단위: 사업장 계정은 본부 안에서도 자기 사업장 평가만 (siteId 우선, 없으면 사업장명 매칭)
+    // 사업장 단위: 사업장 계정은 본부 안에서도 자기 사업장 평가만 (siteId 우선, 없으면 사업장명 매칭)
     .filter(e => {
       if (isCrossHQ || !isSiteRole) return true;
       if (e.siteId && accessibleSiteIds.has(String(e.siteId))) return true;
       if (e.사업장명 && accessibleSiteNames.has(normSite(e.사업장명))) return true;
       return false;
-    })
+    });
+
+  // 필터링된 평가 목록 (선택한 종류·본부에 해당하는 것)
+  const filteredList = visibleEvals
+    .filter(e => selectedType && e.type === selectedType.id)
     .filter(e => !selectedCompany || e.company === selectedCompany)
     .sort((a, b) => (b.year || 0) - (a.year || 0) || (b.date || "").localeCompare(a.date || ""));
 
@@ -4901,7 +4905,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 18 }}>
             {RISK_EVAL_TYPES.map(t => {
-              const typeCount = evalList.filter(e => e.type === t.id).length;
+              const typeCount = visibleEvals.filter(e => e.type === t.id).length;
               return (
                 <div key={t.id} onClick={() => { setSelectedType(t); setStage("list"); }}
                   style={{ background: t.bg, border: `2px solid ${t.color}`, borderRadius: 16, padding: "30px 24px", cursor: "pointer",
@@ -4965,7 +4969,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
                 </button>
               )}
               {accessibleCompanies.map(c => {
-                const cnt = evalList.filter(e => e.type === selectedType.id && e.company === c).length;
+                const cnt = visibleEvals.filter(e => e.type === selectedType.id && e.company === c).length;
                 return (
                   <button key={c} onClick={() => setSelectedCompany(c)}
                     style={{ padding: "7px 16px", borderRadius: 8, fontSize: 13, fontWeight: selectedCompany === c ? 700 : 500,
