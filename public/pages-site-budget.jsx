@@ -17,7 +17,7 @@ const sbNum = (v) => { const n = Number(String(v == null ? "" : v).replace(/[^\d
 const sbFmt = (n) => (n ? Number(n).toLocaleString("ko-KR") : "");
 const sbKey = (gi, ii) => "g" + gi + "i" + ii;
 const sbEsc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const sbEmpty = () => ({ vals: {}, writer: "", writeDate: "", note: "", file: null });
+const sbEmpty = () => ({ vals: {}, note: "", file: null });
 
 // 소계·합계
 function sbSums(vals) {
@@ -46,7 +46,7 @@ function sbPrintHtml(siteName, year, d) {
   tr.sub td{background:#f6e8b8;font-weight:700}tr.tot th,tr.tot td{background:#a9b9e6;font-weight:800}
   .foot{margin-top:10px;font-size:9.5pt;white-space:pre-wrap}</style></head><body>
   <h1>□ 안전보건예산 편성표</h1>
-  <div class="meta">사업장: ${sbEsc(siteName)} · 작성자: ${sbEsc(d.writer)} · 작성일: ${sbEsc(d.writeDate)}</div>
+  <div class="meta">사업장: ${sbEsc(siteName)}</div>
   <div class="unit">(단위: 만원)</div>
   <table><thead><tr><th>구분</th><th>세부항목</th><th>'${String(year - 1).slice(2)}년 실적</th><th>'${String(year).slice(2)}년 예산</th></tr></thead>
   <tbody>${rows}<tr class="tot"><th>합계</th><td></td><td class="n">${sbFmt(S.act)}</td><td class="n">${sbFmt(S.bud)}</td></tr></tbody></table>
@@ -226,7 +226,6 @@ function SiteBudgetEditor({ site, year, canWrite, existing, guide, onBack }) {
   const save = async (st) => {
     if (st === "submitted") {
       if (!S.bud) { setMsg("올해 예산을 한 항목 이상 입력하세요."); return; }
-      if (!d.writer || !d.writeDate) { setMsg("작성자와 작성일을 입력하세요."); return; }
     }
     setBusy(st); setMsg("");
     try {
@@ -261,11 +260,6 @@ function SiteBudgetEditor({ site, year, canWrite, existing, guide, onBack }) {
         <summary style={{ cursor: "pointer", fontWeight: 700 }}>본사 작성 기준 보기</summary>
         <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.7, color: "var(--fg-2)", marginTop: 6 }}>{guide}</div>
       </details>
-
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
-        <label style={{ fontSize: 12.5, fontWeight: 700, color: "var(--fg-2)" }}>작성자 *<input disabled={locked} value={d.writer} onChange={e => setD(p => ({ ...p, writer: e.target.value }))} placeholder="성명" style={{ ...inp, display: "block", marginTop: 4, width: 180 }} /></label>
-        <label style={{ fontSize: 12.5, fontWeight: 700, color: "var(--fg-2)" }}>작성일 *<input type="date" disabled={locked} value={d.writeDate} onChange={e => setD(p => ({ ...p, writeDate: e.target.value }))} style={{ ...inp, display: "block", marginTop: 4, width: 170 }} /></label>
-      </div>
 
       <div style={{ textAlign: "right", fontSize: 12, color: "var(--fg-3)", marginBottom: 3 }}>(단위: 만원)</div>
       <div style={{ overflowX: "auto" }}>
