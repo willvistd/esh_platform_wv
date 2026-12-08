@@ -2791,12 +2791,23 @@ const EditUserModal = ({ user, onClose, onSave }) => {
     return String(form.siteIds || "").split(",").map(s => s.trim()).filter(Boolean);
   }, [form.siteIds]);
 
+  // 현장대리인/현장직원은 공용계정 = 한 현장이라 '한 곳만' 선택(라디오처럼). 본사 직원은 여러 곳 토글.
+  const isSiteAcct = form.role === "site_manager" || form.role === "site_staff";
   const toggleSite = (siteId) => {
     const id = String(siteId);
+    if (isSiteAcct) {
+      // 같은 곳 다시 누르면 해제, 아니면 그 한 곳으로 교체
+      upd("siteIds", selectedSiteIds.length === 1 && selectedSiteIds[0] === id ? "" : id);
+      return;
+    }
     const set = new Set(selectedSiteIds);
     if (set.has(id)) set.delete(id); else set.add(id);
     upd("siteIds", Array.from(set).join(","));
   };
+  // 역할을 현장대리인/현장직원으로 바꿨을 때 여러 곳이 남아 있으면 첫 곳만 남김
+  React.useEffect(() => {
+    if (isSiteAcct && selectedSiteIds.length > 1) upd("siteIds", selectedSiteIds[0]);
+  }, [isSiteAcct]);
 
   // 본부 변경 시 → 그 본부에 속하지 않는 사업장 자동 제거
   React.useEffect(() => {
@@ -2875,9 +2886,11 @@ const EditUserModal = ({ user, onClose, onSave }) => {
           {form.hqId && (
             <div className="field">
               <label className="field-label">
-                담당 사업장
+                {isSiteAcct ? "이 계정의 현장" : "담당 사업장"}
                 <span style={{ fontSize: 11, fontWeight: 400, color: "var(--fg-3)", marginLeft: 6 }}>
-                  ({selectedSiteIds.length}개 선택됨 · 클릭으로 토글)
+                  {isSiteAcct
+                    ? (selectedSiteIds.length ? "(한 곳 선택됨 · 다른 곳 누르면 바뀜)" : "(현장 한 곳을 선택하세요)")
+                    : `(${selectedSiteIds.length}개 선택됨 · 클릭으로 토글)`}
                 </span>
               </label>
               {sitesInHQ.length === 0 ? (
@@ -2904,9 +2917,9 @@ const EditUserModal = ({ user, onClose, onSave }) => {
                   })}
                 </div>
               )}
-              {(form.role === "site_manager" || form.role === "site_staff") && (
+              {isSiteAcct && (
                 <div style={{ fontSize: 11.5, color: "var(--fg-3)", marginTop: 4 }}>
-                  💡 현장 직원은 선택된 사업장만 접근할 수 있습니다.
+                  💡 현장대리인은 관리소장과 현장 직원이 함께 쓰는 공용계정이라, 현장 한 곳만 지정합니다. 이 계정은 그 현장 자료만 보고 쓸 수 있습니다.
                 </div>
               )}
               {(form.role === "staff" || form.role === "manager") && (
