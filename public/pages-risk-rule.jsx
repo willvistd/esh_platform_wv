@@ -4,7 +4,8 @@
 //   · 본문은 고정(본사 표준). 본사 검토자·승인자 이름/서명은 DB 설정(risk_rule_base)에서 관리(코드에 이름을 적지 않음)
 
 const RR_FIG = "assets/risk-rule-fig1.png";
-const RR_LOGO = "assets/logo-will-vision.png";
+const RR_LOGO = "assets/logo-will-vision.png";       // 머릿말: 세로형(심볼+상호) 로고
+const RR_LOGO_WIDE = "assets/logo-will-vision2.png"; // 표지 하단: 가로형 로고(원본과 동일)
 const RR_DOCNO = "WILLVI-SH-P-05";
 const RR_LS = "wv_risk_rule_v1";
 const RR_TOTAL_PAGES = 21;
@@ -27,7 +28,7 @@ const RR_CSS = `
 .rrd .hd td{font-size:10pt}
 .rrd .hd .tt{text-align:center;font-weight:800;font-size:12pt;line-height:1.35}
 .rrd .hd .k{background:#f1f1f1;text-align:center;white-space:nowrap;width:22mm}
-.rrd .hd img{height:12mm;width:auto;max-width:26mm;object-fit:contain;display:block;margin:0 auto}
+.rrd .hd img{width:24mm;height:17mm;display:block;margin:0 auto}
 .rrd .ft{position:absolute;right:15mm;bottom:5mm;font-size:8pt;color:#444;border:1px solid #888;padding:1px 10px}
 .rrd .land .ft{right:12mm;bottom:4mm}
 .rrd h2{font-size:12pt;margin:14px 0 4px;font-weight:800}
@@ -50,9 +51,9 @@ const RR_CSS = `
 .rrd .cb{display:inline-block;width:3.3mm;height:3.3mm;border:1px solid #222;vertical-align:-0.5mm;margin-right:1mm}
 .rrd .org{width:100%;margin:6px 0}
 .rrd .org td{border:none;padding:0}
-.rrd .ob{border:1px solid #1e3a5f;background:#e8f1fb;text-align:center;font-size:9.5pt;padding:2px 3px;min-height:6mm}
-.rrd .ob.g{background:#dff3df}
-.rrd .ob.h{background:#bcd6ee;font-weight:700}
+.rrd .ob{border:1px solid #4b6b4b;background:#fff;text-align:center;font-size:9.5pt;padding:2px 3px;min-height:6mm}
+.rrd .ob.g{background:#dbeedb}
+.rrd .ob.h{background:#cbe6cb;font-weight:700}
 .rrd .rows td{height:8mm}
 @media screen{
   .rrd .pg{box-shadow:0 1px 8px rgba(0,0,0,.18);margin:0 auto 14px}
@@ -137,7 +138,7 @@ const RiskRuleDoc = ({ v, base }) => {
           <tr><th>일 자</th><td style={{ textAlign: "center" }}><RF v={dW} ph="작성일" /></td><td style={{ textAlign: "center" }}><RF v={dR} ph="검토일" /></td><td style={{ textAlign: "center" }}><RF v={dA} ph="승인일" /></td></tr>
         </tbody>
       </table>
-      <div style={{ position: "absolute", bottom: "13mm", left: 0, right: 0, textAlign: "center" }}><img src={rrAbs(RR_LOGO)} alt="" style={{ height: "17mm" }} /></div>
+      <div style={{ position: "absolute", bottom: "13mm", left: 0, right: 0, textAlign: "center" }}><img src={rrAbs(RR_LOGO_WIDE)} alt="" style={{ width: "55mm", height: "15mm" }} /></div>
     </div>
   ));
 
@@ -192,37 +193,39 @@ const RiskRuleDoc = ({ v, base }) => {
       {H(n, rev)}
       <p className="art"><b className="n">제4조(조직의 구성)</b> 위험성평가 조직의 구성은 〈표 1〉과 같이 한다.</p>
       <div className="cap">〈표 1〉 위험성평가 조직</div>
-      <div style={{ border: "1px solid #222", padding: "8mm 5mm 8mm" }}>
-        <table className="org">
-          <tbody>
-            <tr>
-              <td style={{ width: "34%" }} />
-              <td style={{ width: "32%" }}>
-                <div className="ob h">안전보건관리책임자</div>
-                <div style={{ display: "flex", gap: 3, marginTop: 3 }}>
-                  <div className="ob" style={{ width: "30%" }}>성명</div>
-                  <div className="ob" style={{ flex: 1 }}>{resp || " "}</div>
-                </div>
-              </td>
-              <td style={{ width: "34%", verticalAlign: "bottom", paddingLeft: "8mm" }}>
-                <div className="ob h">위험성평가 담당자</div>
-                <div style={{ display: "flex", gap: 3, marginTop: 3 }}>
-                  <div className="ob" style={{ width: "30%" }}>성명</div>
-                  <div className="ob" style={{ flex: 1 }}><RF v={v.manager} ph="담당자" /></div>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <div style={{ borderTop: "1.5px solid #1e3a5f", margin: "6mm 4% 0" }} />
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 5, marginTop: "6mm" }}>
+      <div style={{ border: "1px solid #222", padding: "7mm 6mm 8mm" }}>
+        {/* 상단: 안전보건관리책임자(중앙) · 위험성평가 담당자(우측) */}
+        <div style={{ position: "relative", display: "flex", justifyContent: "center", minHeight: "17mm" }}>
+          <div style={{ width: "48mm" }}>
+            <div className="ob h">안전보건관리책임자</div>
+            <div style={{ display: "flex", gap: 3, marginTop: 3 }}>
+              <div className="ob" style={{ width: "34%" }}>성명</div>
+              <div className="ob" style={{ flex: 1 }}>{resp || " "}</div>
+            </div>
+          </div>
+          <div style={{ width: "44mm", position: "absolute", right: 0, top: "9mm" }}>
+            <div className="ob h">위험성평가 담당자</div>
+            <div style={{ display: "flex", gap: 3, marginTop: 3 }}>
+              <div className="ob" style={{ width: "34%" }}>성명</div>
+              <div className="ob" style={{ flex: 1 }}><RF v={v.manager} ph="담당자" /></div>
+            </div>
+          </div>
+        </div>
+        {/* 연결선: 책임자 아래 세로선 → 가로선 → 5열 세로선 */}
+        <div style={{ position: "relative", height: "9mm", width: "90%", margin: "0 auto" }}>
+          <div style={{ position: "absolute", left: "50%", top: 0, height: "4.5mm", borderLeft: "1px solid #4b6b4b" }} />
+          <div style={{ position: "absolute", left: "10%", right: "10%", top: "4.5mm", borderTop: "1px solid #4b6b4b" }} />
+          {[0, 1, 2, 3, 4].map(i => (
+            <div key={i} style={{ position: "absolute", left: `${10 + i * 20}%`, top: "4.5mm", height: "4.5mm", borderLeft: "1px solid #4b6b4b" }} />
+          ))}
+        </div>
+        {/* 5열: 근로자 · 부서명 · 성명 · 근로자 */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 5 }}>
           {depts.map((d, i) => (
-            <div key={i}>
-              <div className="ob g" style={{ marginBottom: 3 }}>근로자</div>
-              <div className="ob h" style={{ marginBottom: 3 }}>부서명</div>
-              <div className="ob" style={{ marginBottom: 3 }}><RF v={d.dept} ph={"부서" + (i + 1)} /></div>
-              <div className="ob" style={{ marginBottom: 3 }}>성명</div>
-              <div className="ob" style={{ marginBottom: 3, minHeight: "14mm", whiteSpace: "pre-line" }}><RF v={d.names} ph={"근로자" + (i + 1)} /></div>
+            <div key={i} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+              <div className="ob g">근로자</div>
+              <div className="ob g"><RF v={d.dept} ph="부서명" /></div>
+              <div className="ob" style={{ minHeight: "12mm", whiteSpace: "pre-line" }}><RF v={d.names} ph="성명" /></div>
               <div className="ob g">근로자</div>
             </div>
           ))}
