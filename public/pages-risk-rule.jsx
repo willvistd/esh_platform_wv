@@ -14,42 +14,43 @@ const rrAbs = (p) => { try { return new URL(p, window.location.href).href; } cat
 
 // ── 문서 서식(화면 미리보기와 인쇄 공용) ──
 const RR_CSS = `
-.rrd{font-family:'Malgun Gothic','맑은 고딕','Noto Sans KR','Apple SD Gothic Neo',sans-serif;color:#111;font-size:10pt;line-height:1.55;word-break:keep-all}
+.rrd{font-family:'Malgun Gothic','맑은 고딕','Noto Sans KR','Apple SD Gothic Neo',sans-serif;color:#111;font-size:12pt;line-height:1.4;word-break:keep-all}
 .rrd *{box-sizing:border-box}
 .rrd .pg{width:210mm;min-height:295mm;padding:10mm 15mm 16mm;background:#fff;position:relative;break-after:page;page-break-after:always}
 .rrd .pg.land{width:297mm;min-height:208mm;padding:8mm 12mm 13mm;page:land}
 .rrd .pg:last-child{break-after:auto;page-break-after:auto}
 .rrd table{border-collapse:collapse}
-.rrd td,.rrd th{border:1px solid #222;padding:3px 5px;vertical-align:middle;font-size:9pt}
+.rrd td,.rrd th{border:1px solid #222;padding:2px 4px;vertical-align:middle;font-size:11pt;line-height:1.3}
+.rrd tr{break-inside:avoid;page-break-inside:avoid}
 .rrd th{background:#f1f1f1;font-weight:700;text-align:center}
 .rrd .hd{width:100%;margin-bottom:6mm}
-.rrd .hd td{font-size:8.5pt}
+.rrd .hd td{font-size:10pt}
 .rrd .hd .tt{text-align:center;font-weight:800;font-size:12pt;line-height:1.35}
 .rrd .hd .k{background:#f1f1f1;text-align:center;white-space:nowrap;width:22mm}
 .rrd .hd img{height:11mm;display:block;margin:0 auto}
 .rrd .ft{position:absolute;right:15mm;bottom:8mm;font-size:8pt;color:#444;border:1px solid #888;padding:1px 10px}
 .rrd .land .ft{right:12mm;bottom:5mm}
-.rrd h2{font-size:11pt;margin:14px 0 4px;font-weight:800}
-.rrd .art{margin:10px 0 2px;text-indent:0}
+.rrd h2{font-size:12pt;margin:14px 0 4px;font-weight:800}
+.rrd .art{margin:7px 0 2px;text-indent:0}
 .rrd .art b.n{font-weight:800}
 .rrd .ind1{padding-left:5mm}
 .rrd .ind2{padding-left:10mm}
 .rrd .ind3{padding-left:15mm}
-.rrd .cap{font-weight:700;text-align:center;margin:8px 0 3px;font-size:9.5pt}
-.rrd .tb td,.rrd .tb th{font-size:8.8pt}
+.rrd .cap{font-weight:700;text-align:center;margin:8px 0 3px;font-size:12pt}
+.rrd .tb td,.rrd .tb th{font-size:9.5pt}
 .rrd .ttl{font-weight:800;font-size:13pt;text-align:center;padding:5px;background:#eee}
 .rrd .box{border:1px solid #222;padding:6px 9px;font-size:9pt}
 .rrd .fill{background:#fff3a8;padding:0 3px;border-radius:2px}
 .rrd .fill.empty{background:#fff3a8;color:#a16207}
 .rrd .cv{border:1.5px solid #1e3a5f;min-height:236mm;padding:0 0 10mm;position:relative}
 .rrd .cv .top{text-align:right;font-size:8pt;padding:3px 8px;border-bottom:1px solid #1e3a5f}
-.rrd .cv .big{text-align:center;font-size:25pt;font-weight:400;margin:38mm 0 8mm;letter-spacing:1px}
-.rrd .cv .sn{text-align:center;color:#1e40af;font-size:11pt;margin:34mm 0 6mm}
+.rrd .cv .big{text-align:center;font-size:32pt;font-weight:400;margin:34mm 0 8mm;letter-spacing:1px}
+.rrd .cv .sn{text-align:center;color:#1e40af;font-size:16pt;margin:30mm 0 6mm}
 .rrd .sig{height:14mm;max-width:30mm;object-fit:contain;display:block;margin:0 auto}
 .rrd .cb{display:inline-block;width:3.3mm;height:3.3mm;border:1px solid #222;vertical-align:-0.5mm;margin-right:1mm}
 .rrd .org{width:100%;margin:6px 0}
 .rrd .org td{border:none;padding:0}
-.rrd .ob{border:1px solid #1e3a5f;background:#e8f1fb;text-align:center;font-size:8.5pt;padding:2px 3px;min-height:6mm}
+.rrd .ob{border:1px solid #1e3a5f;background:#e8f1fb;text-align:center;font-size:9.5pt;padding:2px 3px;min-height:6mm}
 .rrd .ob.g{background:#dff3df}
 .rrd .ob.h{background:#bcd6ee;font-weight:700}
 .rrd .rows td{height:8mm}
