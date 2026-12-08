@@ -336,7 +336,8 @@ const SD_LAW_CSS = `
 .sdl-none{border:2px dashed var(--line);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;justify-content:center;gap:2px}
 .sdl-none b{font-size:14px}
 .sdl-none span{font-size:12.5px;color:var(--fg-3)}
-@media (max-width:760px){.sdl-pair{grid-template-columns:minmax(0,1fr)}.sdl-arrow{transform:rotate(90deg);height:30px}}
+.sdl-hint{margin:0;align-self:center;font-size:12.5px;color:var(--fg-3);background:var(--bg-sunk);border:1px dashed var(--line);border-radius:8px;padding:8px 12px;line-height:1.5}
+@media (max-width:760px){.sdl-pair{grid-template-columns:minmax(0,1fr)}.sdl-arrow{transform:rotate(90deg);height:30px}.sdl-hint{margin-bottom:4px}}
 `;
 function SdLawMap({ onNav }) {
   const [over, setOver] = React.useState({});
@@ -370,7 +371,12 @@ function SdLawMap({ onNav }) {
       <p style={{ fontSize: 13, lineHeight: 1.7, color: "var(--fg-2)", background: "var(--bg-sunk)", borderRadius: 8, padding: "9px 12px", margin: "0 0 8px" }}>
         <b>제4조 ①</b> 사업주 또는 경영책임자등은 사업주나 법인 또는 기관이 실질적으로 지배ㆍ운영ㆍ관리하는 사업 또는 사업장에서 종사자의 안전ㆍ보건상 유해 또는 위험을 방지하기 위하여 그 사업 또는 사업장의 특성 및 규모 등을 고려하여 다음 각 호에 따른 조치를 하여야 한다.
       </p>
-      <p style={{ fontSize: 12.5, color: "var(--fg-3)", margin: "0 0 12px" }}>오른쪽 항목을 누르면 서류 작성 화면으로 가거나, 본사 제공 자료를 내려받습니다.</p>
+      {/* 안내 문구를 오른쪽(시행령) 칸 위에 둠 */}
+      <div className="sdl-pair" style={{ marginBottom: 8 }}>
+        <div aria-hidden="true" />
+        <div className="sdl-arrow" aria-hidden="true" />
+        <p className="sdl-hint">오른쪽 항목을 누르면 서류 작성 화면으로 가거나, 본사 제공 자료를 내려받습니다.</p>
+      </div>
       {SD_LAW_ITEMS.map(it => (
         <div key={it.ho} className="sdl-pair">
           <div className="sdl-law" style={{ background: it.color }}><b>{it.ho}호</b><div>{it.text}</div></div>

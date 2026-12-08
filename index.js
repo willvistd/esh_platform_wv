@@ -245,9 +245,21 @@ app.get('/api/file', async (req, res) => {
       ? String(req.query.p).replace(/^\/+/, '')
       : objectPathFromRef(req.query.u || '');
     if (!objPath || objPath.includes('..')) return res.status(400).send('잘못된 파일 경로');
-    // n=원래 파일 이름 → 그 이름으로 내려받게 함(저장소에는 숫자 이름으로 저장되어 있음)
-    const dlName = req.query.n ? String(req.query.n).replace(/[\r\n"\\/:*?<>|]/g, '').trim().slice(0, 150) : '';
-    const { data, error } = await supabase.storage.from('uploads').createSignedUrl(objPath, 600, dlName ? { download: dlName } : undefined); // 10분
+    // n=원래 파일 이름이 있으면, 서버가 파일을 직접 받아 '원래 이름'으로 내려보냄(한글 포함 보장).
+    //   저장소에는 숫자 이름으로 저장되지만, 다운로드 시에는 Content-Disposition으로 원래 이름을 지정.
+    const dlName = req.query.n ? String(req.query.n).replace(/[\r\n"\\/:*?<>|]/g, '').trim().slice(0, 180) : '';
+    if (dlName) {
+      const { data, error } = await supabase.storage.from('uploads').download(objPath);
+      if (error || !data) return res.status(404).send('파일을 찾을 수 없습니다.');
+      const buf = Buffer.from(await data.arrayBuffer());
+      const asciiName = dlName.replace(/[^\x20-\x7E]/g, '_') || 'download';   // 옛 브라우저용 ASCII 대체 이름
+      res.setHeader('Content-Type', (data.type && data.type !== 'application/json') ? data.type : 'application/octet-stream');
+      res.setHeader('Content-Disposition', `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(dlName)}`);
+      res.setHeader('Cache-Control', 'private, max-age=60');
+      return res.end(buf);
+    }
+    // 이름 지정 없이 '열기'(보기)는 서명 URL로 바로 리다이렉트
+    const { data, error } = await supabase.storage.from('uploads').createSignedUrl(objPath, 600); // 10분
     if (error || !data || !data.signedUrl) return res.status(404).send('파일을 찾을 수 없습니다.');
     res.set('Cache-Control', 'private, max-age=300');
     return res.redirect(302, data.signedUrl);
