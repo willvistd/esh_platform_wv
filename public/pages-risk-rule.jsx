@@ -441,7 +441,7 @@ const RiskRuleDoc = ({ v, base }) => {
         <tbody>
           <tr><th rowSpan={2} style={{ width: "12mm" }}>순서</th><th rowSpan={2}>평가대상작업 ‧ 공정</th><th colSpan={2}>유해위험기계기구 목록</th><th colSpan={2}>유해화학물질 목록</th><th rowSpan={2} style={{ width: "40mm" }}>비고</th></tr>
           <tr><th>설비명</th><th style={{ width: "16mm" }}>대수</th><th>물질명</th><th style={{ width: "24mm" }}>사용량</th></tr>
-          {rrRows(9, 7, "10mm")}
+          {rrRows(9, 7, "12mm")}
         </tbody>
       </table>
     </>
@@ -463,7 +463,7 @@ const RiskRuleDoc = ({ v, base }) => {
           <tr><th rowSpan={2} style={{ width: "22mm" }}>공정명</th><th colSpan={2}>기계기구 및 설비</th><th colSpan={3}>유해화학 물질</th><th rowSpan={2}>기타 유해위험정보</th></tr>
           <tr><th>설비명</th><th style={{ width: "12mm" }}>수량</th><th>화학물질명</th><th style={{ width: "18mm" }}>취급량/일</th><th style={{ width: "18mm" }}>취급시간</th></tr>
           <tr>
-            <td style={{ height: "92mm" }}>{" "}</td><td>{" "}</td><td>{" "}</td><td>{" "}</td><td>{" "}</td><td>{" "}</td>
+            <td style={{ height: "100mm" }}>{" "}</td><td>{" "}</td><td>{" "}</td><td>{" "}</td><td>{" "}</td><td>{" "}</td>
             <td style={{ verticalAlign: "top", width: "84mm", lineHeight: 1.4, fontSize: "8pt" }}>
               <div>○ 재해발생현황</div>
               <table style={{ width: "92%", margin: "3px 0 6px 6px" }}>
@@ -534,7 +534,7 @@ const RiskRuleDoc = ({ v, base }) => {
           <tr><th style={{ width: "12mm" }}>번호</th><th>유해·위험요인 파악<br />(위험한 상황과 결과)</th><th style={{ width: "26mm" }}>위험성의 수준<br />(상,중,하)</th><th style={{ width: "62mm" }}>개선대책</th><th style={{ width: "20mm" }}>개선<br />예정일</th><th style={{ width: "20mm" }}>개선<br />완료일</th><th style={{ width: "20mm" }}>담당자</th><th style={{ width: "30mm" }}>관련근거<br />(선택사항)</th></tr>
           {[1, 2, 3, 4, 5, 6].map(i => (
             <tr key={i}>
-              <td style={{ textAlign: "center", height: "17mm" }}>{i}</td><td>{" "}</td>
+              <td style={{ textAlign: "center", height: "21mm" }}>{i}</td><td>{" "}</td>
               <td style={{ textAlign: "center", lineHeight: 1.35 }}><CB /> <CB /> <CB /><br />상 중 하</td>
               <td>{" "}</td><td>{" "}</td><td>{" "}</td><td>{" "}</td><td>{" "}</td>
             </tr>
@@ -558,9 +558,9 @@ const RiskRuleDoc = ({ v, base }) => {
         <tbody>
           <tr><td colSpan={8} className="ttl" style={{ fontSize: "15pt" }}>위험성평가 개선결과</td></tr>
           <tr><th style={{ width: "20mm" }}>공 정</th><td>{" "}</td><th style={{ width: "24mm" }}>세부작업</th><td>{" "}</td><th style={{ width: "20mm" }}>완료일</th><td>{" "}</td><th style={{ width: "20mm" }}>담당자</th><td>{" "}</td></tr>
-          <tr><th style={{ height: "24mm" }}>문제점</th><td colSpan={3}>{" "}</td><th>개선내용</th><td colSpan={3}>{" "}</td></tr>
+          <tr><th style={{ height: "21mm" }}>문제점</th><td colSpan={3}>{" "}</td><th>개선내용</th><td colSpan={3}>{" "}</td></tr>
           <tr><th colSpan={4}>개선 전</th><th colSpan={4}>개선 후</th></tr>
-          <tr><td colSpan={4} style={{ height: "80mm" }}>{" "}</td><td colSpan={4}>{" "}</td></tr>
+          <tr><td colSpan={4} style={{ height: "56mm" }}>{" "}</td><td colSpan={4}>{" "}</td></tr>
         </tbody>
       </table>
     </>
@@ -646,10 +646,10 @@ const RiskRuleDoc = ({ v, base }) => {
           <tr><th>공정(작업명)</th><td colSpan={2}>{" "}</td><th style={{ width: "20mm" }}>작성자</th><td style={{ width: "34mm" }}>{" "}</td></tr>
           <tr><th>수행일시</th><td colSpan={2}>{" "}</td><th>확인자</th><td>{" "}</td></tr>
           <tr><th>현장 작업자</th><td colSpan={4} style={{ height: "10mm" }}>{" "}</td></tr>
-          {[1, 2, 3].map(i => <React.Fragment key={i}><tr><td colSpan={5} style={{ fontWeight: 700, background: "#f6f6f6" }}>경험담 {i}</td></tr><tr><td colSpan={5} style={{ height: "36mm" }}>{" "}</td></tr></React.Fragment>)}
+          {[1, 2, 3].map(i => <React.Fragment key={i}><tr><td colSpan={5} style={{ fontWeight: 700, background: "#f6f6f6" }}>경험담 {i}</td></tr><tr><td colSpan={5} style={{ height: "23mm" }}>{" "}</td></tr></React.Fragment>)}
           <tr><td colSpan={5} style={{ fontSize: "8pt" }}>* 경험담은 육하원칙(누가, 언제, 어디서, 무엇을, 어떻게, 왜)에 따라 작성</td></tr>
           <tr><th colSpan={2}>근로자 의견<br /><span style={{ fontWeight: 400, fontSize: "8pt" }}>* 유해·위험 경험의 원인과 반성할 점</span></th><th colSpan={3}>수행자 의견<br /><span style={{ fontWeight: 400, fontSize: "8pt" }}>* 경험에 대한 조언</span></th></tr>
-          <tr><td colSpan={2} style={{ height: "36mm" }}>{" "}</td><td colSpan={3}>{" "}</td></tr>
+          <tr><td colSpan={2} style={{ height: "60mm" }}>{" "}</td><td colSpan={3}>{" "}</td></tr>
         </tbody>
       </table>
     </>
@@ -669,10 +669,10 @@ const RiskRuleDoc = ({ v, base }) => {
           <tr><th rowSpan={3}>교육인원</th><th colSpan={2}>구분</th><th>계</th><th>남</th><th>여</th><th colSpan={2}>교육미참석사유</th></tr>
           <tr><th colSpan={2}>교육 대상자 수</th><td>{" "}</td><td>{" "}</td><td>{" "}</td><td colSpan={2} rowSpan={2}>{" "}</td></tr>
           <tr><th colSpan={2}>교육 실시자 수</th><td>{" "}</td><td>{" "}</td><td>{" "}</td></tr>
-          <tr><th>교육내용</th><td colSpan={7} style={{ height: "28mm", lineHeight: 1.8 }}>{items.map((t, i) => <div key={i}>○ {t}</div>)}</td></tr>
+          <tr><th>교육내용</th><td colSpan={7} style={{ height: "30mm", lineHeight: 1.8 }}>{items.map((t, i) => <div key={i}>○ {t}</div>)}</td></tr>
           <tr><th colSpan={8}>&lt; 참석자 명단 &gt;</th></tr>
           <tr><th style={{ width: "12mm" }}>연번</th><th style={{ width: "22mm" }}>직종</th><th style={{ width: "26mm" }}>성명</th><th>서명</th><th style={{ width: "12mm" }}>연번</th><th style={{ width: "22mm" }}>직종</th><th style={{ width: "26mm" }}>성명</th><th>서명</th></tr>
-          {Array.from({ length: 10 }).map((_, i) => <tr key={i}><td style={{ textAlign: "center", height: "11mm" }}>{i + 1}</td><td>{" "}</td><td>{" "}</td><td>{" "}</td><td style={{ textAlign: "center" }}>{i + 11}</td><td>{" "}</td><td>{" "}</td><td>{" "}</td></tr>)}
+          {Array.from({ length: 10 }).map((_, i) => <tr key={i}><td style={{ textAlign: "center", height: "8.5mm" }}>{i + 1}</td><td>{" "}</td><td>{" "}</td><td>{" "}</td><td style={{ textAlign: "center" }}>{i + 11}</td><td>{" "}</td><td>{" "}</td><td>{" "}</td></tr>)}
         </tbody>
       </table>
     </>
