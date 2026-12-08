@@ -4,7 +4,7 @@
 //   · 본문은 고정(본사 표준). 본사 검토자·승인자 이름/서명은 DB 설정(risk_rule_base)에서 관리(코드에 이름을 적지 않음)
 
 const RR_FIG = "assets/risk-rule-fig1.png";
-const RR_LOGO = "assets/logo-will-vision.png";       // 머릿말: 세로형(심볼+상호) 로고
+const RR_LOGO = "assets/logo-will-vision-full.png";  // 머릿말: 세로형(심볼+꿈을 주는 기업+(주)윌앤비전) 원본 로고
 const RR_LOGO_WIDE = "assets/logo-will-vision2.png"; // 표지 하단: 가로형 로고(원본과 동일)
 const RR_DOCNO = "WILLVI-SH-P-05";
 const RR_LS = "wv_risk_rule_v1";
@@ -28,7 +28,7 @@ const RR_CSS = `
 .rrd .hd td{font-size:10pt}
 .rrd .hd .tt{text-align:center;font-weight:800;font-size:12pt;line-height:1.35}
 .rrd .hd .k{background:#f1f1f1;text-align:center;white-space:nowrap;width:22mm}
-.rrd .hd img{width:24mm;height:17mm;display:block;margin:0 auto}
+.rrd .hd img{height:17mm;width:auto;display:block;margin:0 auto}
 .rrd .ft{position:absolute;right:15mm;bottom:5mm;font-size:8pt;color:#444;border:1px solid #888;padding:1px 10px}
 .rrd .land .ft{right:12mm;bottom:4mm}
 .rrd h2{font-size:12pt;margin:14px 0 4px;font-weight:800}
