@@ -211,9 +211,9 @@ const BannerManageView = ({ currentUser }) => {
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div style={fld}><label style={lbl}>노출 시작일 (선택)</label>
-                  <input className="field-input" type="date" value={editing.startAt ? editing.startAt.slice(0, 10) : ""} onChange={(e) => upd("startAt", e.target.value)} /></div>
+                  <input className="field-input" type="date" min="1920-01-01" max="2100-12-31" value={editing.startAt ? editing.startAt.slice(0, 10) : ""} onChange={(e) => upd("startAt", e.target.value)} /></div>
                 <div style={fld}><label style={lbl}>노출 종료일 (선택)</label>
-                  <input className="field-input" type="date" value={editing.endAt ? editing.endAt.slice(0, 10) : ""} onChange={(e) => upd("endAt", e.target.value)} /></div>
+                  <input className="field-input" type="date" min="1920-01-01" max="2100-12-31" value={editing.endAt ? editing.endAt.slice(0, 10) : ""} onChange={(e) => upd("endAt", e.target.value)} /></div>
               </div>
               <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600, color: "var(--fg-2)", cursor: "pointer" }}>
                 <input type="checkbox" checked={editing.active} onChange={(e) => upd("active", e.target.checked)} /> 지금 바로 노출 (체크 해제 시 숨김)

@@ -1145,7 +1145,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
             </div>
             <div className="field">
               <label className="field-label">사업개시일자(성립일)</label>
-              <input className="field-input" type="date" value={form.사업개시일자}
+              <input className="field-input" type="date" min="1920-01-01" max="2100-12-31" value={form.사업개시일자}
                 onChange={e => update("사업개시일자", e.target.value)} />
             </div>
           </div>

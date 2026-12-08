@@ -274,7 +274,7 @@ function LawCheckEditor({ site, period, canWrite, eduLogs, existing, onBack }) {
       {/* 기본 정보 */}
       <div style={box}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
-          <label style={{ fontSize: 12.5, fontWeight: 700, color: "var(--fg-2)" }}>점검일 *<input type="date" disabled={locked} value={d.checkDate} onChange={e => set({ checkDate: e.target.value })} style={{ ...inp, width: "100%", marginTop: 4 }} /></label>
+          <label style={{ fontSize: 12.5, fontWeight: 700, color: "var(--fg-2)" }}>점검일 *<input type="date" min="1920-01-01" max="2100-12-31" disabled={locked} value={d.checkDate} onChange={e => set({ checkDate: e.target.value })} style={{ ...inp, width: "100%", marginTop: 4 }} /></label>
           <label style={{ fontSize: 12.5, fontWeight: 700, color: "var(--fg-2)" }}>점검자 *<input disabled={locked} value={d.checker} onChange={e => set({ checker: e.target.value })} placeholder="성명" style={{ ...inp, width: "100%", marginTop: 4 }} /></label>
           <label style={{ fontSize: 12.5, fontWeight: 700, color: "var(--fg-2)" }}>점검 방법
             <select disabled={locked} value={d.method} onChange={e => set({ method: e.target.value })} style={{ ...inp, width: "100%", marginTop: 4 }}>
@@ -282,7 +282,7 @@ function LawCheckEditor({ site, period, canWrite, eduLogs, existing, onBack }) {
             </select>
           </label>
           {d.method === "outsourced" && <label style={{ fontSize: 12.5, fontWeight: 700, color: "var(--fg-2)" }}>위탁 기관<input disabled={locked} value={d.agency} onChange={e => set({ agency: e.target.value })} style={{ ...inp, width: "100%", marginTop: 4 }} /></label>}
-          <label style={{ fontSize: 12.5, fontWeight: 700, color: "var(--fg-2)" }}>경영책임자 보고일<input type="date" disabled={locked} value={d.reportDate} onChange={e => set({ reportDate: e.target.value })} style={{ ...inp, width: "100%", marginTop: 4 }} /></label>
+          <label style={{ fontSize: 12.5, fontWeight: 700, color: "var(--fg-2)" }}>경영책임자 보고일<input type="date" min="1920-01-01" max="2100-12-31" disabled={locked} value={d.reportDate} onChange={e => set({ reportDate: e.target.value })} style={{ ...inp, width: "100%", marginTop: 4 }} /></label>
         </div>
         <div style={{ fontSize: 12, color: "var(--fg-3)", marginTop: 8 }}>직접 점검하지 않은 경우(위탁 등)에는 점검이 끝난 뒤 지체 없이 경영책임자가 결과를 보고받아야 합니다.</div>
       </div>
@@ -323,7 +323,7 @@ function LawCheckEditor({ site, period, canWrite, eduLogs, existing, onBack }) {
                   <div style={{ fontSize: 13, fontWeight: 700 }}>{it.t}</div>
                   <input disabled={locked} value={f.action || ""} onChange={e => setIn("fixes", it.n, { action: e.target.value })} placeholder="조치 내용 (예: 안전관리 인력 배치, 예산 추가 편성)" style={{ ...inp, width: "100%" }} />
                   <input disabled={locked} value={f.owner || ""} onChange={e => setIn("fixes", it.n, { owner: e.target.value })} placeholder="담당" style={{ ...inp, width: "100%" }} />
-                  <input type="date" disabled={locked} value={f.due || ""} onChange={e => setIn("fixes", it.n, { due: e.target.value })} style={{ ...inp, width: "100%" }} />
+                  <input type="date" min="1920-01-01" max="2100-12-31" disabled={locked} value={f.due || ""} onChange={e => setIn("fixes", it.n, { due: e.target.value })} style={{ ...inp, width: "100%" }} />
                 </div>
               );
             })}
@@ -365,7 +365,7 @@ function LawCheckEditor({ site, period, canWrite, eduLogs, existing, onBack }) {
                 <div key={it.n} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.6fr) 150px", gap: 8, alignItems: "center" }}>
                   <div style={{ fontSize: 13, fontWeight: 700 }}>{it.t}</div>
                   <input disabled={locked} value={f.action || ""} onChange={e => setIn("eduFixes", it.n, { action: e.target.value })} placeholder="조치 내용 (예: 교육 실시 지시, 교육 예산 확보)" style={{ ...inp, width: "100%" }} />
-                  <input type="date" disabled={locked} value={f.due || ""} onChange={e => setIn("eduFixes", it.n, { due: e.target.value })} style={{ ...inp, width: "100%" }} />
+                  <input type="date" min="1920-01-01" max="2100-12-31" disabled={locked} value={f.due || ""} onChange={e => setIn("eduFixes", it.n, { due: e.target.value })} style={{ ...inp, width: "100%" }} />
                 </div>
               );
             })}
