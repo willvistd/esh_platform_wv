@@ -26,12 +26,19 @@ const Dashboard = ({ role, currentUser, onNav }) => {
   // ─── 본부/사업장 로드 ──────────────────────────────────
   const [hqs, setHQs] = React.useState([]);
   const [sites, setSites] = React.useState([]);
+  const [liveBanners, setLiveBanners] = React.useState([]);
   React.useEffect(() => {
     if (window.WV_API?.getHQs) {
       window.WV_API.getHQs().then(d => setHQs(Array.isArray(d) ? d : [])).catch(() => {});
     }
     if (window.WV_API?.getSites) {
       window.WV_API.getSites().then(d => setSites(Array.isArray(d) ? d : [])).catch(() => {});
+    }
+    if (window.WV_API?.getBanners) {
+      window.WV_API.getBanners().then(list => {
+        const isLive = window.bannerIsLive || (() => false);
+        setLiveBanners((list || []).filter(isLive));
+      }).catch(() => {});
     }
   }, []);
 
@@ -152,10 +159,10 @@ const Dashboard = ({ role, currentUser, onNav }) => {
   return (
     <div className="content dash-page">
       {/* ─── 홈 공지 배너 + 자주 찾는 서비스 (나란히) ─── */}
-      <div className="dash-top">
-        <div className="dash-top-banner">
-          {window.HomeBanner && <HomeBanner onNav={onNav} />}
-        </div>
+      <div className={"dash-top" + (liveBanners.length ? "" : " dash-top-wide")}>
+        {liveBanners.length > 0 && window.HomeBanner && <div className="dash-top-banner">
+          <HomeBanner onNav={onNav} />
+        </div>}
         <div className="dash-svc">
           <div className="dash-svc-hd">자주 찾는 서비스</div>
           <div className="dash-svc-grid">
@@ -398,9 +405,8 @@ const Dashboard = ({ role, currentUser, onNav }) => {
         .dash-top { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 16px; align-items: stretch; margin-bottom: 20px; }
         .dash-top-banner { min-width: 0; display: flex; }
         .dash-top-banner > div { width: 100%; margin-bottom: 0 !important; }
-        /* 배너가 없으면(관리자가 안 올림) 자주 찾는 서비스가 한 줄 전체를 쓰도록 */
-        .dash-top-banner:empty { display: none; }
-        .dash-top:has(.dash-top-banner:empty) { grid-template-columns: 1fr; }
+        /* 배너가 없으면 자주 찾는 서비스가 한 줄 전체를 쓰도록 */
+        .dash-top-wide { grid-template-columns: 1fr; }
         .dash-svc { background: var(--bg-elev); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow); }
         .dash-svc-hd { font-size: 15px; font-weight: 800; margin-bottom: 12px; letter-spacing: -0.01em; }
         .dash-svc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
