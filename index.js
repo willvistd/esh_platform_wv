@@ -4264,23 +4264,23 @@ app.delete('/api/site-budgets/:id', async (req, res) => {
 
 // ── 사업장별 관리감독자 현황 (시행령 제4조 제5호) ──
 //   현장 계정은 담당 사업장만, 열람 전용·임원은 보기만. 엑셀 일괄 등록은 본사급(isSiteMgrLevel).
-const supLight = 'id, "siteId", "siteName", name, phone, jikjong, "hqTeam", "appointedAt", "eduDate", "authNote", "evalDate", "evalResult", note, status, "createdByName", "updatedAt"';
+const supLight = 'id, "siteId", "siteName", name, jikjong, "hqTeam", "appointedAt", "eduDate", "authNote", "evalDate", "evalResult", note, status, "createdByName", "updatedAt"';
 async function supSave(req, b, id) {
   const siteId = parseInt(b.siteId) || null;
   let siteName = String(b.siteName || '').slice(0, 200);
   if (siteId) { const sr = await pool.query('SELECT name FROM sites WHERE id=$1', [siteId]); if (sr.rowCount) siteName = sr.rows[0].name; }
   const now = new Date().toISOString();
-  const vals = [siteId, siteName, String(b.name || '').slice(0,60), String(b.phone || '').slice(0,30), String(b.jikjong || '').slice(0,30),
+  const vals = [siteId, siteName, String(b.name || '').slice(0,60), String(b.jikjong || '').slice(0,30),
     String(b.hqTeam || '').slice(0,60), String(b.appointedAt || '').slice(0,10), String(b.eduDate || '').slice(0,10),
     String(b.authNote || '').slice(0,500), String(b.evalDate || '').slice(0,10), String(b.evalResult || '').slice(0,200), String(b.note || '').slice(0,500)];
   if (id) {
-    const r = await pool.query(`UPDATE site_supervisors SET "siteId"=$1,"siteName"=$2,name=$3,phone=$4,jikjong=$5,"hqTeam"=$6,"appointedAt"=$7,"eduDate"=$8,"authNote"=$9,"evalDate"=$10,"evalResult"=$11,note=$12,"updatedAt"=$13 WHERE id=$14 RETURNING ${supLight}`,
+    const r = await pool.query(`UPDATE site_supervisors SET "siteId"=$1,"siteName"=$2,name=$3,jikjong=$4,"hqTeam"=$5,"appointedAt"=$6,"eduDate"=$7,"authNote"=$8,"evalDate"=$9,"evalResult"=$10,note=$11,"updatedAt"=$12 WHERE id=$13 RETURNING ${supLight}`,
       [...vals, now, id]);
     return r.rows[0];
   }
   const me = await pool.query('SELECT name FROM users WHERE id=$1', [req.session.uid]);
-  const r = await pool.query(`INSERT INTO site_supervisors ("siteId","siteName",name,phone,jikjong,"hqTeam","appointedAt","eduDate","authNote","evalDate","evalResult",note,status,"createdBy","createdByName","createdAt","updatedAt")
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'active',$13,$14,$15,$15) RETURNING ${supLight}`,
+  const r = await pool.query(`INSERT INTO site_supervisors ("siteId","siteName",name,jikjong,"hqTeam","appointedAt","eduDate","authNote","evalDate","evalResult",note,status,"createdBy","createdByName","createdAt","updatedAt")
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'active',$12,$13,$14,$14) RETURNING ${supLight}`,
     [...vals, req.session.uid, (me.rows[0] && me.rows[0].name) || '', now]);
   return r.rows[0];
 }
@@ -4326,7 +4326,7 @@ app.delete('/api/supervisors/:id', async (req, res) => {
     res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-// 엑셀 일괄 등록(본사급): [{siteName,name,phone,jikjong,hqTeam,eduDate}] → 사업장명으로 siteId 매칭
+// 엑셀 일괄 등록(본사급): [{siteName,name,jikjong,hqTeam,eduDate}] → 사업장명으로 siteId 매칭
 app.post('/api/supervisors/bulk', async (req, res) => {
   if (deny(isSiteMgrLevel(req), res, '일괄 등록은 본사 관리자만 가능합니다.')) return;
   try {
@@ -4344,9 +4344,9 @@ app.post('/api/supervisors/bulk', async (req, res) => {
       const sid = byExact.get(norm(r.siteName)) || byLoose.get(loose(r.siteName)) || null;
       if (!sid) { unmatched.push(r.siteName || r.name); continue; }
       const sName = (sites.find(s => s.id === sid) || {}).name || r.siteName;
-      await pool.query(`INSERT INTO site_supervisors ("siteId","siteName",name,phone,jikjong,"hqTeam","eduDate",status,"createdBy","createdByName","createdAt","updatedAt")
-        VALUES ($1,$2,$3,$4,$5,$6,$7,'active',$8,$9,$10,$10)`,
-        [sid, sName, String(r.name||'').slice(0,60), String(r.phone||'').slice(0,30), String(r.jikjong||'').slice(0,30), String(r.hqTeam||'').slice(0,60), String(r.eduDate||'').slice(0,10), req.session.uid, (me.rows[0]&&me.rows[0].name)||'', now]);
+      await pool.query(`INSERT INTO site_supervisors ("siteId","siteName",name,jikjong,"hqTeam","eduDate",status,"createdBy","createdByName","createdAt","updatedAt")
+        VALUES ($1,$2,$3,$4,$5,$6,'active',$7,$8,$9,$9)`,
+        [sid, sName, String(r.name||'').slice(0,60), String(r.jikjong||'').slice(0,30), String(r.hqTeam||'').slice(0,60), String(r.eduDate||'').slice(0,10), req.session.uid, (me.rows[0]&&me.rows[0].name)||'', now]);
       added++;
     }
     res.json({ added, unmatched });
