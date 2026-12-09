@@ -27,6 +27,12 @@ const Dashboard = ({ role, currentUser, onNav }) => {
   const [hqs, setHQs] = React.useState([]);
   const [sites, setSites] = React.useState([]);
   const [liveBanners, setLiveBanners] = React.useState([]);
+  const [bannerReady, setBannerReady] = React.useState(!!window.HomeBanner);
+  React.useEffect(() => {
+    if (window.HomeBanner) { setBannerReady(true); return; }
+    const iv = setInterval(() => { if (window.HomeBanner) { setBannerReady(true); clearInterval(iv); } }, 50);
+    return () => clearInterval(iv);
+  }, []);
   React.useEffect(() => {
     if (window.WV_API?.getHQs) {
       window.WV_API.getHQs().then(d => setHQs(Array.isArray(d) ? d : [])).catch(() => {});
@@ -165,9 +171,9 @@ const Dashboard = ({ role, currentUser, onNav }) => {
   return (
     <div className="content dash-page">
       {/* ─── 홈 공지 배너 + 자주 찾는 서비스 (나란히) ─── */}
-      <div className={"dash-top" + (liveBanners.length ? (liveBanners.some(b => b.imageUrl) ? " dash-top-img" : "") : " dash-top-wide")}>
-        {liveBanners.length > 0 && <div className="dash-top-banner">
-          <HomeBanner onNav={onNav} banners={liveBanners} />
+      <div className={"dash-top" + (liveBanners.length && bannerReady ? (liveBanners.some(b => b.imageUrl) ? " dash-top-img" : "") : " dash-top-wide")}>
+        {liveBanners.length > 0 && bannerReady && window.HomeBanner && <div className="dash-top-banner">
+          {React.createElement(window.HomeBanner, { onNav: onNav, banners: liveBanners })}
         </div>}
         <div className="dash-svc">
           <div className="dash-svc-hd">자주 찾는 서비스</div>
