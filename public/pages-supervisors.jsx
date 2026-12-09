@@ -217,7 +217,9 @@ function SupervisorBulkModal({ sites, onClose, onDone }) {
     };
     reader.readAsArrayBuffer(file);
   };
-  const matched = (rows || []).filter(r => r.matched);
+  const matchedCount = (rows || []).filter(r => r.matched).length;
+  const hqCount = (rows || []).filter(r => !r.matched).length;
+  const totalValid = (rows || []).filter(r => r.name).length;
   const submit = async () => {
     setBusy(true); setErr("");
     try {
@@ -237,20 +239,20 @@ function SupervisorBulkModal({ sites, onClose, onDone }) {
         <div style={{ padding: "0 20px 10px", overflowY: "auto", flex: 1 }}>
           {!result && (
             <div style={{ fontSize: 12.5, color: "#92400e", background: "#fffbeb", borderRadius: 8, padding: "8px 12px", margin: "6px 0 10px", lineHeight: 1.6 }}>
-              엑셀에 <b>성명 · 부서(사업장) · 교육일자</b> 열이 있으면 됩니다. 사업장 이름으로 자동 연결됩니다. 이름이 안 맞는 사업장은 건너뜁니다. (본사 사람이 섞여 있으면 미리 걸러서 올려 주세요)
+              엑셀에 <b>성명 · 부서(사업장) · 교육일자</b> 열이 있으면 됩니다. 사업장 이름으로 자동 연결되고, 본사 부서(사업장 매칭 안 됨)도 부서명 그대로 등록됩니다.
             </div>
           )}
           {!rows && !result && <input type="file" accept=".xlsx,.xls" onChange={e => { const f = e.target.files && e.target.files[0]; if (f) onFile(f); }} />}
           {err && <div style={{ color: "#b91c1c", fontSize: 13, margin: "8px 0" }}>{err}</div>}
           {rows && !result && (
             <>
-              <div style={{ fontSize: 13, margin: "8px 0" }}>읽은 행 <b>{rows.length}</b>명 · 사업장 연결됨 <b style={{ color: "#15803d" }}>{matched.length}</b>명 · 연결 안 됨 <b style={{ color: "#b45309" }}>{rows.length - matched.length}</b>명(건너뜀)</div>
+              <div style={{ fontSize: 13, margin: "8px 0" }}>읽은 행 <b>{rows.length}</b>명 · 사업장 연결 <b style={{ color: "#15803d" }}>{matchedCount}</b>명{hqCount > 0 && <> · 본사/부서 <b style={{ color: "#2563eb" }}>{hqCount}</b>명(부서명으로 등록)</>}</div>
               <div style={{ maxHeight: 320, overflowY: "auto", border: "1px solid var(--line)", borderRadius: 8 }}>
                 <table style={{ width: "100%", borderCollapse: "collapse" }}>
                   <thead><tr style={{ background: "var(--bg-sunk)" }}>{["연결", "성명", "사업장", "교육일자"].map((h, i) => <th key={i} style={{ ...td, textAlign: "left", fontWeight: 700 }}>{h}</th>)}</tr></thead>
                   <tbody>{rows.map((r, i) => (
-                    <tr key={i} style={{ background: r.matched ? "transparent" : "rgba(245,158,11,.1)" }}>
-                      <td style={td}>{r.matched ? "✓" : "✕"}</td><td style={td}>{r.name}</td><td style={td}>{r.siteName}</td><td style={td}>{r.eduDate}</td>
+                    <tr key={i} style={{ background: r.matched ? "transparent" : "rgba(37,99,235,.06)" }}>
+                      <td style={td}>{r.matched ? "✓" : <span style={{ color: "#2563eb" }}>본사</span>}</td><td style={td}>{r.name}</td><td style={td}>{r.siteName}</td><td style={td}>{r.eduDate}</td>
                     </tr>
                   ))}</tbody>
                 </table>
@@ -260,7 +262,7 @@ function SupervisorBulkModal({ sites, onClose, onDone }) {
           {result && (
             <div style={{ padding: "14px 4px", fontSize: 14 }}>
               <div style={{ fontWeight: 700, color: "#15803d", marginBottom: 6 }}>{result.added}명을 등록했습니다.{result.skipped > 0 && ` (이미 등록된 ${result.skipped}명은 건너뜀)`}</div>
-              {result.unmatched && result.unmatched.length > 0 && <div style={{ fontSize: 13, color: "#b45309" }}>사업장 이름을 못 찾아 건너뛴 {result.unmatched.length}명: {result.unmatched.slice(0, 20).join(", ")}{result.unmatched.length > 20 ? " 외" : ""}</div>}
+              {result.unmatched && result.unmatched.length > 0 && <div style={{ fontSize: 13, color: "#2563eb" }}>사업장 매칭 없이 부서명으로 등록된 {result.unmatched.length}명: {[...new Set(result.unmatched)].slice(0, 10).join(", ")}{[...new Set(result.unmatched)].length > 10 ? " 외" : ""}</div>}
             </div>
           )}
         </div>
@@ -268,7 +270,7 @@ function SupervisorBulkModal({ sites, onClose, onDone }) {
           {result ? <button className="btn btn-primary" onClick={onDone}>완료</button>
             : <>
                 <button className="btn btn-secondary" onClick={onClose} disabled={busy}>취소</button>
-                {rows && <button className="btn btn-primary" onClick={submit} disabled={busy || matched.length === 0}>{busy ? "등록 중..." : `${matched.length}명 등록하기`}</button>}
+                {rows && <button className="btn btn-primary" onClick={submit} disabled={busy || totalValid === 0}>{busy ? "등록 중..." : `${totalValid}명 등록하기`}</button>}
               </>}
         </div>
       </div>
