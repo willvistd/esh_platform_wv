@@ -145,40 +145,42 @@ function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
       : <span style={{ fontSize: 11, fontWeight: 800, color: "#1d4ed8", background: "rgba(59,130,246,0.12)", border: "1px solid rgba(59,130,246,0.3)", borderRadius: 999, padding: "2px 9px" }}>본사 제공</span>
   );
 
-  const Card = ({ d }) => (
-    <button
-      onClick={() => openDoc(d)}
-      style={{
-        textAlign: "left", cursor: "pointer", width: "100%",
-        background: "var(--bg-elev)", border: "1px solid var(--line)", borderRadius: "var(--r-md)",
-        padding: "16px 18px", boxShadow: "var(--shadow)", display: "flex", gap: 14, alignItems: "flex-start",
-      }}>
-      <div style={{ flexShrink: 0, width: 40, height: 40, borderRadius: 10, display: "grid", placeItems: "center",
-        background: d.owner === "site" ? "rgba(245,158,11,0.12)" : "rgba(59,130,246,0.1)",
-        color: d.owner === "site" ? "#b45309" : "#1d4ed8" }}>
-        <Icon name={d.icon} size={20} />
+  const siteDocs = docs.filter(d => d.owner === "site");
+  const hqDocs = docs.filter(d => d.owner === "hq");
+
+  const Card2 = ({ d, accent }) => (
+    <button onClick={() => openDoc(d)}
+      style={{ textAlign: "left", cursor: "pointer", width: "100%", background: "var(--bg-elev)",
+        border: "1px solid var(--line)", borderLeft: `4px solid ${accent}`, borderRadius: 10,
+        padding: "12px 14px", display: "flex", gap: 10, alignItems: "center", transition: "box-shadow .15s" }}
+      onMouseEnter={e => e.currentTarget.style.boxShadow = "0 4px 14px rgba(0,0,0,.08)"}
+      onMouseLeave={e => e.currentTarget.style.boxShadow = "none"}>
+      <div style={{ flexShrink: 0, width: 32, height: 32, borderRadius: 8, display: "grid", placeItems: "center",
+        background: accent === "#b45309" ? "rgba(180,83,9,.1)" : "rgba(29,78,216,.1)", color: accent, fontSize: 11, fontWeight: 900 }}>
+        {d.no.replace("3.3.","")}
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 4 }}>
-          <span style={{ fontWeight: 700, fontSize: 15 }}>{d.name}</span>
-          <OwnerBadge owner={d.owner} />
-          {d.fileUrl && <span style={{ fontSize: 11, fontWeight: 800, color: "#15803d", background: "rgba(22,163,74,.12)", borderRadius: 999, padding: "2px 9px" }}>자료 있음</span>}
-          {d.cycle && <span style={{ fontSize: 11, color: "var(--fg-3)", background: "var(--bg-sunk)", border: "1px solid var(--line)", borderRadius: 999, padding: "2px 8px" }}>{d.cycle}</span>}
+        <div style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {d.short}
         </div>
-        <div style={{ fontSize: 12.5, color: "var(--fg-3)", lineHeight: 1.5 }}>{d.desc}</div>
       </div>
-      <Icon name="chevron-right" size={16} style={{ color: "var(--fg-4)", flexShrink: 0, marginTop: 10 }} />
+      <div style={{ display: "flex", gap: 5, alignItems: "center", flexShrink: 0 }}>
+        {d.fileUrl && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#15803d", background: "rgba(22,163,74,.1)", borderRadius: 999, padding: "2px 7px" }}>자료</span>}
+        {d.cycle && <span style={{ fontSize: 10.5, color: "var(--fg-3)", background: "var(--bg-sunk)", borderRadius: 999, padding: "2px 7px" }}>{d.cycle}</span>}
+      </div>
+      <Icon name="chevron-right" size={14} style={{ color: "var(--fg-4)", flexShrink: 0 }} />
     </button>
   );
 
-  const Section = ({ title, hint, list }) => (
-    <div style={{ marginBottom: 26 }}>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 10 }}>
-        <h2 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>{title}</h2>
-        <span style={{ fontSize: 12, color: "var(--fg-4)" }}>{hint}</span>
+  const GroupCard = ({ title, accent, icon, items }) => (
+    <div style={{ background: "var(--bg-elev)", border: "1px solid var(--line)", borderRadius: 14, overflow: "hidden", boxShadow: "var(--shadow)" }}>
+      <div style={{ background: accent, color: "#fff", padding: "14px 18px", display: "flex", alignItems: "center", gap: 10 }}>
+        <Icon name={icon} size={18} />
+        <span style={{ fontWeight: 800, fontSize: 15 }}>{title}</span>
+        <span style={{ marginLeft: "auto", fontSize: 12, opacity: .8 }}>{items.length}건</span>
       </div>
-      <div style={{ display: "grid", gap: 10 }}>
-        {list.map(d => <Card key={d.id} d={d} />)}
+      <div style={{ padding: 10, display: "grid", gap: 6 }}>
+        {items.map(d => <Card2 key={d.id} d={d} accent={accent} />)}
       </div>
     </div>
   );
@@ -186,14 +188,17 @@ function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
   const inp = { width: "100%", padding: "9px 11px", border: "1px solid var(--line)", borderRadius: 8, fontSize: 13.5, background: "var(--bg)", color: "var(--fg-1)", boxSizing: "border-box" };
 
   return (
-    <div className="content" style={{ maxWidth: 820 }}>
+    <div className="content" style={{ maxWidth: 860 }}>
       <h1 className="content-title">중대재해처벌법 대응</h1>
-      <p className="meta" style={{ marginTop: 4, marginBottom: 22 }}>
-        중대재해처벌법 대응 서류를 한 화면에서 모아 봅니다. <b>작성 필요</b> 서류는 사업장에서 직접 작성하고, <b>본사 제공</b> 서류는 본사 자료를 확인하세요.
-        {canEdit && <span style={{ color: "var(--fg-4)" }}> · 서류를 누르면 설명을 수정할 수 있습니다.</span>}
+      <p className="meta" style={{ marginTop: 4, marginBottom: 20, fontSize: 13.5, lineHeight: 1.6 }}>
+        시행령 제4조·제5조 항목별 대응 서류입니다. 항목을 눌러 작성하거나 본사 자료를 확인하세요.
+        {canEdit && <span style={{ color: "var(--fg-4)" }}> · 항목을 눌러 설명을 수정할 수 있습니다.</span>}
       </p>
 
-      <Section title="중대재해처벌법 대응 서류" hint="시행령 제4조 항목별 · 누르면 개별 화면으로 이동합니다" list={docs} />
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16 }}>
+        <GroupCard title="사업장 작성 서류" accent="#b45309" icon="edit-3" items={siteDocs} />
+        <GroupCard title="본사 제공 서류" accent="#1d4ed8" icon="briefcase" items={hqDocs} />
+      </div>
 
       {current && (
         <div onClick={() => setSel(null)}
