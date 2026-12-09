@@ -6,6 +6,12 @@
 
 const svNorm = (s) => String(s || "").replace(/\s+/g, "").toLowerCase();
 const svCorpStrip = (s) => s.replace(/㈜/g, "(주)").replace(/\(주\)|주식회사/g, "");
+const SV_HQ_ALIAS = { "광주지사": "윌앤비전 광주사업본부", "부산지사": "윌앤비전 부산사업본부", "대구지사": "윌앤비전 대구사업본부", "대전지사": "윌앤비전 대전사업본부",
+  "hr본부": "윌앤비전 HR사업본부", "crm본부": "윌앤비전 CRM사업본부", "fm본부": "윌앤비전 FM사업본부", "fm사업부문": "윌앤비전 FM사업본부",
+  "hr": "윌앤비전 HR사업본부", "crm": "윌앤비전 CRM사업본부", "fm": "윌앤비전 FM사업본부",
+  "hr사업본부": "윌앤비전 HR사업본부", "crm사업본부": "윌앤비전 CRM사업본부", "fm사업본부": "윌앤비전 FM사업본부",
+  "광주사업본부": "윌앤비전 광주사업본부", "부산사업본부": "윌앤비전 부산사업본부", "대구사업본부": "윌앤비전 대구사업본부", "대전사업본부": "윌앤비전 대전사업본부",
+  "공항사업본부": "윌앤비전 공항사업본부", "물류사업본부": "윌앤비전 물류사업본부" };
 // 엑셀 날짜(일련번호 또는 문자열) → YYYY-MM-DD
 const svExcelDate = (v) => {
   if (v == null || v === "") return "";
@@ -207,19 +213,46 @@ function SupervisorBulkModal({ sites, onClose, onDone }) {
         const siteLoose = new Set(sites.map(s => norm(s.사업장명 || s.name)));
         const siteCorp = new Set(sites.map(s => corp(s.사업장명 || s.name)));
         const siteCorpArr = sites.map(s => corp(s.사업장명 || s.name)).filter(Boolean);
+        const tryMatch = (sn) => {
+          const ex = svNorm(sn), lo = norm(sn), co = corp(sn);
+          if (siteExact.has(ex) || siteLoose.has(lo) || siteCorp.has(co)) return true;
+          if (co.length >= 3 && siteCorpArr.some(d => d.includes(co) || co.includes(d))) return true;
+          return false;
+        };
         parsed.forEach(p => {
-          const ex = svNorm(p.siteName), lo = norm(p.siteName), co = corp(p.siteName);
-          p.matched = siteExact.has(ex) || siteLoose.has(lo) || siteCorp.has(co)
-            || (co.length >= 3 && siteCorpArr.some(d => d.includes(co) || co.includes(d)));
+          p.matched = tryMatch(p.siteName);
+          if (!p.matched) {
+            const alias = SV_HQ_ALIAS[svNorm(p.siteName)] || SV_HQ_ALIAS[svNorm(p.siteName).replace(/\d+팀.*$/, "").replace(/운영팀$/, "")];
+            if (alias && tryMatch(alias)) { p.siteName = alias; p.matched = true; }
+          }
         });
         setRows(parsed);
       } catch (ex) { setErr("엑셀을 읽지 못했습니다: " + (ex.message || ex)); }
     };
     reader.readAsArrayBuffer(file);
   };
+  const [editIdx, setEditIdx] = React.useState(-1);
   const matchedCount = (rows || []).filter(r => r.matched).length;
   const hqCount = (rows || []).filter(r => !r.matched).length;
   const totalValid = (rows || []).filter(r => r.name).length;
+  const rematching = React.useRef(null);
+  const updateSiteName = (idx, val) => {
+    const nr = [...rows]; nr[idx] = { ...nr[idx], siteName: val };
+    setRows(nr);
+    clearTimeout(rematching.current);
+    rematching.current = setTimeout(() => {
+      const norm = (n) => svNorm(n).replace(/\([^)]*\)/g, "");
+      const corp = (n) => svCorpStrip(norm(n));
+      const siteExact = new Set(sites.map(s => svNorm(s.사업장명 || s.name)));
+      const siteLoose = new Set(sites.map(s => norm(s.사업장명 || s.name)));
+      const siteCorp = new Set(sites.map(s => corp(s.사업장명 || s.name)));
+      const siteCorpArr = sites.map(s => corp(s.사업장명 || s.name)).filter(Boolean);
+      const tryM = (sn) => { const ex = svNorm(sn), lo = norm(sn), co = corp(sn); return siteExact.has(ex) || siteLoose.has(lo) || siteCorp.has(co) || (co.length >= 3 && siteCorpArr.some(d => d.includes(co) || co.includes(d))); };
+      const r = nr[idx]; r.matched = tryM(r.siteName);
+      if (!r.matched) { const alias = SV_HQ_ALIAS[svNorm(r.siteName)] || SV_HQ_ALIAS[svNorm(r.siteName).replace(/\d+팀.*$/, "").replace(/운영팀$/, "")]; if (alias && tryM(alias)) { r.siteName = alias; r.matched = true; } }
+      setRows([...nr]);
+    }, 300);
+  };
   const submit = async () => {
     setBusy(true); setErr("");
     try {
@@ -252,7 +285,12 @@ function SupervisorBulkModal({ sites, onClose, onDone }) {
                   <thead><tr style={{ background: "var(--bg-sunk)" }}>{["연결", "성명", "사업장", "교육일자"].map((h, i) => <th key={i} style={{ ...td, textAlign: "left", fontWeight: 700 }}>{h}</th>)}</tr></thead>
                   <tbody>{rows.map((r, i) => (
                     <tr key={i} style={{ background: r.matched ? "transparent" : "rgba(37,99,235,.06)" }}>
-                      <td style={td}>{r.matched ? "✓" : <span style={{ color: "#2563eb" }}>본사</span>}</td><td style={td}>{r.name}</td><td style={td}>{r.siteName}</td><td style={td}>{r.eduDate}</td>
+                      <td style={td}>{r.matched ? "✓" : <span style={{ color: "#2563eb" }}>본사</span>}</td><td style={td}>{r.name}</td>
+                      <td style={td}>{editIdx === i
+                        ? <input value={r.siteName} onChange={e => updateSiteName(i, e.target.value)} onBlur={() => setEditIdx(-1)} onKeyDown={e => { if (e.key === "Enter") setEditIdx(-1); }} autoFocus style={{ width: "100%", fontSize: 12.5, padding: "2px 4px", border: "1px solid var(--accent)", borderRadius: 4, outline: "none" }} />
+                        : <span onClick={() => setEditIdx(i)} style={{ cursor: "pointer", borderBottom: "1px dashed var(--fg-4, #aaa)" }} title="클릭하여 수정">{r.siteName}</span>
+                      }</td>
+                      <td style={td}>{r.eduDate}</td>
                     </tr>
                   ))}</tbody>
                 </table>

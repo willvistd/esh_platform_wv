@@ -4339,23 +4339,34 @@ app.post('/api/supervisors/bulk', async (req, res) => {
     const norm = (n) => String(n || '').replace(/\s+/g, '').toLowerCase();
     const loose = (n) => norm(n).replace(/\([^)]*\)/g, '');
     const corpStrip = (n) => loose(n).replace(/㈜/g, '(주)').replace(/\(주\)|주식회사/g, '');
+    const hqAlias = { '광주지사':'윌앤비전광주사업본부','부산지사':'윌앤비전부산사업본부','대구지사':'윌앤비전대구사업본부','대전지사':'윌앤비전대전사업본부',
+      'hr본부':'윌앤비전hr사업본부','crm본부':'윌앤비전crm사업본부','fm본부':'윌앤비전fm사업본부','fm사업부문':'윌앤비전fm사업본부',
+      'hr':'윌앤비전hr사업본부','crm':'윌앤비전crm사업본부','fm':'윌앤비전fm사업본부',
+      'hr사업본부':'윌앤비전hr사업본부','crm사업본부':'윌앤비전crm사업본부','fm사업본부':'윌앤비전fm사업본부',
+      '광주사업본부':'윌앤비전광주사업본부','부산사업본부':'윌앤비전부산사업본부','대구사업본부':'윌앤비전대구사업본부','대전사업본부':'윌앤비전대전사업본부',
+      '공항사업본부':'윌앤비전공항사업본부','물류사업본부':'윌앤비전물류사업본부' };
     const byExact = new Map(), byLoose = new Map(), byCorp = new Map();
     sites.forEach(s => { byExact.set(norm(s.name), s.id); const l = loose(s.name); if (!byLoose.has(l)) byLoose.set(l, s.id); const c = corpStrip(s.name); if (c && !byCorp.has(c)) byCorp.set(c, s.id); });
     const corpArr = [...byCorp.entries()];
+    const hqs = (await pool.query('SELECT id, name FROM hq')).rows;
+    const hqByNorm = new Map(); hqs.forEach(h => hqByNorm.set(norm(h.name), h));
     const existing = (await pool.query('SELECT "siteId", name FROM site_supervisors')).rows;
     const existKey = new Set(existing.map(e => norm(e.siteId + '|' + e.name)));
     const me = await pool.query('SELECT name FROM users WHERE id=$1', [req.session.uid]);
     const now = new Date().toISOString();
     let added = 0, skipped = 0; const unmatched = [];
     for (const r of list) {
-      let sid = byExact.get(norm(r.siteName)) || byLoose.get(loose(r.siteName)) || byCorp.get(corpStrip(r.siteName)) || null;
-      if (!sid) { const c = corpStrip(r.siteName); if (c.length >= 3) { const hit = corpArr.find(([d]) => d.includes(c) || c.includes(d)); if (hit) sid = hit[1]; } }
+      const sn = r.siteName;
+      let sid = byExact.get(norm(sn)) || byLoose.get(loose(sn)) || byCorp.get(corpStrip(sn)) || null;
+      if (!sid) { const c = corpStrip(sn); if (c.length >= 3) { const hit = corpArr.find(([d]) => d.includes(c) || c.includes(d)); if (hit) sid = hit[1]; } }
+      let resolvedName = sn;
+      if (!sid) { const ak = hqAlias[norm(sn)] || hqAlias[norm(sn).replace(/\d+팀.*$/, '').replace(/운영팀$/, '')]; if (ak) { sid = byExact.get(ak) || byLoose.get(ak) || null; if (!sid) { const hq = hqByNorm.get(ak); resolvedName = hq ? hq.name : sn; } } }
       const pName = String(r.name||'').trim().slice(0,60);
       const dupKey = norm((sid || 'hq') + '|' + pName);
       if (existKey.has(dupKey)) { skipped++; continue; }
       existKey.add(dupKey);
-      const sName = sid ? ((sites.find(s => s.id === sid) || {}).name || r.siteName) : String(r.siteName||'').trim();
-      if (!sid) unmatched.push(r.siteName || r.name);
+      const sName = sid ? ((sites.find(s => s.id === sid) || {}).name || sn) : String(resolvedName||sn||'').trim();
+      if (!sid) unmatched.push(sName);
       await pool.query(`INSERT INTO site_supervisors ("siteId","siteName",name,jikjong,"hqTeam","eduDate",status,"createdBy","createdByName","createdAt","updatedAt")
         VALUES ($1,$2,$3,$4,$5,$6,'active',$7,$8,$9,$9)`,
         [sid, sName, pName, String(r.jikjong||'').slice(0,30), String(r.hqTeam||'').slice(0,60), String(r.eduDate||'').slice(0,10), req.session.uid, (me.rows[0]&&me.rows[0].name)||'', now]);
