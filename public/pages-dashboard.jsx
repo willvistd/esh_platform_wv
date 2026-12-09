@@ -36,8 +36,14 @@ const Dashboard = ({ role, currentUser, onNav }) => {
     }
     if (window.WV_API?.getBanners) {
       window.WV_API.getBanners().then(list => {
-        const isLive = window.bannerIsLive || (() => false);
-        setLiveBanners((list || []).filter(isLive));
+        const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })();
+        const live = (list || []).filter(b => {
+          if (!b || !b.active) return false;
+          if (b.startAt && String(b.startAt).slice(0,10) > today) return false;
+          if (b.endAt && String(b.endAt).slice(0,10) < today) return false;
+          return true;
+        });
+        setLiveBanners(live);
       }).catch(() => {});
     }
   }, []);
@@ -161,7 +167,7 @@ const Dashboard = ({ role, currentUser, onNav }) => {
       {/* ─── 홈 공지 배너 + 자주 찾는 서비스 (나란히) ─── */}
       <div className={"dash-top" + (liveBanners.length ? "" : " dash-top-wide")}>
         {liveBanners.length > 0 && window.HomeBanner && <div className="dash-top-banner">
-          <HomeBanner onNav={onNav} />
+          <HomeBanner onNav={onNav} banners={liveBanners} />
         </div>}
         <div className="dash-svc">
           <div className="dash-svc-hd">자주 찾는 서비스</div>
