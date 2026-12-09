@@ -166,7 +166,7 @@ const Dashboard = ({ role, currentUser, onNav }) => {
     <div className="content dash-page">
       {/* ─── 홈 공지 배너 + 자주 찾는 서비스 (나란히) ─── */}
       <div className={"dash-top" + (liveBanners.length ? "" : " dash-top-wide")}>
-        {liveBanners.length > 0 && window.HomeBanner && <div className="dash-top-banner">
+        {liveBanners.length > 0 && <div className="dash-top-banner">
           <HomeBanner onNav={onNav} banners={liveBanners} />
         </div>}
         <div className="dash-svc">
