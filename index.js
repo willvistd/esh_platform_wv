@@ -4338,13 +4338,16 @@ app.post('/api/supervisors/bulk', async (req, res) => {
     const sites = (await pool.query('SELECT id, name FROM sites')).rows;
     const norm = (n) => String(n || '').replace(/\s+/g, '').toLowerCase();
     const loose = (n) => norm(n).replace(/\([^)]*\)/g, '');
-    const byExact = new Map(), byLoose = new Map();
-    sites.forEach(s => { byExact.set(norm(s.name), s.id); const l = loose(s.name); if (!byLoose.has(l)) byLoose.set(l, s.id); });
+    const corpStrip = (n) => loose(n).replace(/㈜/g, '(주)').replace(/\(주\)|주식회사/g, '');
+    const byExact = new Map(), byLoose = new Map(), byCorp = new Map();
+    sites.forEach(s => { byExact.set(norm(s.name), s.id); const l = loose(s.name); if (!byLoose.has(l)) byLoose.set(l, s.id); const c = corpStrip(s.name); if (c && !byCorp.has(c)) byCorp.set(c, s.id); });
+    const corpArr = [...byCorp.entries()];
     const me = await pool.query('SELECT name FROM users WHERE id=$1', [req.session.uid]);
     const now = new Date().toISOString();
     let added = 0; const unmatched = [];
     for (const r of list) {
-      const sid = byExact.get(norm(r.siteName)) || byLoose.get(loose(r.siteName)) || null;
+      let sid = byExact.get(norm(r.siteName)) || byLoose.get(loose(r.siteName)) || byCorp.get(corpStrip(r.siteName)) || null;
+      if (!sid) { const c = corpStrip(r.siteName); if (c.length >= 3) { const hit = corpArr.find(([d]) => d.includes(c) || c.includes(d)); if (hit) sid = hit[1]; } }
       if (!sid) { unmatched.push(r.siteName || r.name); continue; }
       const sName = (sites.find(s => s.id === sid) || {}).name || r.siteName;
       await pool.query(`INSERT INTO site_supervisors ("siteId","siteName",name,jikjong,"hqTeam","eduDate",status,"createdBy","createdByName","createdAt","updatedAt")
