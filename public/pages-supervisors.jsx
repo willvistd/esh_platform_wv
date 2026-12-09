@@ -259,7 +259,7 @@ function SupervisorBulkModal({ sites, onClose, onDone }) {
           )}
           {result && (
             <div style={{ padding: "14px 4px", fontSize: 14 }}>
-              <div style={{ fontWeight: 700, color: "#15803d", marginBottom: 6 }}>{result.added}명을 등록했습니다.</div>
+              <div style={{ fontWeight: 700, color: "#15803d", marginBottom: 6 }}>{result.added}명을 등록했습니다.{result.skipped > 0 && ` (이미 등록된 ${result.skipped}명은 건너뜀)`}</div>
               {result.unmatched && result.unmatched.length > 0 && <div style={{ fontSize: 13, color: "#b45309" }}>사업장 이름을 못 찾아 건너뛴 {result.unmatched.length}명: {result.unmatched.slice(0, 20).join(", ")}{result.unmatched.length > 20 ? " 외" : ""}</div>}
             </div>
           )}
