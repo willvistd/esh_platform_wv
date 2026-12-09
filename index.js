@@ -4350,11 +4350,12 @@ app.post('/api/supervisors/bulk', async (req, res) => {
     for (const r of list) {
       let sid = byExact.get(norm(r.siteName)) || byLoose.get(loose(r.siteName)) || byCorp.get(corpStrip(r.siteName)) || null;
       if (!sid) { const c = corpStrip(r.siteName); if (c.length >= 3) { const hit = corpArr.find(([d]) => d.includes(c) || c.includes(d)); if (hit) sid = hit[1]; } }
-      if (!sid) { unmatched.push(r.siteName || r.name); continue; }
       const pName = String(r.name||'').trim().slice(0,60);
-      if (existKey.has(norm(sid + '|' + pName))) { skipped++; continue; }
-      existKey.add(norm(sid + '|' + pName));
-      const sName = (sites.find(s => s.id === sid) || {}).name || r.siteName;
+      const dupKey = norm((sid || 'hq') + '|' + pName);
+      if (existKey.has(dupKey)) { skipped++; continue; }
+      existKey.add(dupKey);
+      const sName = sid ? ((sites.find(s => s.id === sid) || {}).name || r.siteName) : String(r.siteName||'').trim();
+      if (!sid) unmatched.push(r.siteName || r.name);
       await pool.query(`INSERT INTO site_supervisors ("siteId","siteName",name,jikjong,"hqTeam","eduDate",status,"createdBy","createdByName","createdAt","updatedAt")
         VALUES ($1,$2,$3,$4,$5,$6,'active',$7,$8,$9,$9)`,
         [sid, sName, pName, String(r.jikjong||'').slice(0,30), String(r.hqTeam||'').slice(0,60), String(r.eduDate||'').slice(0,10), req.session.uid, (me.rows[0]&&me.rows[0].name)||'', now]);
