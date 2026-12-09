@@ -165,7 +165,7 @@ const Dashboard = ({ role, currentUser, onNav }) => {
   return (
     <div className="content dash-page">
       {/* ─── 홈 공지 배너 + 자주 찾는 서비스 (나란히) ─── */}
-      <div className={"dash-top" + (liveBanners.length ? "" : " dash-top-wide")}>
+      <div className={"dash-top" + (liveBanners.length ? (liveBanners.some(b => b.imageUrl) ? " dash-top-img" : "") : " dash-top-wide")}>
         {liveBanners.length > 0 && <div className="dash-top-banner">
           <HomeBanner onNav={onNav} banners={liveBanners} />
         </div>}
@@ -413,6 +413,9 @@ const Dashboard = ({ role, currentUser, onNav }) => {
         .dash-top-banner > div { width: 100%; margin-bottom: 0 !important; }
         /* 배너가 없으면 자주 찾는 서비스가 한 줄 전체를 쓰도록 */
         .dash-top-wide { grid-template-columns: 1fr; }
+        /* 이미지 배너면 세로 배치(배너 전체 폭, 아래 서비스) */
+        .dash-top-img { grid-template-columns: 1fr; }
+        .dash-top-img .dash-svc-grid { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
         .dash-svc { background: var(--bg-elev); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow); }
         .dash-svc-hd { font-size: 15px; font-weight: 800; margin-bottom: 12px; letter-spacing: -0.01em; }
         .dash-svc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
