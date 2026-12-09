@@ -4342,20 +4342,25 @@ app.post('/api/supervisors/bulk', async (req, res) => {
     const byExact = new Map(), byLoose = new Map(), byCorp = new Map();
     sites.forEach(s => { byExact.set(norm(s.name), s.id); const l = loose(s.name); if (!byLoose.has(l)) byLoose.set(l, s.id); const c = corpStrip(s.name); if (c && !byCorp.has(c)) byCorp.set(c, s.id); });
     const corpArr = [...byCorp.entries()];
+    const existing = (await pool.query('SELECT "siteId", name FROM site_supervisors')).rows;
+    const existKey = new Set(existing.map(e => norm(e.siteId + '|' + e.name)));
     const me = await pool.query('SELECT name FROM users WHERE id=$1', [req.session.uid]);
     const now = new Date().toISOString();
-    let added = 0; const unmatched = [];
+    let added = 0, skipped = 0; const unmatched = [];
     for (const r of list) {
       let sid = byExact.get(norm(r.siteName)) || byLoose.get(loose(r.siteName)) || byCorp.get(corpStrip(r.siteName)) || null;
       if (!sid) { const c = corpStrip(r.siteName); if (c.length >= 3) { const hit = corpArr.find(([d]) => d.includes(c) || c.includes(d)); if (hit) sid = hit[1]; } }
       if (!sid) { unmatched.push(r.siteName || r.name); continue; }
+      const pName = String(r.name||'').trim().slice(0,60);
+      if (existKey.has(norm(sid + '|' + pName))) { skipped++; continue; }
+      existKey.add(norm(sid + '|' + pName));
       const sName = (sites.find(s => s.id === sid) || {}).name || r.siteName;
       await pool.query(`INSERT INTO site_supervisors ("siteId","siteName",name,jikjong,"hqTeam","eduDate",status,"createdBy","createdByName","createdAt","updatedAt")
         VALUES ($1,$2,$3,$4,$5,$6,'active',$7,$8,$9,$9)`,
-        [sid, sName, String(r.name||'').slice(0,60), String(r.jikjong||'').slice(0,30), String(r.hqTeam||'').slice(0,60), String(r.eduDate||'').slice(0,10), req.session.uid, (me.rows[0]&&me.rows[0].name)||'', now]);
+        [sid, sName, pName, String(r.jikjong||'').slice(0,30), String(r.hqTeam||'').slice(0,60), String(r.eduDate||'').slice(0,10), req.session.uid, (me.rows[0]&&me.rows[0].name)||'', now]);
       added++;
     }
-    res.json({ added, unmatched });
+    res.json({ added, skipped, unmatched });
   } catch (e) { console.error('POST /api/supervisors/bulk', e.message); res.status(500).json({ error: e.message }); }
 });
 
