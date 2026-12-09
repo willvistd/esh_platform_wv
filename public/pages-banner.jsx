@@ -54,34 +54,31 @@ const HomeBanner = ({ onNav, banners: bannersProp }) => {
   return (
     <div style={{
       position: "relative", borderRadius: 14, overflow: "hidden", marginBottom: 18,
-      background: hasImg ? "#000" : bannerBg(b.color), color: hasImg ? "#fff" : ink,
-      minHeight: 150,
+      background: hasImg ? "#f5f5f5" : bannerBg(b.color), color: hasImg ? "#fff" : ink,
+      minHeight: hasImg ? 0 : 150,
       border: "1px solid rgba(0,0,0,.05)",
       boxShadow: "0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.05)",
-    }}>
-      {hasImg && <img src={b.imageUrl} alt="" style={{
-        position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover",
-      }} />}
-      <div
-        onClick={() => clickable && onNav && onNav({ name: b.linkRoute })}
-        style={{
-          position: "relative", padding: "26px 30px", display: "flex", flexDirection: "column", gap: 10,
-          cursor: clickable ? "pointer" : "default", minHeight: 150, justifyContent: "flex-end",
-          background: hasImg ? "linear-gradient(0deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,.15) 50%,transparent 100%)" : "none",
+      cursor: clickable ? "pointer" : "default",
+    }}
+      onClick={() => clickable && onNav && onNav({ name: b.linkRoute })}>
+      {hasImg ? (
+        <img src={b.imageUrl} alt={b.title || ""} style={{
+          display: "block", width: "100%", height: "auto",
+        }} />
+      ) : (
+        <div style={{
+          padding: "26px 30px", display: "flex", flexDirection: "column", gap: 10,
+          minHeight: 150, justifyContent: "center",
         }}>
-        <div style={{ fontSize: 16, fontWeight: 800, letterSpacing: "-.3px",
-          textShadow: hasImg ? "0 1px 4px rgba(0,0,0,.5)" : "none" }}>{b.title || "(제목 없음)"}</div>
-        {b.body && <div style={{ fontSize: 13, opacity: .92, lineHeight: 1.6, whiteSpace: "pre-wrap",
-          textShadow: hasImg ? "0 1px 3px rgba(0,0,0,.5)" : "none" }}>{b.body}</div>}
-        {clickable && (
-          <span style={{ alignSelf: "flex-start", marginTop: 4,
-            background: hasImg ? "rgba(255,255,255,.9)" : ink,
-            color: hasImg ? "#1a1a1a" : "#fff",
-            fontWeight: 800, fontSize: 12, padding: "7px 14px", borderRadius: 999 }}>
-            {b.linkLabel || "자세히 보기"} ›
-          </span>
-        )}
-      </div>
+          <div style={{ fontSize: 16, fontWeight: 800, letterSpacing: "-.3px" }}>{b.title || "(제목 없음)"}</div>
+          {b.body && <div style={{ fontSize: 13, opacity: .86, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{b.body}</div>}
+          {clickable && (
+            <span style={{ alignSelf: "flex-start", marginTop: 4, background: ink, color: "#fff", fontWeight: 800, fontSize: 12, padding: "7px 14px", borderRadius: 999 }}>
+              {b.linkLabel || "자세히 보기"} ›
+            </span>
+          )}
+        </div>
+      )}
       {banners.length > 1 && (
         <>
           <div style={{ position: "absolute", left: 30, bottom: 14, display: "flex", gap: 6 }}>
@@ -223,23 +220,21 @@ const BannerManageView = ({ currentUser }) => {
             </div>
             <div className="modal-bd" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               {/* 미리보기 */}
-              <div style={{ borderRadius: 12, overflow: "hidden", position: "relative",
-                background: hasImg ? "#000" : bannerBg(editing.color),
-                color: hasImg ? "#fff" : bannerInk(editing.color),
-                minHeight: 120, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-                {hasImg && <img src={editing.imageUrl} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />}
-                <div style={{ position: "relative", padding: "18px 20px", gap: 6, display: "flex", flexDirection: "column",
-                  background: hasImg ? "linear-gradient(0deg,rgba(0,0,0,.55) 0%,transparent 100%)" : "none" }}>
-                  <div style={{ fontSize: 15, fontWeight: 800,
-                    textShadow: hasImg ? "0 1px 4px rgba(0,0,0,.5)" : "none" }}>{editing.title || "(제목 미리보기)"}</div>
-                  {editing.body && <div style={{ fontSize: 12.5, opacity: .86, whiteSpace: "pre-wrap",
-                    textShadow: hasImg ? "0 1px 3px rgba(0,0,0,.5)" : "none" }}>{editing.body}</div>}
+              {hasImg ? (
+                <div style={{ borderRadius: 12, overflow: "hidden" }}>
+                  <img src={editing.imageUrl} alt="" style={{ display: "block", width: "100%", height: "auto" }} />
+                </div>
+              ) : (
+                <div style={{ borderRadius: 12, overflow: "hidden",
+                  background: bannerBg(editing.color), color: bannerInk(editing.color),
+                  minHeight: 92, display: "flex", flexDirection: "column", justifyContent: "center", padding: "18px 20px", gap: 6 }}>
+                  <div style={{ fontSize: 15, fontWeight: 800 }}>{editing.title || "(제목 미리보기)"}</div>
+                  {editing.body && <div style={{ fontSize: 12.5, opacity: .86, whiteSpace: "pre-wrap" }}>{editing.body}</div>}
                   {editing.linkRoute && <span style={{ alignSelf: "flex-start", marginTop: 2,
-                    background: hasImg ? "rgba(255,255,255,.9)" : bannerInk(editing.color),
-                    color: hasImg ? "#1a1a1a" : "#fff",
+                    background: bannerInk(editing.color), color: "#fff",
                     fontWeight: 800, fontSize: 11.5, padding: "5px 12px", borderRadius: 999 }}>{editing.linkLabel || "자세히 보기"} ›</span>}
                 </div>
-              </div>
+              )}
 
               {/* 이미지 업로드 */}
               <div style={fld}>
