@@ -91,6 +91,7 @@ window.WV_TOPNAV_CHILDREN = {
     { id: "industrial-accident", label: "산업재해현황" },
     { id: "field-inspection", label: "현장점검보고서" },
     { id: "tool-org-chart", label: "안전보건 조직도" },
+    { id: "supervisors", label: "관리감독자 선임현황" },
     { id: "manage-sites", label: "사업장 정보 관리" },
   ],
   "grp-sd": [
@@ -450,6 +451,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     "legal-ai": (allowNew("legal-ai", allow("legal-checker")) && vis("legal-ai")) && { id: "legal-ai", label: lbl("legal-ai", "AI에게 질문하기"), go: () => onNav({ name: "legal-checker", tab: "ai" }), on: route.name === "legal-checker" && route.tab === "ai" },
     "legal-qa": (["admin", "safety", "ceo", "hs_chief", "manager"].includes(role) && allowNew("legal-qa", allow("legal-checker")) && vis("legal-qa")) && { id: "legal-qa", label: lbl("legal-qa", "질의회시 DB"), go: () => onNav({ name: "legal-checker", tab: "qa" }), on: route.name === "legal-checker" && route.tab === "qa" },
     "tool-org-chart": (allow("tool-org-chart") && vis("tool-org-chart")) && { id: "tool-org-chart", label: lbl("tool-org-chart", "안전보건 조직도"), go: () => onNav({ name: "tool-org-chart" }), on: on("tool-org-chart") },
+    "supervisors": (allowNew("supervisors", allow("submissions")) && vis("supervisors")) && { id: "supervisors", label: lbl("supervisors", "관리감독자 선임현황"), go: () => onNav({ name: "supervisors" }), on: on("supervisors") },
     "industrial-accident": (allowNew("industrial-accident", ["admin", "ceo", "hs_chief", "safety"].includes(role)) && vis("industrial-accident")) && { id: "industrial-accident", label: lbl("industrial-accident", "산업재해현황"), go: () => onNav({ name: "industrial-accident" }), on: on("industrial-accident") },
     "serious-disaster": (allowNew("serious-disaster", true) && vis("serious-disaster")) && { id: "serious-disaster", label: lbl("serious-disaster", "중대재해처벌법 대응 서류"), go: () => onNav({ name: "serious-disaster" }), on: on("serious-disaster") },
     "manage-categories": (allow("manage-categories") && vis("manage-categories")) && { id: "manage-categories", label: lbl("manage-categories", "카테고리 관리"), go: () => onNav({ name: "manage-categories" }), on: on("manage-categories") },
