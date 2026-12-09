@@ -1,7 +1,7 @@
 // 윌앤비전 - 사업장별 관리감독자 현황 (중대재해처벌법 시행령 제4조 제5호: 권한 부여와 평가)
-//   · 사업장마다 선임된 관리감독자를 등록(성명·휴대폰·직종·선임일·관리감독자교육 이수일)
+//   · 사업장마다 선임된 관리감독자를 등록(성명·직종·선임일·관리감독자교육 이수일)
 //   · 제5호 평가: 권한 부여 내용 · 평가일 · 평가 결과 기록
-//   · 엑셀 일괄 등록(본사급): 관리감독자 교육 명단 등에서 성명·휴대폰·사업장·교육일자를 읽어 사업장명으로 매칭
+//   · 엑셀 일괄 등록(본사급): 관리감독자 교육 명단 등에서 성명·사업장·교육일자를 읽어 사업장명으로 매칭
 //   · API: /api/supervisors (현장 계정은 담당 사업장만, 열람 전용·임원은 보기만)
 
 const svNorm = (s) => String(s || "").replace(/\s+/g, "").toLowerCase();
@@ -42,7 +42,7 @@ function SupervisorsView({ onNav, currentUser }) {
 
   const filtered = rows.filter(r => {
     if (siteFilter && String(r.siteId) !== String(siteFilter)) return false;
-    if (q) { const k = svNorm(q); if (!svNorm(r.name).includes(k) && !svNorm(r.siteName).includes(k) && !String(r.phone || "").includes(q)) return false; }
+    if (q) { const k = svNorm(q); if (!svNorm(r.name).includes(k) && !svNorm(r.siteName).includes(k)) return false; }
     return true;
   });
   const siteCount = new Set(rows.map(r => r.siteId)).size;
@@ -76,7 +76,7 @@ function SupervisorsView({ onNav, currentUser }) {
           <option value="">사업장 전체</option>
           {sites.map(s => <option key={s.id} value={s.id}>{s.사업장명 || s.name}</option>)}
         </select>
-        <input placeholder="성명·사업장·전화 검색" value={q} onChange={e => setQ(e.target.value)} style={{ padding: "7px 10px", border: "1px solid var(--line)", borderRadius: 8, minWidth: 200, background: "var(--bg-elev)", color: "var(--fg)" }} />
+        <input placeholder="성명·사업장 검색" value={q} onChange={e => setQ(e.target.value)} style={{ padding: "7px 10px", border: "1px solid var(--line)", borderRadius: 8, minWidth: 200, background: "var(--bg-elev)", color: "var(--fg)" }} />
       </div>
 
       <div className="card" style={{ padding: 0, overflow: "auto" }}>
@@ -85,14 +85,13 @@ function SupervisorsView({ onNav, currentUser }) {
           : (
             <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 920 }}>
               <thead><tr style={{ background: "var(--bg-sunk)" }}>
-                {["사업장", "성명", "휴대폰", "직종", "선임일", "관리감독자교육 이수일", "권한부여", "최근 평가", ""].map((h, i) => <th key={i} style={th}>{h}</th>)}
+                {["사업장", "성명", "직종", "선임일", "관리감독자교육 이수일", "권한부여", "최근 평가", ""].map((h, i) => <th key={i} style={th}>{h}</th>)}
               </tr></thead>
               <tbody>
                 {filtered.map(r => (
                   <tr key={r.id}>
                     <td style={{ ...td, fontWeight: 600 }}>{r.siteName}{r.hqTeam ? <div style={{ fontSize: 11, color: "var(--fg-3)" }}>{r.hqTeam}</div> : null}</td>
                     <td style={td}>{r.name}</td>
-                    <td style={{ ...td, whiteSpace: "nowrap" }}>{r.phone || ""}</td>
                     <td style={td}>{r.jikjong || ""}</td>
                     <td style={{ ...td, whiteSpace: "nowrap" }}>{r.appointedAt || <span style={{ color: "var(--fg-4)" }}>미입력</span>}</td>
                     <td style={{ ...td, whiteSpace: "nowrap" }}>{r.eduDate || <span style={{ color: "var(--fg-4)" }}>미입력</span>}</td>
@@ -117,7 +116,7 @@ function SupervisorsView({ onNav, currentUser }) {
 
 function SupervisorEditor({ sup, sites, canWrite, onClose, onSaved }) {
   const [f, setF] = React.useState(() => ({
-    siteId: (sup && sup.siteId) || "", name: (sup && sup.name) || "", phone: (sup && sup.phone) || "", jikjong: (sup && sup.jikjong) || "",
+    siteId: (sup && sup.siteId) || "", name: (sup && sup.name) || "", jikjong: (sup && sup.jikjong) || "",
     hqTeam: (sup && sup.hqTeam) || "", appointedAt: (sup && sup.appointedAt) || "", eduDate: (sup && sup.eduDate) || "",
     authNote: (sup && sup.authNote) || "", evalDate: (sup && sup.evalDate) || "", evalResult: (sup && sup.evalResult) || "", note: (sup && sup.note) || "",
   }));
@@ -152,7 +151,6 @@ function SupervisorEditor({ sup, sites, canWrite, onClose, onSaved }) {
           </select>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
             <div><label style={lbl}>성명 *</label><input style={inp} value={f.name} disabled={locked} onChange={e => set("name", e.target.value)} /></div>
-            <div><label style={lbl}>휴대폰</label><input style={inp} value={f.phone} disabled={locked} onChange={e => set("phone", e.target.value)} placeholder="010-0000-0000" /></div>
             <div><label style={lbl}>직종</label><input style={inp} value={f.jikjong} disabled={locked} onChange={e => set("jikjong", e.target.value)} placeholder="현장직 / 사무직 등" /></div>
             <div><label style={lbl}>본부·팀 (참고)</label><input style={inp} value={f.hqTeam} disabled={locked} onChange={e => set("hqTeam", e.target.value)} /></div>
             <div><label style={lbl}>관리감독자 선임일</label><input type="date" min="1920-01-01" max="2100-12-31" style={inp} value={f.appointedAt} disabled={locked} onChange={e => set("appointedAt", e.target.value)} /></div>
@@ -177,7 +175,7 @@ function SupervisorEditor({ sup, sites, canWrite, onClose, onSaved }) {
   );
 }
 
-// 엑셀 일괄 등록: 성명·휴대폰·부서(=사업장)·과정5(본부팀)·교육일자 열을 읽음
+// 엑셀 일괄 등록: 성명·부서(=사업장)·과정5(본부팀)·교육일자 열을 읽음
 function SupervisorBulkModal({ sites, onClose, onDone }) {
   const [rows, setRows] = React.useState(null);
   const [err, setErr] = React.useState("");
@@ -195,7 +193,6 @@ function SupervisorBulkModal({ sites, onClose, onDone }) {
         const raw = window.XLSX.utils.sheet_to_json(ws, { defval: "" });
         const parsed = raw.map(r => ({
           name: String(pick(r, "성명", "이름") || "").trim(),
-          phone: String(pick(r, "휴대폰", "핸드폰", "연락처") || "").trim(),
           siteName: String(pick(r, "부서", "사업장") || "").trim(),
           hqTeam: String(pick(r, "과정", "본부", "팀") || "").trim(),
           jikjong: String(pick(r, "사무직", "직종", "직군") || "").trim(),
@@ -232,7 +229,7 @@ function SupervisorBulkModal({ sites, onClose, onDone }) {
         <div style={{ padding: "0 20px 10px", overflowY: "auto", flex: 1 }}>
           {!result && (
             <div style={{ fontSize: 12.5, color: "#92400e", background: "#fffbeb", borderRadius: 8, padding: "8px 12px", margin: "6px 0 10px", lineHeight: 1.6 }}>
-              엑셀에 <b>성명 · 휴대폰 · 부서(사업장) · 교육일자</b> 열이 있으면 됩니다. 사업장 이름으로 자동 연결됩니다. 이름이 안 맞는 사업장은 건너뜁니다. (본사 사람이 섞여 있으면 미리 걸러서 올려 주세요)
+              엑셀에 <b>성명 · 부서(사업장) · 교육일자</b> 열이 있으면 됩니다. 사업장 이름으로 자동 연결됩니다. 이름이 안 맞는 사업장은 건너뜁니다. (본사 사람이 섞여 있으면 미리 걸러서 올려 주세요)
             </div>
           )}
           {!rows && !result && <input type="file" accept=".xlsx,.xls" onChange={e => { const f = e.target.files && e.target.files[0]; if (f) onFile(f); }} />}
@@ -242,10 +239,10 @@ function SupervisorBulkModal({ sites, onClose, onDone }) {
               <div style={{ fontSize: 13, margin: "8px 0" }}>읽은 행 <b>{rows.length}</b>명 · 사업장 연결됨 <b style={{ color: "#15803d" }}>{matched.length}</b>명 · 연결 안 됨 <b style={{ color: "#b45309" }}>{rows.length - matched.length}</b>명(건너뜀)</div>
               <div style={{ maxHeight: 320, overflowY: "auto", border: "1px solid var(--line)", borderRadius: 8 }}>
                 <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                  <thead><tr style={{ background: "var(--bg-sunk)" }}>{["연결", "성명", "휴대폰", "사업장", "교육일자"].map((h, i) => <th key={i} style={{ ...td, textAlign: "left", fontWeight: 700 }}>{h}</th>)}</tr></thead>
+                  <thead><tr style={{ background: "var(--bg-sunk)" }}>{["연결", "성명", "사업장", "교육일자"].map((h, i) => <th key={i} style={{ ...td, textAlign: "left", fontWeight: 700 }}>{h}</th>)}</tr></thead>
                   <tbody>{rows.map((r, i) => (
                     <tr key={i} style={{ background: r.matched ? "transparent" : "rgba(245,158,11,.1)" }}>
-                      <td style={td}>{r.matched ? "✓" : "✕"}</td><td style={td}>{r.name}</td><td style={td}>{r.phone}</td><td style={td}>{r.siteName}</td><td style={td}>{r.eduDate}</td>
+                      <td style={td}>{r.matched ? "✓" : "✕"}</td><td style={td}>{r.name}</td><td style={td}>{r.siteName}</td><td style={td}>{r.eduDate}</td>
                     </tr>
                   ))}</tbody>
                 </table>
