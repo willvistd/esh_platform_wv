@@ -5,6 +5,7 @@
 //   · API: /api/supervisors (현장 계정은 담당 사업장만, 열람 전용·임원은 보기만)
 
 const svNorm = (s) => String(s || "").replace(/\s+/g, "").toLowerCase();
+const svCorpStrip = (s) => s.replace(/㈜/g, "(주)").replace(/\(주\)|주식회사/g, "");
 // 엑셀 날짜(일련번호 또는 문자열) → YYYY-MM-DD
 const svExcelDate = (v) => {
   if (v == null || v === "") return "";
@@ -199,11 +200,18 @@ function SupervisorBulkModal({ sites, onClose, onDone }) {
           eduDate: svExcelDate(pick(r, "교육일자", "교육일", "이수일")),
         })).filter(x => x.name && x.siteName);
         if (!parsed.length) { setErr("성명과 사업장(부서) 열을 찾지 못했습니다. 열 제목을 확인해 주세요."); return; }
-        // 사업장 매칭 미리 표시
+        // 사업장 매칭: 정확 → 괄호 제거 → 법인격 표기(㈜/(주)/주식회사) 통일 → 한쪽이 다른쪽을 포함
         const norm = (n) => svNorm(n).replace(/\([^)]*\)/g, "");
-        const siteSet = new Set(sites.map(s => norm(s.사업장명 || s.name)));
+        const corp = (n) => svCorpStrip(norm(n));
         const siteExact = new Set(sites.map(s => svNorm(s.사업장명 || s.name)));
-        parsed.forEach(p => { p.matched = siteExact.has(svNorm(p.siteName)) || siteSet.has(norm(p.siteName)); });
+        const siteLoose = new Set(sites.map(s => norm(s.사업장명 || s.name)));
+        const siteCorp = new Set(sites.map(s => corp(s.사업장명 || s.name)));
+        const siteCorpArr = sites.map(s => corp(s.사업장명 || s.name)).filter(Boolean);
+        parsed.forEach(p => {
+          const ex = svNorm(p.siteName), lo = norm(p.siteName), co = corp(p.siteName);
+          p.matched = siteExact.has(ex) || siteLoose.has(lo) || siteCorp.has(co)
+            || (co.length >= 3 && siteCorpArr.some(d => d.includes(co) || co.includes(d)));
+        });
         setRows(parsed);
       } catch (ex) { setErr("엑셀을 읽지 못했습니다: " + (ex.message || ex)); }
     };
