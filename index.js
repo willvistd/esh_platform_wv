@@ -3198,6 +3198,9 @@ app.put('/api/org-charts/:scope', async (req, res) => {
 app.get('/api/hq', async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM hq ORDER BY "sortOrder", id');
+    if (result.rows.length === 0) {
+      console.warn('[HQ] 본부 테이블이 비어 있음 — 시드 데이터를 확인하세요');
+    }
     res.json({ hq: result.rows });
   } catch (e) {
     console.error('GET /api/hq 오류:', e);

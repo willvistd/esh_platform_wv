@@ -121,11 +121,14 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
 
   // 사업장 + 본부 + 사용자 목록 로드 (사용자는 담당자 선택용)
   const reloadAll = React.useCallback(() => {
-    Promise.all([
+    Promise.allSettled([
       window.WV_API.getSites(),
       window.WV_API.getHQs(),
       window.WV_API.getUsers ? window.WV_API.getUsers() : Promise.resolve([]),
-    ]).then(([siteData, hqData, userData]) => {
+    ]).then(([siteRes, hqRes, userRes]) => {
+      const siteData = siteRes.status === "fulfilled" ? siteRes.value : null;
+      const hqData = hqRes.status === "fulfilled" ? hqRes.value : null;
+      const userData = userRes.status === "fulfilled" ? userRes.value : null;
       const allSites = Array.isArray(siteData) ? siteData : [];
       const allHQs = Array.isArray(hqData) ? hqData : [];
       const allUsers = Array.isArray(userData) ? userData : (userData?.users || []);
@@ -135,11 +138,19 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
       const filteredSites = userIsSiteAgent
         ? (window.WV_PERMS?.filterSitesByAssignment(allSites, currentUser, allHQs) || [])
         : (window.WV_PERMS?.filterSitesForUser(allSites, currentUser, allHQs) || allSites);
-      setSites(filteredSites);
-      setHQs(filteredHQs);
-      setUsers(allUsers);
+      if (siteData !== null) setSites(filteredSites);
+      if (hqData !== null) setHQs(filteredHQs);
+      if (userData !== null) setUsers(allUsers);
       setLoading(false);
-    }).catch(() => setLoading(false));
+      // 본부 로드 실패 시 1회 재시도
+      if (hqRes.status === "rejected") {
+        window.WV_API._hqCache = null;
+        window.WV_API.getHQs().then(retry => {
+          const retryHQs = Array.isArray(retry) ? retry : [];
+          setHQs(window.WV_PERMS?.filterHQsForUser(retryHQs, currentUser) || retryHQs);
+        }).catch(() => {});
+      }
+    });
   }, [currentUser, userIsSiteAgent]);
 
   React.useEffect(() => { reloadAll(); }, [reloadAll]);

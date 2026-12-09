@@ -401,12 +401,23 @@ const api = {
     return data;
   },
   // ── HQ (본부) ──
+  _hqCache: null,
+  _hqAt: 0,
   async getHQs() {
-    const res = await fetch(ENDPOINTS.hq);
-    const data = await res.json();
+    const now = Date.now();
+    if (!this._hqCache || now - this._hqAt > 20000) {
+      this._hqAt = now;
+      this._hqCache = fetch(ENDPOINTS.hq).then(r => {
+        if (!r.ok) throw new Error('HQ 로드 실패 (' + r.status + ')');
+        return r.json();
+      }).catch(e => { this._hqCache = null; throw e; });
+    }
+    let data;
+    try { data = await this._hqCache; } catch (e) { this._hqCache = null; throw e; }
     return data.hq || [];
   },
   async addHQ(hq) {
+    this._hqCache = null;
     const res = await fetch(ENDPOINTS.hq, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -415,6 +426,7 @@ const api = {
     return await res.json();
   },
   async updateHQ(id, hq) {
+    this._hqCache = null;
     const res = await fetch(`${ENDPOINTS.hq}/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -423,6 +435,7 @@ const api = {
     return await res.json();
   },
   async deleteHQ(id) {
+    this._hqCache = null;
     const res = await fetch(`${ENDPOINTS.hq}/${id}`, { method: "DELETE" });
     return await res.json();
   },
