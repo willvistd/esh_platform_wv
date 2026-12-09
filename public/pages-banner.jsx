@@ -10,11 +10,24 @@ const BANNER_COLORS = {
 };
 const BANNER_LINKS = [
   ["", "없음 (클릭해도 이동 안 함)"],
-  ["submissions", "이행사항 제출"],
-  ["serious-disaster", "중대재해처벌법 대응"],
+  ["submissions", "이행사항 제출현황"],
+  ["serious-disaster", "중대재해처벌법 대응 서류"],
+  ["sd-intro", "중대재해처벌법이란?"],
+  ["risk-assessment", "위험성평가"],
+  ["risk-guide", "위험성평가란?"],
+  ["risk-rule", "위험성평가 규정 작성·출력"],
+  ["education-log-list", "안전보건교육 · 교육일지 조회"],
+  ["education-log-new", "안전보건교육 · 교육일지 작성"],
+  ["drill-report", "반기 대응훈련 보고서"],
+  ["law-check", "관계법령 이행여부 점검"],
+  ["supervisors", "관리감독자 현황"],
+  ["site-budget", "안전보건예산 편성표"],
   ["industrial-accident", "산업재해 관리"],
+  ["accident-cases", "사고 사례 전파"],
   ["safety-board", "안전보건게시판"],
   ["legal-checker", "법적의무 자동판정"],
+  ["manage-sites", "사업장 정보 관리"],
+  ["__custom__", "직접 입력"],
 ];
 const bannerBg = (c) => (BANNER_COLORS[c] || BANNER_COLORS.blue).bg;
 const bannerInk = (c) => (BANNER_COLORS[c] || BANNER_COLORS.blue).ink;
@@ -196,7 +209,7 @@ const BannerManageView = ({ currentUser }) => {
                       : <span className="chip"><span className="chip-dot" /> {b.active ? "기간 아님" : "숨김"}</span>}
                   </div>
                   <div className="meta" style={{ marginTop: 4, fontSize: 12 }}>
-                    {b.linkRoute ? `클릭 시 이동: ${(BANNER_LINKS.find(x => x[0] === b.linkRoute) || [,"설정됨"])[1]}` : "링크 없음"}
+                    {b.linkRoute ? `클릭 시 이동: ${(BANNER_LINKS.find(x => x[0] === b.linkRoute && x[0] !== "__custom__") || [,b.linkRoute])[1]}` : "링크 없음"}
                     {" · "}기간: {b.startAt ? b.startAt.slice(0, 10) : "제한없음"} ~ {b.endAt ? b.endAt.slice(0, 10) : "제한없음"}
                     {" · "}순서: {b.sortOrder}
                   </div>
@@ -278,9 +291,15 @@ const BannerManageView = ({ currentUser }) => {
                 <input className="field-input" type="number" value={editing.sortOrder} onChange={(e) => upd("sortOrder", e.target.value)} /></div>}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div style={fld}><label style={lbl}>클릭 시 이동</label>
-                  <select className="field-input" value={editing.linkRoute} onChange={(e) => upd("linkRoute", e.target.value)}>
+                  <select className="field-input" value={BANNER_LINKS.some(([v]) => v === editing.linkRoute) ? editing.linkRoute : (editing.linkRoute ? "__custom__" : "")} onChange={(e) => {
+                    if (e.target.value === "__custom__") upd("linkRoute", editing.linkRoute || "dashboard");
+                    else upd("linkRoute", e.target.value);
+                  }}>
                     {BANNER_LINKS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-                  </select></div>
+                  </select>
+                  {editing.linkRoute && !BANNER_LINKS.some(([v]) => v === editing.linkRoute && v !== "__custom__") && (
+                    <input className="field-input" style={{ marginTop: 5 }} value={editing.linkRoute === "__custom__" ? "" : editing.linkRoute} onChange={(e) => upd("linkRoute", e.target.value)} placeholder="화면 이름 입력 (예: dashboard)" />
+                  )}</div>
                 <div style={fld}><label style={lbl}>버튼 문구 (선택)</label>
                   <input className="field-input" value={editing.linkLabel} onChange={(e) => upd("linkLabel", e.target.value)} placeholder="예: 자세히 보기" disabled={!editing.linkRoute} /></div>
               </div>
