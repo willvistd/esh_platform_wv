@@ -677,7 +677,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
         ? { id: x.id, label: x.label, go: x.go, on: x.on || route.name === "drill-report" || route.name === "sd-hazard",
             items: docs.map((d) => ({ label: d.short, go: () => (d.nav ? onNav(d.nav) : onNav({ name: "serious-disaster", doc: d.id })), on: false })) }
         : { id: x.id, label: x.label, go: x.go, on: x.on, direct: true, items: [] });
-      return Mega("sd", lbl("grp-sd", "중대재해처벌법 대응"), { sections: secs, topGo: () => onNav({ name: "serious-disaster" }) });
+      return Mega("sd", lbl("grp-sd", "중대재해처벌법 대응"), { sections: secs });
     },
     "grp-data": () => DataGroup(lbl("grp-data", "안전보건자료실")),
     "grp-law": () => Group("law", lbl("grp-law", "법령"), gLaw),
