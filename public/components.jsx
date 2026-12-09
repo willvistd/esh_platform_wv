@@ -605,7 +605,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     ? Mega(key, title, { sections: flatSections(items) })
     : null;
   // 하위메뉴를 가진 단일 카테고리를 상단 메뉴로(예: 위험성평가) — 왼쪽에 그 하위메뉴 목록
-  const CatGroup = (key, title, cat) => {
+  const CatGroup = (key, title, cat, extra) => {
     if (!cat) return null;
     const subs = getSubs(cat);
     const dg = taxGroups(cat);
@@ -624,7 +624,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     });
     // 다른 메뉴에서 이 메뉴로 옮겨온 기능 항목
     const moved = fixedFor("pcat:" + cat.id).map((x) => ({ id: "fx-" + x.id, label: x.label, go: x.go, on: x.on, direct: true, items: [] }));
-    return Mega(key, title, { sections: [...secs, ...moved], on: catOn(cat) });
+    return Mega(key, title, { sections: [...secs, ...moved], on: catOn(cat), ...(extra || {}) });
   };
   // '안전보건 자료': 왼쪽에 카테고리 목록, 오른쪽에 선택한 카테고리의 하위메뉴
   const DataGroup = (title) => {
@@ -648,7 +648,10 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const promoMenu = (c) => {
     const subs = getSubs(c);
     const title = lbl("pcat:" + c.id, c.name);
-    if ((subs && subs.length) || fixedFor("pcat:" + c.id).length) return CatGroup("pc-" + c.id, title, c);
+    if ((subs && subs.length) || fixedFor("pcat:" + c.id).length) {
+      const extra = c.name.includes("위험성평가") ? { topGo: () => onNav({ name: "risk-guide" }) } : {};
+      return CatGroup("pc-" + c.id, title, c, extra);
+    }
     return <a className={"tn-item" + (catOn(c) ? " on" : "")} onClick={() => { goCat(c); setOpen(null); }}>{title}</a>;
   };
 
@@ -677,7 +680,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
         ? { id: x.id, label: x.label, go: x.go, on: x.on || route.name === "drill-report" || route.name === "sd-hazard",
             items: docs.map((d) => ({ label: d.short, go: () => (d.nav ? onNav(d.nav) : onNav({ name: "serious-disaster", doc: d.id })), on: false })) }
         : { id: x.id, label: x.label, go: x.go, on: x.on, direct: true, items: [] });
-      return Mega("sd", lbl("grp-sd", "중대재해처벌법 대응"), { sections: secs });
+      return Mega("sd", lbl("grp-sd", "중대재해처벌법 대응"), { sections: secs, topGo: () => onNav({ name: "sd-intro" }) });
     },
     "grp-data": () => DataGroup(lbl("grp-data", "안전보건자료실")),
     "grp-law": () => Group("law", lbl("grp-law", "법령"), gLaw),
