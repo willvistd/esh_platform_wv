@@ -49,20 +49,35 @@ const HomeBanner = ({ onNav, banners: bannersProp }) => {
   const go = (n) => setI(((n % banners.length) + banners.length) % banners.length);
   const clickable = !!b.linkRoute;
   const ink = bannerInk(b.color);
+  const hasImg = !!(b.imageUrl);
+
   return (
     <div style={{
       position: "relative", borderRadius: 14, overflow: "hidden", marginBottom: 18,
-      background: bannerBg(b.color), color: ink, minHeight: 150,
+      background: hasImg ? "#000" : bannerBg(b.color), color: hasImg ? "#fff" : ink,
+      minHeight: 150,
       border: "1px solid rgba(0,0,0,.05)",
       boxShadow: "0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.05)",
     }}>
+      {hasImg && <img src={b.imageUrl} alt="" style={{
+        position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover",
+      }} />}
       <div
         onClick={() => clickable && onNav && onNav({ name: b.linkRoute })}
-        style={{ padding: "26px 30px", display: "flex", flexDirection: "column", gap: 10, cursor: clickable ? "pointer" : "default", minHeight: 150, justifyContent: "center" }}>
-        <div style={{ fontSize: 16, fontWeight: 800, letterSpacing: "-.3px" }}>{b.title || "(제목 없음)"}</div>
-        {b.body && <div style={{ fontSize: 13, opacity: .86, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{b.body}</div>}
+        style={{
+          position: "relative", padding: "26px 30px", display: "flex", flexDirection: "column", gap: 10,
+          cursor: clickable ? "pointer" : "default", minHeight: 150, justifyContent: "flex-end",
+          background: hasImg ? "linear-gradient(0deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,.15) 50%,transparent 100%)" : "none",
+        }}>
+        <div style={{ fontSize: 16, fontWeight: 800, letterSpacing: "-.3px",
+          textShadow: hasImg ? "0 1px 4px rgba(0,0,0,.5)" : "none" }}>{b.title || "(제목 없음)"}</div>
+        {b.body && <div style={{ fontSize: 13, opacity: .92, lineHeight: 1.6, whiteSpace: "pre-wrap",
+          textShadow: hasImg ? "0 1px 3px rgba(0,0,0,.5)" : "none" }}>{b.body}</div>}
         {clickable && (
-          <span style={{ alignSelf: "flex-start", marginTop: 4, background: ink, color: "#fff", fontWeight: 800, fontSize: 12, padding: "7px 14px", borderRadius: 999 }}>
+          <span style={{ alignSelf: "flex-start", marginTop: 4,
+            background: hasImg ? "rgba(255,255,255,.9)" : ink,
+            color: hasImg ? "#1a1a1a" : "#fff",
+            fontWeight: 800, fontSize: 12, padding: "7px 14px", borderRadius: 999 }}>
             {b.linkLabel || "자세히 보기"} ›
           </span>
         )}
@@ -72,28 +87,30 @@ const HomeBanner = ({ onNav, banners: bannersProp }) => {
           <div style={{ position: "absolute", left: 30, bottom: 14, display: "flex", gap: 6 }}>
             {banners.map((_, k) => (
               <button key={k} onClick={() => go(k)} aria-label={(k + 1) + "번 배너"}
-                style={{ width: k === idx ? 20 : 8, height: 8, borderRadius: 999, border: "none", cursor: "pointer", padding: 0, background: ink, opacity: k === idx ? 1 : .3 }} />
+                style={{ width: k === idx ? 20 : 8, height: 8, borderRadius: 999, border: "none", cursor: "pointer", padding: 0, background: hasImg ? "#fff" : ink, opacity: k === idx ? 1 : .3 }} />
             ))}
           </div>
           <div style={{ position: "absolute", right: 14, bottom: 11, display: "flex", gap: 6 }}>
-            <button onClick={() => go(idx - 1)} aria-label="이전" style={{ ...bnavBtn, color: ink }}>‹</button>
-            <button onClick={() => go(idx + 1)} aria-label="다음" style={{ ...bnavBtn, color: ink }}>›</button>
+            <button onClick={() => go(idx - 1)} aria-label="이전" style={{ ...bnavBtn, color: hasImg ? "#fff" : ink, background: hasImg ? "rgba(255,255,255,.2)" : "rgba(0,0,0,.08)" }}>‹</button>
+            <button onClick={() => go(idx + 1)} aria-label="다음" style={{ ...bnavBtn, color: hasImg ? "#fff" : ink, background: hasImg ? "rgba(255,255,255,.2)" : "rgba(0,0,0,.08)" }}>›</button>
           </div>
         </>
       )}
     </div>
   );
 };
-const bnavBtn = { width: 28, height: 28, borderRadius: 8, border: "none", background: "rgba(0,0,0,.08)", fontSize: 14, cursor: "pointer" };
+const bnavBtn = { width: 28, height: 28, borderRadius: 8, border: "none", fontSize: 14, cursor: "pointer" };
 
 // ─── 관리자: 홈 배너 관리 ───
-const emptyBanner = () => ({ title: "", body: "", color: "blue", linkRoute: "", linkLabel: "", startAt: "", endAt: "", sortOrder: 0, active: true });
+const emptyBanner = () => ({ title: "", body: "", color: "blue", linkRoute: "", linkLabel: "", startAt: "", endAt: "", sortOrder: 0, active: true, imageUrl: "" });
 
 const BannerManageView = ({ currentUser }) => {
   const [banners, setBanners] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
-  const [editing, setEditing] = React.useState(null); // 배너 객체(신규/수정)
+  const [editing, setEditing] = React.useState(null);
   const [saving, setSaving] = React.useState(false);
+  const [uploading, setUploading] = React.useState(false);
+  const imgRef = React.useRef(null);
 
   const load = React.useCallback(() => {
     setLoading(true);
@@ -122,10 +139,25 @@ const BannerManageView = ({ currentUser }) => {
     const r = await window.WV_API.updateBanner(b.id, { ...b, active: !b.active });
     if (r && r.success) load();
   };
+  const handleImgUpload = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) { alert("이미지 파일만 업로드할 수 있습니다."); return; }
+    setUploading(true);
+    try {
+      const up = await window.WV_API.uploadFile(file);
+      if (up && up.url) upd("imageUrl", up.url);
+      else alert("이미지 업로드 실패");
+    } catch (err) { alert("업로드 오류: " + (err.message || "")); }
+    setUploading(false);
+    if (imgRef.current) imgRef.current.value = "";
+  };
 
   const upd = (k, v) => setEditing((s) => ({ ...s, [k]: v }));
   const fld = { display: "flex", flexDirection: "column", gap: 5 };
   const lbl = { fontSize: 12.5, fontWeight: 700, color: "var(--fg-2)" };
+
+  const hasImg = editing && !!(editing.imageUrl);
 
   return (
     <div className="content">
@@ -146,13 +178,22 @@ const BannerManageView = ({ currentUser }) => {
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {banners.map((b) => (
               <div key={b.id} className="card" style={{ display: "flex", gap: 14, padding: 14, alignItems: "center", opacity: bannerIsLive(b) ? 1 : .55 }}>
-                <div style={{ width: 150, flex: "none", borderRadius: 10, background: bannerBg(b.color), color: bannerInk(b.color), padding: "14px 14px", minHeight: 74, display: "flex", flexDirection: "column", justifyContent: "center", gap: 3 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.title}</div>
-                  <div style={{ fontSize: 10.5, opacity: .9, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.body}</div>
+                <div style={{ width: 150, height: 74, flex: "none", borderRadius: 10, overflow: "hidden",
+                  background: b.imageUrl ? "#000" : bannerBg(b.color), color: bannerInk(b.color),
+                  display: "flex", flexDirection: "column", justifyContent: "center", position: "relative" }}>
+                  {b.imageUrl ? (
+                    <img src={b.imageUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  ) : (
+                    <div style={{ padding: "14px 14px" }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.title}</div>
+                      <div style={{ fontSize: 10.5, opacity: .9, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.body}</div>
+                    </div>
+                  )}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", gap: 7, alignItems: "center", flexWrap: "wrap" }}>
                     <b style={{ fontSize: 14 }}>{b.title}</b>
+                    {b.imageUrl && <span className="chip" style={{ background: "#e0f2fe", color: "#0369a1" }}>이미지</span>}
                     {bannerIsLive(b)
                       ? <span className="chip chip-success"><span className="chip-dot" /> 노출 중</span>
                       : <span className="chip"><span className="chip-dot" /> {b.active ? "기간 아님" : "숨김"}</span>}
@@ -182,16 +223,51 @@ const BannerManageView = ({ currentUser }) => {
             </div>
             <div className="modal-bd" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               {/* 미리보기 */}
-              <div style={{ borderRadius: 12, background: bannerBg(editing.color), color: bannerInk(editing.color), padding: "18px 20px", minHeight: 92, display: "flex", flexDirection: "column", justifyContent: "center", gap: 6 }}>
-                <div style={{ fontSize: 15, fontWeight: 800 }}>{editing.title || "(제목 미리보기)"}</div>
-                {editing.body && <div style={{ fontSize: 12.5, opacity: .86, whiteSpace: "pre-wrap" }}>{editing.body}</div>}
-                {editing.linkRoute && <span style={{ alignSelf: "flex-start", marginTop: 2, background: bannerInk(editing.color), color: "#fff", fontWeight: 800, fontSize: 11.5, padding: "5px 12px", borderRadius: 999 }}>{editing.linkLabel || "자세히 보기"} ›</span>}
+              <div style={{ borderRadius: 12, overflow: "hidden", position: "relative",
+                background: hasImg ? "#000" : bannerBg(editing.color),
+                color: hasImg ? "#fff" : bannerInk(editing.color),
+                minHeight: 120, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
+                {hasImg && <img src={editing.imageUrl} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />}
+                <div style={{ position: "relative", padding: "18px 20px", gap: 6, display: "flex", flexDirection: "column",
+                  background: hasImg ? "linear-gradient(0deg,rgba(0,0,0,.55) 0%,transparent 100%)" : "none" }}>
+                  <div style={{ fontSize: 15, fontWeight: 800,
+                    textShadow: hasImg ? "0 1px 4px rgba(0,0,0,.5)" : "none" }}>{editing.title || "(제목 미리보기)"}</div>
+                  {editing.body && <div style={{ fontSize: 12.5, opacity: .86, whiteSpace: "pre-wrap",
+                    textShadow: hasImg ? "0 1px 3px rgba(0,0,0,.5)" : "none" }}>{editing.body}</div>}
+                  {editing.linkRoute && <span style={{ alignSelf: "flex-start", marginTop: 2,
+                    background: hasImg ? "rgba(255,255,255,.9)" : bannerInk(editing.color),
+                    color: hasImg ? "#1a1a1a" : "#fff",
+                    fontWeight: 800, fontSize: 11.5, padding: "5px 12px", borderRadius: 999 }}>{editing.linkLabel || "자세히 보기"} ›</span>}
+                </div>
               </div>
+
+              {/* 이미지 업로드 */}
+              <div style={fld}>
+                <label style={lbl}>배너 이미지 (선택, 없으면 색상 배너)</label>
+                {hasImg ? (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <img src={editing.imageUrl} alt="" style={{ width: 80, height: 45, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)" }} />
+                    <button className="btn btn-secondary btn-sm" onClick={() => imgRef.current && imgRef.current.click()} disabled={uploading}>
+                      {uploading ? "업로드 중…" : "이미지 변경"}
+                    </button>
+                    <button className="btn btn-sm" style={{ background: "#fee2e2", color: "#b91c1c", border: "1px solid #fca5a5" }}
+                      onClick={() => upd("imageUrl", "")}>이미지 삭제</button>
+                  </div>
+                ) : (
+                  <button className="btn btn-secondary btn-sm" style={{ alignSelf: "flex-start" }}
+                    onClick={() => imgRef.current && imgRef.current.click()} disabled={uploading}>
+                    {uploading ? "업로드 중…" : "이미지 업로드"}
+                  </button>
+                )}
+                <input ref={imgRef} type="file" accept="image/*" style={{ display: "none" }} onChange={handleImgUpload} />
+                <div className="meta" style={{ fontSize: 11.5 }}>권장: 가로 1200px 이상, JPG/PNG. 이미지가 있으면 배경으로 꽉 차게 표시됩니다.</div>
+              </div>
+
               <div style={fld}><label style={lbl}>제목 *</label>
                 <input className="field-input" value={editing.title} onChange={(e) => upd("title", e.target.value)} placeholder="예: 12월 정기 안전보건교육 자료 업로드" /></div>
               <div style={fld}><label style={lbl}>내용 (선택)</label>
                 <textarea className="field-input" rows={2} value={editing.body} onChange={(e) => upd("body", e.target.value)} placeholder="배너에 들어갈 설명 문구" /></div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              {!hasImg && <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div style={fld}><label style={lbl}>색상</label>
                   <div style={{ display: "flex", gap: 7 }}>
                     {Object.keys(BANNER_COLORS).map((c) => (
@@ -202,7 +278,9 @@ const BannerManageView = ({ currentUser }) => {
                 </div>
                 <div style={fld}><label style={lbl}>노출 순서 (작을수록 먼저)</label>
                   <input className="field-input" type="number" value={editing.sortOrder} onChange={(e) => upd("sortOrder", e.target.value)} /></div>
-              </div>
+              </div>}
+              {hasImg && <div style={fld}><label style={lbl}>노출 순서 (작을수록 먼저)</label>
+                <input className="field-input" type="number" value={editing.sortOrder} onChange={(e) => upd("sortOrder", e.target.value)} /></div>}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div style={fld}><label style={lbl}>클릭 시 이동</label>
                   <select className="field-input" value={editing.linkRoute} onChange={(e) => upd("linkRoute", e.target.value)}>
@@ -224,7 +302,7 @@ const BannerManageView = ({ currentUser }) => {
             <div className="modal-ft" style={{ gap: 8 }}>
               <button className="btn btn-secondary btn-sm" onClick={() => setEditing(null)} disabled={saving}>취소</button>
               <div style={{ flex: 1 }} />
-              <button className="btn btn-primary btn-sm" onClick={save} disabled={saving}>{saving ? "저장 중…" : "저장"}</button>
+              <button className="btn btn-primary btn-sm" onClick={save} disabled={saving || uploading}>{saving ? "저장 중…" : "저장"}</button>
             </div>
           </div>
         </div>

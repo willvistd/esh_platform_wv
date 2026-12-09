@@ -623,6 +623,7 @@ async function initDB() {
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS departments TEXT;`);          // 자료실 부서 다중 태그(CSV)
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS "videoUrl" TEXT;`);            // 교육자료 유튜브 영상 링크
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS "caseScope" TEXT;`);  // 사고 사례 전파 구분(own=당사, external=중대재해(서비스업))
+  await pool.query(`ALTER TABLE banners ADD COLUMN IF NOT EXISTS "imageUrl" TEXT;`);  // 배너 이미지(있으면 이미지 배너)
   await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "openNo" TEXT;`);         // 사업개시번호
   await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "workType" TEXT;`);       // 업무내용
   await pool.query(`ALTER TABLE sites ADD COLUMN IF NOT EXISTS "contractType" TEXT;`);   // 계약형태
@@ -3075,12 +3076,12 @@ app.get('/api/banners', async (req, res) => {
 app.post('/api/banners', async (req, res) => {
   if (deny(isAdminLevel(req), res, '배너 관리는 관리자·안전관리자만 가능합니다.')) return;
   try {
-    const { title, body, color, linkRoute, linkLabel, startAt, endAt, sortOrder, active } = req.body;
+    const { title, body, color, linkRoute, linkLabel, startAt, endAt, sortOrder, active, imageUrl } = req.body;
     const r = await pool.query(
-      `INSERT INTO banners (title, body, color, "linkRoute", "linkLabel", "startAt", "endAt", "sortOrder", active, "createdAt")
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW()::TEXT) RETURNING *`,
+      `INSERT INTO banners (title, body, color, "linkRoute", "linkLabel", "startAt", "endAt", "sortOrder", active, "imageUrl", "createdAt")
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW()::TEXT) RETURNING *`,
       [title||'', body||'', color||'blue', linkRoute||'', linkLabel||'', startAt||'', endAt||'',
-       Number.isFinite(+sortOrder)?+sortOrder:0, active===false?false:true]
+       Number.isFinite(+sortOrder)?+sortOrder:0, active===false?false:true, imageUrl||'']
     );
     res.json({ success: true, banner: r.rows[0] });
   } catch (e) { console.error('POST /api/banners 오류:', e); res.status(500).json({ error: e.message }); }
@@ -3088,12 +3089,12 @@ app.post('/api/banners', async (req, res) => {
 app.put('/api/banners/:id', async (req, res) => {
   if (deny(isAdminLevel(req), res, '배너 관리는 관리자·안전관리자만 가능합니다.')) return;
   try {
-    const { title, body, color, linkRoute, linkLabel, startAt, endAt, sortOrder, active } = req.body;
+    const { title, body, color, linkRoute, linkLabel, startAt, endAt, sortOrder, active, imageUrl } = req.body;
     const r = await pool.query(
-      `UPDATE banners SET title=$1, body=$2, color=$3, "linkRoute"=$4, "linkLabel"=$5, "startAt"=$6, "endAt"=$7, "sortOrder"=$8, active=$9
-       WHERE id=$10 RETURNING *`,
+      `UPDATE banners SET title=$1, body=$2, color=$3, "linkRoute"=$4, "linkLabel"=$5, "startAt"=$6, "endAt"=$7, "sortOrder"=$8, active=$9, "imageUrl"=$10
+       WHERE id=$11 RETURNING *`,
       [title||'', body||'', color||'blue', linkRoute||'', linkLabel||'', startAt||'', endAt||'',
-       Number.isFinite(+sortOrder)?+sortOrder:0, active===false?false:true, req.params.id]
+       Number.isFinite(+sortOrder)?+sortOrder:0, active===false?false:true, imageUrl||'', req.params.id]
     );
     if (r.rowCount === 0) return res.status(404).json({ error: '해당 배너가 없습니다.' });
     res.json({ success: true, banner: r.rows[0] });
