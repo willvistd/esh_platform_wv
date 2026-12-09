@@ -58,6 +58,7 @@ window.WV_DATA = (() => {
     { id: "industrial-accident", name: "산업재해현황",       group: "사업장관리" },
     { id: "field-inspection",    name: "현장점검보고서",     group: "사업장관리" },
     { id: "tool-org-chart",      name: "안전보건 조직도",    group: "사업장관리" },
+    { id: "supervisors",         name: "관리감독자 선임현황", group: "사업장관리" },
     { id: "manage-sites",        name: "사업장 정보 관리",   group: "사업장관리" },
     { id: "sd-intro",            name: "중대재해처벌법이란?", group: "중대재해처벌법 대응" },
     { id: "serious-disaster",    name: "중대재해처벌법 대응 서류", group: "중대재해처벌법 대응" },
@@ -112,6 +113,7 @@ window.WV_DATA = (() => {
     if (set.has("manage-categories")) set.add("manage-banners");
     ["home-notice", "sd-intro"].forEach((x) => set.add(x));
     if (set.has("cat:risk-assessment")) { set.add("site-opendate"); set.add("field-inspection"); }
+    if (set.has("submissions")) { set.add("supervisors"); }
     if (set.has("legal-checker")) { set.add("legal-search"); set.add("legal-ai"); set.add("legal-qa"); }
     return set;
   };
