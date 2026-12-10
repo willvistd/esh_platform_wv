@@ -334,6 +334,7 @@ const RiskGuideEditor = ({ initial, onClose, onSaved }) => {
   const setArr = (k, i, field, v) => setD(p => { const a = [...p[k]]; a[i] = { ...a[i], [field]: v }; return { ...p, [k]: a }; });
   const addRow = (k, row) => setD(p => ({ ...p, [k]: [...p[k], row] }));
   const delRow = (k, i) => setD(p => ({ ...p, [k]: p[k].filter((_, j) => j !== i) }));
+  const moveRow = (k, i, dir) => setD(p => { const a = [...p[k]]; const j = i + dir; if (j < 0 || j >= a.length) return p; [a[i], a[j]] = [a[j], a[i]]; return { ...p, [k]: a }; });
 
   const save = async () => {
     setSaving(true); setErr("");
@@ -419,7 +420,11 @@ const RiskGuideEditor = ({ initial, onClose, onSaved }) => {
           {d.faqs.map((f, i) => (
             <div key={i} style={{ border: "1px solid var(--line)", borderRadius: 8, padding: 10, marginTop: 10 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: 12, fontWeight: 700, color: "var(--fg-3)" }}>질문 {i + 1}</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "var(--fg-3)" }}>질문 {i + 1}</span>
+                  <button style={{ ...delBtn, color: i > 0 ? "var(--primary)" : "var(--fg-4)", cursor: i > 0 ? "pointer" : "default" }} disabled={i === 0} onClick={() => moveRow("faqs", i, -1)}>▲</button>
+                  <button style={{ ...delBtn, color: i < d.faqs.length - 1 ? "var(--primary)" : "var(--fg-4)", cursor: i < d.faqs.length - 1 ? "pointer" : "default" }} disabled={i === d.faqs.length - 1} onClick={() => moveRow("faqs", i, 1)}>▼</button>
+                </div>
                 <button style={delBtn} onClick={() => delRow("faqs", i)}>삭제</button>
               </div>
               <label style={lbl}>질문(Q)</label><input style={inp} value={f.q} onChange={e => setArr("faqs", i, "q", e.target.value)} />
