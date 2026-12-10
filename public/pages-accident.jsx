@@ -1204,9 +1204,12 @@ const AccidentRateView = ({ list, sites, siteMap, hqMap, headcounts, canWrite, o
   const rangeStart = startYear + "-01-01", rangeEnd = endYear + "-12-31";
   const getHc = (sid, y) => { const v = hc[sid + ":" + y]; return (v === undefined || v === null || v === "") ? null : Number(v); };
 
+  // startAt(계약시작일)이 없으면 openDate(사업개시일자)로 폴백
+  const siteStart = (s) => s.startAt || s.openDate || "";
+
   // 계약구분 판별
   const classify = (s) => {
-    const st = iaDatePart(s.startAt), en = iaDatePart(s.expiresAt);
+    const st = iaDatePart(siteStart(s)), en = iaDatePart(s.expiresAt);
     const hasSt = st.length === 10, hasEn = en.length === 10;
     const overlap = (!hasSt || st <= rangeEnd) && (!hasEn || en >= rangeStart);
     if (!overlap) return "기타";
@@ -1219,7 +1222,7 @@ const AccidentRateView = ({ list, sites, siteMap, hqMap, headcounts, canWrite, o
   const analysisSites = React.useMemo(() => sites.map(s => ({ s, cls: classify(s) })).filter(x => x.cls !== "기타"), [sites, startYear, endYear]);
   const contSites = analysisSites.filter(x => x.cls === "연속").map(x => x.s);
   // 해당 연도에 운영(계약기간이 연도와 겹침)한 사업장인지 — 운영중/종료 구분 없음
-  const operatedIn = (s, y) => { const st = iaDatePart(s.startAt), en = iaDatePart(s.expiresAt);
+  const operatedIn = (s, y) => { const st = iaDatePart(siteStart(s)), en = iaDatePart(s.expiresAt);
     return (st.length !== 10 || st <= y + "-12-31") && (en.length !== 10 || en >= y + "-01-01"); };
 
   // 재해자수(연도·기준별)
@@ -1246,10 +1249,21 @@ const AccidentRateView = ({ list, sites, siteMap, hqMap, headcounts, canWrite, o
     const g = {};
     list.filter(a => !a.siteId && !iaIsCommute(a) && iaYearOf(a) >= startYear && iaYearOf(a) <= endYear).forEach(a => {
       const hq = (a.hqName || "").trim() || "본부 미지정", loc = (a.location || "").trim() || "(발생장소 없음)";
-      const k = hq + "|" + loc; (g[k] = g[k] || { hq, loc, n: 0, ys: new Set() }); g[k].n++; g[k].ys.add(iaYearOf(a)); });
+      const k = hq + "|" + loc; (g[k] = g[k] || { hq, loc, n: 0, ys: new Set(), ids: [] }); g[k].n++; g[k].ys.add(iaYearOf(a)); g[k].ids.push(a.id); });
     const unmatched = Object.values(g).sort((a, b) => b.n - a.n);
+    // 비슷한 사업장 추천 (이름 유사도)
+    const _n = (s) => String(s || "").replace(/[\s()（）\-·,.\/]+/g, "");
+    unmatched.forEach(ug => {
+      const nLoc = _n(ug.loc);
+      if (!nLoc || nLoc === "(발생장소없음)") return;
+      ug.suggest = sites.filter(s => {
+        const nName = _n(s.사업장명);
+        if (!nName) return false;
+        return nName.includes(nLoc) || nLoc.includes(nName) || (nLoc.length >= 4 && nName.length >= 4 && (nName.startsWith(nLoc.slice(0, 4)) || nLoc.startsWith(nName.slice(0, 4))));
+      }).slice(0, 3);
+    });
     // ② 계약일 누락: 시작일 없음(과거 연도도 운영으로 계산됨) / 종료 상태인데 종료일 없음(계속 운영으로 계산됨)
-    const noStart = sites.filter(s => iaDatePart(s.startAt).length !== 10);
+    const noStart = sites.filter(s => iaDatePart(siteStart(s)).length !== 10);
     const closedNoEnd = sites.filter(s => isClosed(s) && iaDatePart(s.expiresAt).length !== 10);
     // ③ 운영 연도 근로자수 미입력
     const noHc = sites.map(s => ({ s, ys: years.filter(y => operatedIn(s, y) && !getHc(s.id, y)) })).filter(x => x.ys.length);
@@ -1300,6 +1314,19 @@ const AccidentRateView = ({ list, sites, siteMap, hqMap, headcounts, canWrite, o
       const res = await window.WV_API.bulkHeadcounts(rows);
       alert(`근로자수 ${res.count}건 반영 완료`); onReload && onReload();
     } catch (e) { alert("업로드 오류: " + (e.message || "")); }
+  };
+
+  // 사업장 미지정 재해를 사업장에 연결
+  const linkAccidents = async (accIds, siteId) => {
+    if (!window.confirm(`이 재해 ${accIds.length}건을 "${siteName(siteId)}"에 연결할까요?`)) return;
+    try {
+      for (const id of accIds) {
+        const a = list.find(x => x.id === id);
+        if (a) await window.WV_API.updateAccident(id, { ...a, siteId: String(siteId) });
+      }
+      alert(`${accIds.length}건 연결 완료`);
+      onReload && onReload();
+    } catch (e) { alert("연결 오류: " + (e.message || "")); }
   };
 
   const card = { background: "var(--card-bg)", border: "1px solid var(--line)", borderRadius: 14, padding: 18, marginBottom: 16 };
@@ -1393,9 +1420,22 @@ const AccidentRateView = ({ list, sites, siteMap, hqMap, headcounts, canWrite, o
             </details>);
           const li = { fontSize: 12.5, padding: "4px 0", borderBottom: "1px dashed var(--line)" };
           return <>
-            {sec("① 사업장 미지정 재해", "재해 수정에서 사업장을 연결하세요. 종료 사업장이면 사업장 관리에 '종료'로 등록 후 연결 (출퇴근재해 제외)", checks.unmatched.length,
-              checks.unmatched.map(x => <div key={x.hq + x.loc} style={li}><b>{x.loc}</b> <span style={{ color: "var(--fg-3)" }}>· {x.hq} · {[...x.ys].sort().join(", ")}</span> — {x.n}건</div>))}
-            {sec("② 계약 시작일 없는 사업장", "시작일이 없으면 분석기간 모든 연도에 운영한 것으로 계산됩니다", checks.noStart.length,
+            {sec("① 사업장 미지정 재해", "비슷한 사업장이 추천되면 '연결' 버튼으로 바로 연결할 수 있어요 (출퇴근재해 제외)", checks.unmatched.length,
+              checks.unmatched.map(x => <div key={x.hq + x.loc} style={{ ...li, padding: "6px 0" }}>
+                <div><b>{x.loc}</b> <span style={{ color: "var(--fg-3)" }}>· {x.hq} · {[...x.ys].sort().join(", ")}</span> — {x.n}건</div>
+                {x.suggest && x.suggest.length > 0 && canWrite && (
+                  <div style={{ marginTop: 4, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                    <span style={{ fontSize: 11, color: "var(--fg-4)" }}>추천:</span>
+                    {x.suggest.map(s => (
+                      <button key={s.id} onClick={() => linkAccidents(x.ids, s.id)}
+                        style={{ fontSize: 11, padding: "2px 8px", borderRadius: 6, border: "1px solid var(--primary)", background: "var(--primary-soft)", color: "var(--primary)", cursor: "pointer", fontWeight: 600 }}>
+                        {s.사업장명} → 연결
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>))}
+            {sec("② 계약시작일·사업개시일 모두 없는 사업장", "시작일이 없으면 분석기간 모든 연도에 운영한 것으로 계산됩니다", checks.noStart.length,
               checks.noStart.map(s => <div key={s.id} style={li}><b>{siteName(s.id)}</b>{isClosed(s) && <span style={{ color: "var(--fg-3)" }}> · 종료</span>}</div>))}
             {sec("③ 종료 상태인데 계약 종료일 없는 사업장", "종료일이 없으면 지금까지 계속 운영한 것으로 계산됩니다", checks.closedNoEnd.length,
               checks.closedNoEnd.map(s => <div key={s.id} style={li}><b>{siteName(s.id)}</b></div>))}
