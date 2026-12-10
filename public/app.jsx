@@ -1698,7 +1698,7 @@ function App() {
         ) : route.name === "risk-photos" ? (
           <RiskPhotosView onNav={onNav} currentUser={currentUser} />
         ) : route.name === "industrial-accident" ? (
-          <IndustrialAccidentView onNav={onNav} currentUser={currentUser} role={role} />
+          <IndustrialAccidentView onNav={onNav} currentUser={currentUser} role={role} initTab={route.tab} />
         ) : (
           <div className="content"><h1>준비 중</h1></div>
         )}

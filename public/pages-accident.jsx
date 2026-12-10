@@ -93,7 +93,7 @@ const iaReportCompliance = (acc) => {
   return { key: "in", label: "기한 내", required: true, deadline };
 };
 
-const IndustrialAccidentView = ({ onNav, currentUser, role }) => {
+const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
   const [list, setList] = React.useState([]);
   const [canWrite, setCanWrite] = React.useState(false);
   const [canSeeRoster, setCanSeeRoster] = React.useState(false);  // 재해 대장(명단) 탭 접근권
@@ -110,7 +110,8 @@ const IndustrialAccidentView = ({ onNav, currentUser, role }) => {
   const [fType, setFType] = React.useState("전체");
   const [fSev, setFSev] = React.useState("전체");
   const [fComp, setFComp] = React.useState("전체");
-  const [tab, setTab] = React.useState("list");   // list | dash
+  const [tab, setTab] = React.useState(initTab || "list");   // list | dash | rate
+  React.useEffect(() => { if (initTab) setTab(initTab); }, [initTab]);
   // 대시보드에서 재해 클릭 → 대장 탭으로 이동 + 해당 건 펼침
   const openDetail = (id) => { setFHq("전체"); setFType("전체"); setFSev("전체"); setFComp("전체"); setTab("list"); setExpandedId(id);
     setTimeout(() => { const el = document.getElementById("acc-row-" + id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60); };
