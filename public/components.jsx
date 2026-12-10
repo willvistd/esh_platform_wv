@@ -57,7 +57,7 @@ window.WV_MENU_DEFS = [
   { id: "submissions",          label: "이행사항 제출",     icon: "inbox" },
   { id: "legal-checker",        label: "법적의무 자동판정", icon: "shield" },
   { id: "tool-org-chart",       label: "안전보건 조직도",   icon: "users" },
-  { id: "industrial-accident",  label: "산업재해 관리",     icon: "alert" },
+  { id: "industrial-accident",  label: "산업재해 현황",     icon: "alert" },
   { id: "serious-disaster",     label: "중대재해처벌법 대응", icon: "shield" },
   { id: "safety-board",         label: "안전보건게시판",     icon: "doc" },
 ];
@@ -225,7 +225,7 @@ const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCa
             <NavLink active={route.name === "tool-org-chart"} icon="users" onClick={() => onNav({ name: "tool-org-chart" })}>안전보건 조직도</NavLink>
           ),
           "industrial-accident": () => ["admin", "ceo", "hs_chief", "safety"].includes(role) && (
-            <NavLink active={route.name === "industrial-accident"} icon="alert" onClick={() => onNav({ name: "industrial-accident" })}>산업재해 관리</NavLink>
+            <NavLink active={route.name === "industrial-accident"} icon="alert" onClick={() => onNav({ name: "industrial-accident" })}>산업재해 현황</NavLink>
           ),
           "serious-disaster": () => (
             <NavLink active={route.name === "serious-disaster"} icon="shield" onClick={() => onNav({ name: "serious-disaster" })}>중대재해처벌법 대응</NavLink>

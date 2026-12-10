@@ -22,7 +22,7 @@ const BANNER_LINKS = [
   ["law-check", "관계법령 이행여부 점검"],
   ["supervisors", "관리감독자 현황"],
   ["site-budget", "안전보건예산 편성표"],
-  ["industrial-accident", "산업재해 관리"],
+  ["industrial-accident", "산업재해 현황"],
   ["accident-cases", "사고 사례 전파"],
   ["safety-board", "안전보건게시판"],
   ["legal-checker", "법적의무 자동판정"],
