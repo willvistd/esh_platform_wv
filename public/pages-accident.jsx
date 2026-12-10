@@ -255,7 +255,7 @@ const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
     <div className="content" style={{ maxWidth: 1180 }}>
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 6 }}>
         <div>
-          <h1 className="content-title">산업재해 관리</h1>
+          <h1 className="content-title">산업재해 현황</h1>
           <p className="meta" style={{ marginTop: 4 }}>
             재해 대장 · 통계용 (증빙 서류는 그룹웨어에서 관리)
             {!canWrite && <span style={{ marginLeft: 8, color: "var(--fg-3)" }}>· 조회 전용(재해자명 마스킹)</span>}
