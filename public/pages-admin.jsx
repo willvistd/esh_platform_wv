@@ -2182,6 +2182,7 @@ const ManageUsersView = ({ currentUser }) => {
   };
   
 
+  const roleOrder = React.useMemo(() => D.roles.reduce((m, r, i) => { m[r.id] = i; return m; }, {}), []);
   const filtered = users.filter(u => {
     if (typeFilter !== "all" && u.userType !== typeFilter) return false;
     if (statusFilter === "expiring") {
@@ -2189,6 +2190,10 @@ const ManageUsersView = ({ currentUser }) => {
     } else if (statusFilter !== "all" && u.status !== statusFilter) return false;
     if (search && !u.name.includes(search) && !u.dept.includes(search) && !u.email.toLowerCase().includes(search.toLowerCase())) return false;
     return true;
+  }).sort((a, b) => {
+    const ra = roleOrder[a.role] ?? 99, rb = roleOrder[b.role] ?? 99;
+    if (ra !== rb) return ra - rb;
+    return (a.name || "").localeCompare(b.name || "", "ko");
   });
 
   // 권한·상태 변경은 바로 저장되지 않고 모아 두었다가 「변경사항 저장」으로 서버에 반영
