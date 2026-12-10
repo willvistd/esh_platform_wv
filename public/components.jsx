@@ -89,9 +89,6 @@ window.WV_TOPNAV_CHILDREN = {
     { id: "submissions", label: "이행사항 제출현황" },
     { id: "site-opendate", label: "사업개시번호 찾기" },
     { id: "industrial-accident", label: "산업재해현황" },
-    { id: "ia-list", label: "재해대장" },
-    { id: "ia-dash", label: "대시보드" },
-    { id: "ia-rate", label: "재해율분석" },
     { id: "field-inspection", label: "현장점검보고서" },
     { id: "tool-org-chart", label: "안전보건 조직도" },
     { id: "supervisors", label: "관리감독자 선임현황" },
@@ -456,9 +453,6 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     "tool-org-chart": (allow("tool-org-chart") && vis("tool-org-chart")) && { id: "tool-org-chart", label: lbl("tool-org-chart", "안전보건 조직도"), go: () => onNav({ name: "tool-org-chart" }), on: on("tool-org-chart") },
     "supervisors": (allowNew("supervisors", true) && vis("supervisors")) && { id: "supervisors", label: lbl("supervisors", "관리감독자 선임현황"), go: () => onNav({ name: "supervisors" }), on: on("supervisors") },
     "industrial-accident": (allowNew("industrial-accident", ["admin", "ceo", "hs_chief", "safety"].includes(role)) && vis("industrial-accident")) && { id: "industrial-accident", label: lbl("industrial-accident", "산업재해현황"), go: () => onNav({ name: "industrial-accident" }), on: on("industrial-accident") },
-    "ia-list": (allowNew("industrial-accident", ["admin", "ceo", "hs_chief", "safety"].includes(role)) && vis("ia-list")) && { id: "ia-list", label: lbl("ia-list", "재해대장"), go: () => onNav({ name: "industrial-accident", tab: "list" }), on: route.name === "industrial-accident" && (!route.tab || route.tab === "list") },
-    "ia-dash": (allowNew("industrial-accident", ["admin", "ceo", "hs_chief", "safety"].includes(role)) && vis("ia-dash")) && { id: "ia-dash", label: lbl("ia-dash", "대시보드"), go: () => onNav({ name: "industrial-accident", tab: "dash" }), on: route.name === "industrial-accident" && route.tab === "dash" },
-    "ia-rate": (allowNew("industrial-accident", ["admin", "ceo", "hs_chief", "safety"].includes(role)) && vis("ia-rate")) && { id: "ia-rate", label: lbl("ia-rate", "재해율분석"), go: () => onNav({ name: "industrial-accident", tab: "rate" }), on: route.name === "industrial-accident" && route.tab === "rate" },
     "serious-disaster": (allowNew("serious-disaster", true) && vis("serious-disaster")) && { id: "serious-disaster", label: lbl("serious-disaster", "중대재해처벌법 대응 서류"), go: () => onNav({ name: "serious-disaster" }), on: on("serious-disaster") },
     "manage-categories": (allow("manage-categories") && vis("manage-categories")) && { id: "manage-categories", label: lbl("manage-categories", "카테고리 관리"), go: () => onNav({ name: "manage-categories" }), on: on("manage-categories") },
     "manage-banners": (allowNew("manage-banners", allow("manage-categories")) && vis("manage-banners")) && { id: "manage-banners", label: lbl("manage-banners", "홈 배너 관리"), go: () => onNav({ name: "manage-banners" }), on: on("manage-banners") },
@@ -676,7 +670,12 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     "grp-site": () => {
       if (!gSite.length) return null;
       const secs = gSite.map((x) => x.id === "industrial-accident"
-        ? { id: x.id, label: x.label, go: x.go, on: x.on, items: [{ label: "산업재해 관리", go: x.go, on: x.on }] }
+        ? { id: x.id, label: x.label, go: () => onNav({ name: "industrial-accident" }), on: route.name === "industrial-accident",
+            items: [
+              { label: "산업재해대장", go: () => { onNav({ name: "industrial-accident", tab: "list" }); setOpen(null); }, on: route.name === "industrial-accident" && (!route.tab || route.tab === "list") },
+              { label: "대시보드", go: () => { onNav({ name: "industrial-accident", tab: "dash" }); setOpen(null); }, on: route.name === "industrial-accident" && route.tab === "dash" },
+              { label: "재해율분석", go: () => { onNav({ name: "industrial-accident", tab: "rate" }); setOpen(null); }, on: route.name === "industrial-accident" && route.tab === "rate" }
+            ] }
         : { id: x.id, label: x.label, go: x.go, on: x.on, direct: true, items: [] });
       return Mega("site", lbl("grp-site", "사업장관리"), { sections: secs });
     },
