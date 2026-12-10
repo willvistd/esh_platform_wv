@@ -160,19 +160,24 @@ const SiteOpenDateLookup = () => {
   );
 };
 
+let _rgCache = null;
 const RiskGuideView = ({ onNav, currentUser, role }) => {
   const canEdit = ["admin", "ceo", "hs_chief", "safety"].includes(role);
   const canEmailHtml = ["admin", "safety"].includes(role);   // 이메일용 HTML은 시스템 관리자·안전관리자만
-  const [g, setG] = React.useState(RG_DEFAULT);
+  const [g, setG] = React.useState(_rgCache);
   const [openFaq, setOpenFaq] = React.useState(null);   // 펼친 FAQ index
   const [editing, setEditing] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);   // 이메일 HTML 내보내기
 
   React.useEffect(() => {
+    let alive = true;
     fetch("/api/settings/risk_guide").then(r => r.json())
-      .then(d => { if (d && d.value) setG(rgMerge(d.value)); })
-      .catch(() => {});
+      .then(d => { const v = d && d.value ? rgMerge(d.value) : RG_DEFAULT; _rgCache = v; if (alive) setG(v); })
+      .catch(() => { if (alive && !g) setG(RG_DEFAULT); });
+    return () => { alive = false; };
   }, []);
+
+  if (!g) return <div className="content" style={{ maxWidth: 860, textAlign: "center", padding: "80px 0", color: "var(--fg-3)" }}>불러오는 중…</div>;
 
   const cellH = { border: "1px solid #dbe7f3", background: "#f1f6fb", padding: "16px 8px", fontSize: 17, fontWeight: 800, color: RG_INK, textAlign: "center", width: 96, verticalAlign: "middle", whiteSpace: "nowrap" };
   const cellB = { border: "1px solid #dbe7f3", background: "#fff", padding: "16px 20px", fontSize: 15.5, color: RG_SUB, lineHeight: 1.65, verticalAlign: "middle" };
@@ -286,7 +291,7 @@ const RiskGuideView = ({ onNav, currentUser, role }) => {
         </div>
       </div>
 
-      {editing && <RiskGuideEditor initial={g} onClose={() => setEditing(false)} onSaved={(ng) => { setG(ng); setEditing(false); }} />}
+      {editing && <RiskGuideEditor initial={g} onClose={() => setEditing(false)} onSaved={(ng) => { _rgCache = ng; setG(ng); setEditing(false); }} />}
       {exporting && canEmailHtml && <RiskGuideExport html={buildGuideEmailHTML(g)} onClose={() => setExporting(false)} />}
     </div>
   );
