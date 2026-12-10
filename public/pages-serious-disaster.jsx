@@ -160,7 +160,7 @@ function SeriousDisasterHub({ onNav, currentUser, initialDoc }) {
         {d.no.replace("3.3.","")}
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.4 }}>
           {d.short}
         </div>
       </div>
