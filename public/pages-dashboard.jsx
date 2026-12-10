@@ -14,13 +14,6 @@ const Dashboard = ({ role, currentUser, onNav }) => {
   const isSiteAgent = role === "site_manager" || role === "site_staff";
   const can = D.can[role] || D.can["staff"];
 
-  // ─── 사용자 인사말 ──────────────────────────────────────
-  const myName = currentUser?.name || (() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("wv_user") || "{}");
-      return u.name || D.users.find(u => u.role === role)?.name || "";
-    } catch { return ""; }
-  })();
   const roleInfo = D.roles.find(r => r.id === role);
 
   // ─── 본부/사업장 로드 ──────────────────────────────────
@@ -195,7 +188,6 @@ const Dashboard = ({ role, currentUser, onNav }) => {
             {heroMessage.label} · {today.toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric", weekday: "long" })}
           </div>
           <h1 className="dash-hero-title">
-            안녕하세요, {myName}님 👋<br/>
             <span className="dash-hero-accent">{heroMessage.emph}</span>
           </h1>
           <p className="dash-hero-sub">
