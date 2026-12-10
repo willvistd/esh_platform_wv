@@ -1092,7 +1092,35 @@ function App() {
       return raw ? JSON.parse(raw) : null;
     } catch { return null; }
   });
-  const [route, setRoute] = React.useState({ name: "dashboard" });
+  // ── 해시 라우팅: 각 화면마다 고유 URL ──
+  const routeToHash = (r) => {
+    if (!r || !r.name || r.name === "dashboard") return "";
+    let h = "#/" + r.name;
+    if (r.id) h += "/" + r.id;
+    const ps = [];
+    if (r.tab) ps.push("tab=" + encodeURIComponent(r.tab));
+    if (r.sub) ps.push("sub=" + encodeURIComponent(r.sub));
+    if (r.lawQuery) ps.push("q=" + encodeURIComponent(r.lawQuery));
+    if (ps.length) h += "?" + ps.join("&");
+    return h;
+  };
+  const hashToRoute = (hash) => {
+    if (!hash || hash === "#" || hash === "#/") return { name: "dashboard" };
+    const m = hash.replace(/^#\/?/, "");
+    const [pathPart, qsPart] = m.split("?");
+    const segs = pathPart.split("/").filter(Boolean);
+    if (!segs.length) return { name: "dashboard" };
+    const r = { name: segs[0] };
+    if (segs[1]) r.id = decodeURIComponent(segs[1]);
+    if (qsPart) {
+      const sp = new URLSearchParams(qsPart);
+      if (sp.get("tab")) r.tab = sp.get("tab");
+      if (sp.get("sub")) r.sub = sp.get("sub");
+      if (sp.get("q")) r.lawQuery = sp.get("q");
+    }
+    return r;
+  };
+  const [route, setRoute] = React.useState(() => hashToRoute(window.location.hash) || { name: "dashboard" });
   // 위험성평가 데이터 계정별 서버 동기화: 로그인 시 서버→로컬 하이드레이션 후 재렌더
   const [riskSynced, setRiskSynced] = React.useState(0);
   React.useEffect(() => {
@@ -1399,7 +1427,8 @@ function App() {
     localStorage.setItem("wv_user", JSON.stringify(user));
     setCurrentUserData(user);
     setAuth(payload);
-    setRoute({ name: "dashboard" });
+    const hashRoute = hashToRoute(window.location.hash);
+    setRoute(hashRoute.name !== "dashboard" ? hashRoute : { name: "dashboard" });
   };
   const logout = () => {
     fetch("/api/logout", { method: "POST" }).catch(() => {}); // 세션 쿠키 제거
@@ -1407,10 +1436,31 @@ function App() {
     localStorage.removeItem("wv_user");
     setCurrentUserData(null);
     setAuth(null);
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
   };
 
   window.__setView = (v) => setTweak("view", v);
-  const onNav = (r) => { prevRouteNameRef.current = route.name; setRoute(r); window.scrollTo({ top: 0 }); };
+  const _skipHashChange = React.useRef(false);
+  const onNav = (r) => {
+    prevRouteNameRef.current = route.name;
+    setRoute(r);
+    _skipHashChange.current = true;
+    const h = routeToHash(r);
+    if (h) window.history.pushState(null, "", h);
+    else window.history.pushState(null, "", window.location.pathname + window.location.search);
+    window.scrollTo({ top: 0 });
+  };
+  React.useEffect(() => {
+    const onHash = () => {
+      if (_skipHashChange.current) { _skipHashChange.current = false; return; }
+      const r = hashToRoute(window.location.hash);
+      prevRouteNameRef.current = route.name;
+      setRoute(r);
+      window.scrollTo({ top: 0 });
+    };
+    window.addEventListener("popstate", onHash);
+    return () => window.removeEventListener("popstate", onHash);
+  }, [route.name]);
   const onCompose = (categoryId) => setComposing({ categoryId: categoryId || (route.id) });
   const closeCompose = () => setComposing(null);
 
