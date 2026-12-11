@@ -1078,6 +1078,63 @@ function ForcePasswordChange({ user, onDone, onLogout }) {
   );
 }
 
+// ── 화면별로 필요한 화면 파일(필요할 때만 받기, index.html의 data-lazy 태그) ──
+// 여기 없는 화면(홈 등)은 처음부터 받아 둔 파일만 씀.
+const ROUTE_JSX = (() => {
+  const m = {};
+  const add = (file, names) => names.forEach(n => { m[n] = file; });
+  add("pages-board", ["category", "post", "post-edit"]);
+  add("pages-admin", ["submissions", "manage-categories", "manage-users"]);
+  add("pages-approval", ["manage-approvals", "approval-inbox", "approval-compose", "approval-detail"]);
+  add("pages-roles", ["manage-roles"]);
+  add("pages-sites", ["manage-sites"]);
+  add("pages-education", ["education-log", "education-log-new", "education-log-list", "education-attendee-sheet", "education-photo-board"]);
+  add("pages-msds", ["msds-generate", "msds-ledger", "msds-hazard-list"]);
+  add("pages-safety-signs", ["tool-safety-signs"]);
+  add("pages-orgchart", ["tool-org-chart"]);
+  add("pages-inspection", ["field-inspection"]);
+  add("pages-worker-survey", ["tool-worker-survey"]);
+  add("pages-supervisors", ["supervisors"]);
+  add("pages-site-budget", ["site-budget"]);
+  add("pages-law-check", ["law-check"]);
+  add("pages-drill-report", ["drill-report"]);
+  add("pages-legal", ["legal-checker"]);
+  add("pages-risk-rule", ["risk-rule"]);
+  add("pages-risk-guide", ["risk-guide", "site-opendate"]);
+  add("pages-risk", ["risk-assessment", "risk-overview", "risk-cover", "risk-site", "risk-criteria", "risk-meeting", "risk-training",
+    "risk-attendees", "risk-meeting-photos", "risk-print-all", "risk-hazard-types", "risk-table", "risk-photos"]);
+  add("pages-accident", ["industrial-accident"]);
+  return m;
+})();
+// 아직 받지 않은 화면 파일을 받는 동안 보여 줄 안내 + 실패 시 다시 시도
+function useJsxFiles(files) {
+  const [, setTick] = React.useState(0);
+  const [err, setErr] = React.useState(null);
+  const missing = window.__jsxMissing ? window.__jsxMissing(files) : [];
+  const key = missing.join(",");
+  React.useEffect(() => {
+    if (!key || !window.__loadJsx) return;
+    let alive = true;
+    setErr(null);
+    window.__loadJsx(missing).then(() => { if (alive) setTick(t => t + 1); }, (e) => { if (alive) setErr(e || new Error("load")); });
+    return () => { alive = false; };
+  }, [key, err === "retry"]);
+  return { ready: !missing.length, error: err && err !== "retry" ? err : null, retry: () => setErr("retry") };
+}
+function JsxLoading({ error, onRetry }) {
+  return (
+    <div className="content" style={{ padding: "48px 24px", textAlign: "center", color: "var(--fg-3)" }}>
+      {error ? (
+        <>
+          <div style={{ fontWeight: 700, color: "var(--fg-1)", marginBottom: 8 }}>화면을 불러오지 못했습니다</div>
+          <div style={{ fontSize: 13, marginBottom: 14 }}>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</div>
+          <button className="btn btn-primary" onClick={onRetry}>다시 시도</button>
+        </>
+      ) : "화면을 불러오는 중…"}
+    </div>
+  );
+}
+
 function App() {
   const [t, setTweak] = useTweaks(TWEAK_DEFAULTS);
   const [auth, setAuth] = React.useState(() => {
@@ -1126,10 +1183,14 @@ function App() {
   React.useEffect(() => {
     const uid = currentUserData && currentUserData.id;
     if (uid == null) return;
-    if (window.__setRiskOwner) window.__setRiskOwner(uid);
-    if (window.__hydrateRiskStore) {
-      window.__hydrateRiskStore(uid).then(() => setRiskSynced(s => s + 1)).catch(() => {});
-    }
+    // 위험성평가 파일(pages-risk)은 필요할 때만 받으므로, 로그인 후 뒤에서 받아 둔 뒤 동기화
+    const load = window.__loadJsx ? window.__loadJsx(["pages-risk"]) : Promise.resolve();
+    load.then(() => {
+      if (window.__setRiskOwner) window.__setRiskOwner(uid);
+      if (window.__hydrateRiskStore) {
+        return window.__hydrateRiskStore(uid).then(() => setRiskSynced(s => s + 1));
+      }
+    }).catch(() => {});
   }, [currentUserData && currentUserData.id]);
   // 이메일 등 외부 링크로 특정 화면 바로 열기: 로그인 후 1회 ?go=<화면> 이동
   const deepLinkedRef = React.useRef(false);
@@ -1463,6 +1524,8 @@ function App() {
   }, [route.name]);
   const onCompose = (categoryId) => setComposing({ categoryId: categoryId || (route.id) });
   const closeCompose = () => setComposing(null);
+  // 지금 화면에 필요한 화면 파일(글쓰기 중이면 게시판 파일)
+  const jsx = useJsxFiles(composing ? ["pages-board"] : (ROUTE_JSX[route.name] ? [ROUTE_JSX[route.name]] : []));
 
   // ── Not logged in: show login screen ──
   if (!auth) {
@@ -1615,7 +1678,9 @@ function App() {
             </button>
           </div>
         )}
-        {composing ? (
+        {!jsx.ready ? (
+          <JsxLoading error={jsx.error} onRetry={jsx.retry} />
+        ) : composing ? (
           <Compose catId={composing.categoryId} onCancel={closeCompose} onSubmit={submitCompose} role={role} />
         ) : (["manage-categories", "manage-banners", "manage-approvals", "manage-users", "manage-roles"].includes(route.name) && role !== "admin") ? (
           <div className="content" style={{ maxWidth: 560 }}>
@@ -1823,6 +1888,7 @@ const D = window.WV_DATA;
 // ── 인쇄 모드 (백엔드 puppeteer가 ?print=<step>&token=<token>으로 호출) ──
 // 토큰으로 백엔드에서 데이터 받아와 localStorage에 주입 → STEP 컴포넌트가 평소처럼 렌더
 function PrintApp({ step, token, area }) {
+  const riskJsx = useJsxFiles(["pages-risk"]);
   const [state, setState] = React.useState({
     loading: !!token,
     error: null,
@@ -1858,6 +1924,7 @@ function PrintApp({ step, token, area }) {
       .catch(e => setState({ loading: false, error: e.message, ready: false }));
   }, []);
 
+  if (!riskJsx.ready) return <div style={{padding:40, fontSize:14, color: riskJsx.error ? '#b91c1c' : '#666'}}>{riskJsx.error ? '화면 파일을 불러오지 못했습니다.' : '인쇄 화면 준비 중...'}</div>;
   if (state.error) return <div style={{padding:40, fontSize:14, color:'#b91c1c'}}>PDF 데이터 로드 오류: {state.error}</div>;
   if (state.loading) return <div style={{padding:40, fontSize:14, color:'#666'}}>인쇄 데이터 로드 중...</div>;
   if (!state.ready) return null;
