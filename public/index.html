@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>윌앤비전 통합 안전보건 플랫폼</title>
-  <link rel="stylesheet" href="styles.css?v=20261210l" />
+  <link rel="stylesheet" href="styles.css?v=20261210m" />
 </head>
 <body>
   <div id="root"></div>
@@ -18,69 +18,129 @@
   <!-- 안전보건게시판 썸네일(PDF 첫 장 미리보기) 생성용 -->
   <script src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 
-  <script src="data.js?v=20261210l"></script>
-  <script src="safety-signs-data.js?v=20261210l"></script>
-  <script src="concise.js?v=20261210l"></script>
-  <script src="drill-data.js?v=20261210l"></script>
-  <script type="text/babel" src="tweaks-panel.jsx?v=20261210l"></script>
-  <script type="text/babel" src="icons.jsx?v=20261210l"></script>
-  <script type="text/babel" src="components.jsx?v=20261210l"></script>
-  <script type="text/babel" src="login.jsx?v=20261210l"></script>
-  <script type="text/babel" src="signup.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-banner.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-dashboard.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-board.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-admin.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-approval.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-roles.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-education.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-sites.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-msds-icons.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-msds.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-risk.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-risk-guide.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-risk-rule.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-accident.jsx?v=20261211c"></script>
-  <script type="text/babel" src="pages-worker-feedback.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-legal.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-worker-survey.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-inspection.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-orgchart.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-safety-signs.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-safetyboard.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-serious-disaster.jsx?v=20261210m"></script>
-  <script type="text/babel" src="pages-drill-report.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-law-check.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-site-budget.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-supervisors.jsx?v=20261210l"></script>
-  <script type="text/babel" src="app.jsx?v=20261210l"></script>
-  <!-- 화면 파일 로더: 위 text/babel 태그 목록(순서·버전)을 그대로 읽어, 서버가 미리 변환한 JS(/__jsx/)를 받아 순서대로 실행.
-       서버 변환을 하나라도 받지 못하면 예전처럼 브라우저 Babel로 전체 변환(안전장치). .jsx 수정·버전 올리기 방식은 그대로. -->
+  <script src="data.js?v=20261210m"></script>
+  <script src="safety-signs-data.js?v=20261210m"></script>
+  <script src="concise.js?v=20261210m"></script>
+  <script src="drill-data.js?v=20261210m"></script>
+  <script type="text/babel" src="tweaks-panel.jsx?v=20261210m"></script>
+  <script type="text/babel" src="icons.jsx?v=20261210m"></script>
+  <script type="text/babel" src="components.jsx?v=20261210m"></script>
+  <script type="text/babel" src="login.jsx?v=20261210m"></script>
+  <script type="text/babel" src="signup.jsx?v=20261210m"></script>
+  <script type="text/babel" src="pages-banner.jsx?v=20261210m"></script>
+  <script type="text/babel" src="pages-dashboard.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy data-deps="pages-worker-feedback" src="pages-board.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy data-deps="pages-roles" src="pages-admin.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy src="pages-approval.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy src="pages-roles.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy src="pages-education.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy src="pages-sites.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy src="pages-msds-icons.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy data-deps="pages-msds-icons" src="pages-msds.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy src="pages-risk.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy src="pages-risk-guide.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy src="pages-risk-rule.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy src="pages-accident.jsx?v=20261211d"></script>
+  <script type="text/babel" data-lazy src="pages-worker-feedback.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy src="pages-legal.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy src="pages-worker-survey.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy src="pages-inspection.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy src="pages-orgchart.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy src="pages-safety-signs.jsx?v=20261210m"></script>
+  <script type="text/babel" src="pages-safetyboard.jsx?v=20261210m"></script>
+  <script type="text/babel" src="pages-serious-disaster.jsx?v=20261210n"></script>
+  <script type="text/babel" data-lazy src="pages-drill-report.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy data-deps="pages-legal" src="pages-law-check.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy src="pages-site-budget.jsx?v=20261210m"></script>
+  <script type="text/babel" data-lazy src="pages-supervisors.jsx?v=20261210m"></script>
+  <script type="text/babel" src="app.jsx?v=20261210m"></script>
+  <!-- 화면 파일 로더: 위 text/babel 태그 목록(순서·버전)을 그대로 읽어, 서버가 미리 변환한 JS(/__jsx/)를 받아 실행.
+       data-lazy 표시된 화면 파일은 처음에 받지 않고, 그 화면을 열 때 window.__loadJsx(["파일명"])로 받음(data-deps = 함께 필요한 파일).
+       시작 파일을 서버 변환으로 받지 못하면 예전처럼 브라우저 Babel로 전체 변환(안전장치). .jsx 수정·버전 올리기 방식은 그대로. -->
   <script>
   (function () {
+    var BABEL_SRC = "https://unpkg.com/@babel/standalone@7.29.0/babel.min.js";
+    var BABEL_SRI = "sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y";
     var tags = Array.prototype.slice.call(document.querySelectorAll('script[type="text/babel"][src]'));
-    function fallback(err) {
-      console.warn("[jsx] 서버 변환 결과를 받지 못해 브라우저 변환으로 전환합니다.", err);
-      var b = document.createElement("script");
-      b.src = "https://unpkg.com/@babel/standalone@7.29.0/babel.min.js";
-      b.integrity = "sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y";
-      b.crossOrigin = "anonymous";
-      // 아직 문서 로딩 중이면 Babel이 DOMContentLoaded 때 스스로 변환하므로 직접 호출하지 않음(중복 실행 방지)
-      b.onload = function () { if (document.readyState === "loading") return; Babel.transformScriptTags({ length: tags.length, item: function (i) { return tags[i]; } }); };
-      document.head.appendChild(b);
+    var byName = {}, done = {}, pending = {}, allMode = false;
+    tags.forEach(function (t) { byName[t.getAttribute("src").split("?")[0].replace(/\.jsx$/, "")] = t; });
+    function nameOf(t) { return t.getAttribute("src").split("?")[0].replace(/\.jsx$/, ""); }
+    function run(t, code) {
+      var s = document.createElement("script");
+      s.text = code + "\n//# sourceURL=" + t.src;
+      document.head.appendChild(s);
+      done[nameOf(t)] = true;
     }
-    Promise.all(tags.map(function (t) {
+    function fetchJs(t) {
       var u = new URL(t.getAttribute("src"), location.href);
       return fetch("/__jsx" + u.pathname + u.search, { credentials: "same-origin" }).then(function (r) {
         if (!r.ok || !/javascript/.test(r.headers.get("content-type") || "")) throw new Error(u.pathname + " " + r.status);
         return r.text();
       });
-    })).then(function (codes) {
-      codes.forEach(function (code, i) {
-        var s = document.createElement("script");
-        s.text = code + "\n//# sourceURL=" + tags[i].src;
-        document.head.appendChild(s);
+    }
+    var babelP = null;
+    function loadBabel() {
+      if (babelP) return babelP;
+      babelP = new Promise(function (ok, no) {
+        var b = document.createElement("script");
+        b.src = BABEL_SRC; b.integrity = BABEL_SRI; b.crossOrigin = "anonymous";
+        b.onload = ok; b.onerror = function () { babelP = null; no(new Error("babel load")); };
+        document.head.appendChild(b);
       });
+      return babelP;
+    }
+    // 화면 파일 하나를 서버 변환으로 받고, 실패하면 원본을 받아 브라우저 Babel로 변환(서버와 같은 설정)
+    function fetchOne(t) {
+      return fetchJs(t).catch(function (err) {
+        console.warn("[jsx] 서버 변환 실패, 브라우저 변환 시도", err);
+        return Promise.all([fetch(t.src).then(function (r) { if (!r.ok) throw new Error(t.src + " " + r.status); return r.text(); }), loadBabel()]).then(function (a) {
+          return Babel.transform(a[0], { filename: nameOf(t) + ".jsx", presets: ["react", "env"], plugins: ["transform-class-properties", "transform-object-rest-spread", "transform-flow-strip-types"] }).code;
+        });
+      });
+    }
+    function expand(names, out) {
+      names.forEach(function (n) {
+        var t = byName[n]; if (!t || out.indexOf(n) >= 0) return;
+        var d = (t.getAttribute("data-deps") || "").split(/[\s,]+/).filter(Boolean);
+        expand(d, out); out.push(n);
+      });
+      return out;
+    }
+    // 화면 파일 불러오기: 필요한 파일(함께 필요한 파일 포함)을 받아 실행. 이미 실행된 파일은 건너뜀.
+    window.__loadJsx = function (names) {
+      if (allMode) return Promise.resolve();
+      var list = expand([].concat(names || []), []).filter(function (n) { return !done[n]; });
+      if (!list.length) return Promise.resolve();
+      var key = list.join(",");
+      if (pending[key]) return pending[key];
+      // 각 파일은 동시에 받되, 실행은 의존 순서대로
+      var p = Promise.all(list.map(function (n) {
+        var t = byName[n];
+        if (!t.__jsxP) t.__jsxP = fetchOne(t).catch(function (e) { t.__jsxP = null; throw e; });
+        return t.__jsxP;
+      })).then(function (codes) {
+        list.forEach(function (n, i) { if (!done[n]) run(byName[n], codes[i]); });
+        delete pending[key];
+      }, function (e) { delete pending[key]; throw e; });
+      pending[key] = p;
+      return p;
+    };
+    window.__jsxMissing = function (names) {
+      if (allMode) return [];
+      return expand([].concat(names || []), []).filter(function (n) { return !done[n]; });
+    };
+    function fallback(err) {
+      console.warn("[jsx] 서버 변환 결과를 받지 못해 브라우저 변환으로 전환합니다.", err);
+      allMode = true;   // 브라우저 변환은 모든 화면 파일을 한 번에 실행
+      var b = document.createElement("script");
+      b.src = BABEL_SRC; b.integrity = BABEL_SRI; b.crossOrigin = "anonymous";
+      // 아직 문서 로딩 중이면 Babel이 DOMContentLoaded 때 스스로 변환하므로 직접 호출하지 않음(중복 실행 방지)
+      b.onload = function () { if (document.readyState === "loading") return; Babel.transformScriptTags({ length: tags.length, item: function (i) { return tags[i]; } }); };
+      document.head.appendChild(b);
+    }
+    var eager = tags.filter(function (t) { return !t.hasAttribute("data-lazy"); });
+    Promise.all(eager.map(fetchJs)).then(function (codes) {
+      codes.forEach(function (code, i) { run(eager[i], code); });
     }, fallback);
   })();
   </script>
