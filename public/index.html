@@ -4,14 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>윌앤비전 통합 안전보건 플랫폼</title>
-  <link rel="stylesheet" href="styles.css?v=20261210k" />
+  <link rel="stylesheet" href="styles.css?v=20261210l" />
 </head>
 <body>
   <div id="root"></div>
 
   <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" integrity="sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z" crossorigin="anonymous"></script>
   <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" integrity="sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1" crossorigin="anonymous"></script>
-  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
   <!-- 엑셀(.xlsx) 파싱 — 사업장 일괄 등록 등에서 사용 -->
   <script src="https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- 질의회시 등 큰 PDF를 브라우저에서 조각내어 업로드(타임아웃 방지) -->
@@ -19,41 +18,71 @@
   <!-- 안전보건게시판 썸네일(PDF 첫 장 미리보기) 생성용 -->
   <script src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 
-  <script src="data.js?v=20261210k"></script>
-  <script src="safety-signs-data.js?v=20261210k"></script>
-  <script src="concise.js?v=20261210k"></script>
-  <script src="drill-data.js?v=20261210k"></script>
-  <script type="text/babel" src="tweaks-panel.jsx?v=20261210k"></script>
-  <script type="text/babel" src="icons.jsx?v=20261210k"></script>
-  <script type="text/babel" src="components.jsx?v=20261210k"></script>
-  <script type="text/babel" src="login.jsx?v=20261210k"></script>
-  <script type="text/babel" src="signup.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-banner.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-dashboard.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-board.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-admin.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-approval.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-roles.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-education.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-sites.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-msds-icons.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-msds.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-risk.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-risk-guide.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-risk-rule.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-accident.jsx?v=20261211b"></script>
-  <script type="text/babel" src="pages-worker-feedback.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-legal.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-worker-survey.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-inspection.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-orgchart.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-safety-signs.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-safetyboard.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-serious-disaster.jsx?v=20261210l"></script>
-  <script type="text/babel" src="pages-drill-report.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-law-check.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-site-budget.jsx?v=20261210k"></script>
-  <script type="text/babel" src="pages-supervisors.jsx?v=20261210k"></script>
-  <script type="text/babel" src="app.jsx?v=20261210k"></script>
+  <script src="data.js?v=20261210l"></script>
+  <script src="safety-signs-data.js?v=20261210l"></script>
+  <script src="concise.js?v=20261210l"></script>
+  <script src="drill-data.js?v=20261210l"></script>
+  <script type="text/babel" src="tweaks-panel.jsx?v=20261210l"></script>
+  <script type="text/babel" src="icons.jsx?v=20261210l"></script>
+  <script type="text/babel" src="components.jsx?v=20261210l"></script>
+  <script type="text/babel" src="login.jsx?v=20261210l"></script>
+  <script type="text/babel" src="signup.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-banner.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-dashboard.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-board.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-admin.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-approval.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-roles.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-education.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-sites.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-msds-icons.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-msds.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-risk.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-risk-guide.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-risk-rule.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-accident.jsx?v=20261211c"></script>
+  <script type="text/babel" src="pages-worker-feedback.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-legal.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-worker-survey.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-inspection.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-orgchart.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-safety-signs.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-safetyboard.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-serious-disaster.jsx?v=20261210m"></script>
+  <script type="text/babel" src="pages-drill-report.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-law-check.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-site-budget.jsx?v=20261210l"></script>
+  <script type="text/babel" src="pages-supervisors.jsx?v=20261210l"></script>
+  <script type="text/babel" src="app.jsx?v=20261210l"></script>
+  <!-- 화면 파일 로더: 위 text/babel 태그 목록(순서·버전)을 그대로 읽어, 서버가 미리 변환한 JS(/__jsx/)를 받아 순서대로 실행.
+       서버 변환을 하나라도 받지 못하면 예전처럼 브라우저 Babel로 전체 변환(안전장치). .jsx 수정·버전 올리기 방식은 그대로. -->
+  <script>
+  (function () {
+    var tags = Array.prototype.slice.call(document.querySelectorAll('script[type="text/babel"][src]'));
+    function fallback(err) {
+      console.warn("[jsx] 서버 변환 결과를 받지 못해 브라우저 변환으로 전환합니다.", err);
+      var b = document.createElement("script");
+      b.src = "https://unpkg.com/@babel/standalone@7.29.0/babel.min.js";
+      b.integrity = "sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y";
+      b.crossOrigin = "anonymous";
+      // 아직 문서 로딩 중이면 Babel이 DOMContentLoaded 때 스스로 변환하므로 직접 호출하지 않음(중복 실행 방지)
+      b.onload = function () { if (document.readyState === "loading") return; Babel.transformScriptTags({ length: tags.length, item: function (i) { return tags[i]; } }); };
+      document.head.appendChild(b);
+    }
+    Promise.all(tags.map(function (t) {
+      var u = new URL(t.getAttribute("src"), location.href);
+      return fetch("/__jsx" + u.pathname + u.search, { credentials: "same-origin" }).then(function (r) {
+        if (!r.ok || !/javascript/.test(r.headers.get("content-type") || "")) throw new Error(u.pathname + " " + r.status);
+        return r.text();
+      });
+    })).then(function (codes) {
+      codes.forEach(function (code, i) {
+        var s = document.createElement("script");
+        s.text = code + "\n//# sourceURL=" + tags[i].src;
+        document.head.appendChild(s);
+      });
+    }, fallback);
+  })();
+  </script>
 </body>
 </html>

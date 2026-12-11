@@ -126,6 +126,48 @@ app.use(express.static(frontendDir, {
   },
 }));
 
+// ── 화면 파일(.jsx) 서버 변환 ──
+//   예전엔 브라우저가 Babel(약 1.5MB)을 받아 37,000줄 JSX를 접속할 때마다 변환 → 첫 화면이 느림.
+//   이제 /__jsx/파일명.jsx 로 요청하면 서버가 한 번 변환한 JS를 돌려줌(index.html 로더가 사용).
+//   · 변환 옵션은 브라우저 Babel(text/babel)의 기본값과 동일 → 실행 결과 같음(소스맵만 제외)
+//   · 서버 메모리 캐시(파일 수정시각·크기 기준) + Vercel CDN 캐시(s-maxage, 배포마다 새로 시작)
+//   · 브라우저는 ETag로 매번 재검증(no-cache와 같은 방식) → .jsx 수정 후 F5만 해도 최신 반영
+let _babel = null;
+const jsxCache = new Map();
+app.get('/__jsx/:file', (req, res) => {
+  const file = String(req.params.file || '');
+  if (!/^[A-Za-z0-9_-]+\.jsx$/.test(file)) return res.status(404).send('// not found');
+  const full = path.join(frontendDir, file);
+  let st;
+  try { st = fs.statSync(full); } catch (e) { return res.status(404).send('// not found'); }
+  const key = file + ':' + st.mtimeMs + ':' + st.size;
+  let hit = jsxCache.get(key);
+  if (!hit) {
+    try {
+      if (!_babel) _babel = require('@babel/standalone');
+      const src = fs.readFileSync(full, 'utf8');
+      const code = _babel.transform(src, {
+        filename: file,
+        presets: ['react', 'env'],
+        plugins: ['transform-class-properties', 'transform-object-rest-spread', 'transform-flow-strip-types'],
+        sourceMaps: false,
+        targets: { browsers: undefined },
+      }).code;
+      hit = { code, etag: '"' + crypto.createHash('sha1').update(code).digest('hex').slice(0, 20) + '"' };
+      for (const k of jsxCache.keys()) if (k.startsWith(file + ':')) jsxCache.delete(k);
+      jsxCache.set(key, hit);
+    } catch (e) {
+      console.error('[jsx 변환 실패]', file, e.message);
+      return res.status(500).type('application/javascript').send('// compile error');
+    }
+  }
+  res.set('Content-Type', 'application/javascript; charset=utf-8');
+  res.set('Cache-Control', 'public, max-age=0, must-revalidate, s-maxage=31536000');
+  res.set('ETag', hit.etag);
+  if (req.headers['if-none-match'] === hit.etag) return res.status(304).end();
+  res.send(hit.code);
+});
+
 // ── 도구: 안전보건표지 인쇄 (자기완결형 HTML). .html 없이도 접근 가능하게 ──
 app.get('/tools/safety-signs', (req, res) => {
   res.sendFile(path.join(frontendDir, 'tools', 'safety-signs.html'));
