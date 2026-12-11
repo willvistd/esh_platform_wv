@@ -72,7 +72,7 @@ const MSDS_REASONS = [
 
 // 결재 권한
 const APPROVAL_ROLES = {
-  담당: ["site_staff", "site_manager", "staff"],
+  담당: ["site_staff", "site_manager", "staff", "team", "biz_manager"],
   검토: ["safety", "manager"],
   승인: ["admin"],
 };
@@ -81,6 +81,8 @@ const ROLE_LABEL = {
   site_staff: "현장직원",
   site_manager: "현장센터장/소장",
   staff: "본사직원",
+  team: "본사직원",
+  biz_manager: "본사직원",
   safety: "안전/보건관리자",
   manager: "관리자",
   admin: "안전보건관리책임자",
@@ -128,24 +130,10 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
     // 사용자가 볼 수 있는 사업장명 집합 만들기
     const allowedSiteNames = new Set();
 
-    if (role === "site_manager" || role === "site_staff") {
-      // 본인 담당 사업장만
-      const myIds = String(currentUser?.siteIds || "")
-        .split(",").map(s => s.trim()).filter(Boolean);
-      sites.forEach(s => {
-        if (myIds.includes(String(s.id))) allowedSiteNames.add(s.name);
-      });
-    } else if (role === "manager" || role === "staff") {
-      // 본인 본부의 모든 사업장 + 본인 담당 사업장(있다면)
-      const myHqId = currentUser?.hqId;
-      const myIds = String(currentUser?.siteIds || "")
-        .split(",").map(s => s.trim()).filter(Boolean);
-      const myHqIds = myHqId ? window.WV_PERMS.expandHQIds([myHqId], hqList) : [];   // 물류사업본부 ↔ KBCI는 함께
-      sites.forEach(s => {
-        if (myHqId && myHqIds.includes(String(s.hqId))) allowedSiteNames.add(s.name);
-        if (myIds.includes(String(s.id))) allowedSiteNames.add(s.name);
-      });
-    }
+    // 계정이 볼 수 있는 사업장(공통 권한 헬퍼): 팀 공용·팀장=소속 본부, 사업 담당자·현장=지정 사업장,
+    //   팀원=노무지원·인사·총무·회계는 전사, 그 외는 없음(본인 작성분만)
+    const permSites = (window.WV_PERMS && window.WV_PERMS.filterSitesForUser(sites, currentUser, hqList)) || [];
+    permSites.forEach(s => allowedSiteNames.add(s.name));
 
     // 항상 본인이 작성한 건 보임 (안전망)
     return logs.filter(l => {
@@ -166,8 +154,10 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
   const scopeLabel = (() => {
     if (role === "admin") return "전사 전체";
     if (role === "safety") return "전사 안전보건 자료";
-    if (role === "manager" || role === "staff") return "본인 본부 사업장";
-    if (role === "site_manager" || role === "site_staff") return "본인 담당 사업장";
+    const sc = window.WV_siteScope ? window.WV_siteScope(currentUser) : "";
+    if (sc === "all") return "전사 사업장";
+    if (sc === "hq") return "본인 본부 사업장";
+    if (sc === "assigned") return "본인 담당 사업장";
     return "본인 작성분";
   })();
 

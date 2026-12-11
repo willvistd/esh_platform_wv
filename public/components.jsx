@@ -141,12 +141,14 @@ const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCa
   const allowedMenus = new Set(
     (currentUser?.menuOverrides && currentUser.menuOverrides.length > 0)
       ? currentUser.menuOverrides
-      : (D.roleMenus[role] || [])
+      : (window.WV_menusFor ? window.WV_menusFor(currentUser, role) : (D.roleMenus[role] || []))
   );
   // 기존 roleMenus에 없는 신규 카테고리도, 카테고리 접근 권한이 있는 역할이면 표시
+  //   (단 개별 설정이 없을 때 권한 목록에 이미 있는 카테고리(예: 위험성평가)는 역할 기본값을 그대로 따름)
+  const knownMenu = (id) => !(currentUser?.menuOverrides && currentUser.menuOverrides.length > 0) && (D.menuCatalog || []).some((m) => m.id === id);
   const allow = (id) => {
     if (allowedMenus.has(id)) return true;
-    if (id.startsWith("cat:") && allowedMenus.has("cat:board-docs")) return true;
+    if (id.startsWith("cat:") && allowedMenus.has("cat:board-docs") && !knownMenu(id)) return true;
     return false;
   };
 
@@ -366,9 +368,10 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const categories = propCategories || [];
   const allowedMenus = new Set(
     (currentUser?.menuOverrides && currentUser.menuOverrides.length > 0)
-      ? currentUser.menuOverrides : (D.roleMenus[role] || [])
+      ? currentUser.menuOverrides : (window.WV_menusFor ? window.WV_menusFor(currentUser, role) : (D.roleMenus[role] || []))
   );
-  const allow = (id) => allowedMenus.has(id) || (id.startsWith("cat:") && allowedMenus.has("cat:board-docs"));
+  const knownMenu = (id) => !(currentUser?.menuOverrides && currentUser.menuOverrides.length > 0) && (D.menuCatalog || []).some((m) => m.id === id);
+  const allow = (id) => allowedMenus.has(id) || (id.startsWith("cat:") && allowedMenus.has("cat:board-docs") && !knownMenu(id));
   // 새 권한 항목(게시판·산업재해·중대재해·홈배너): 개별 설정이 옛 저장분이면 예전 규칙대로 허용
   const ovList = Array.isArray(currentUser?.menuOverrides) ? currentUser.menuOverrides : [];
   const allowNew = (id, legacy) => {
@@ -1223,15 +1226,15 @@ const MyProfileModal = ({ currentUser, roleInfo, onClose, onUpdate, onActorSaved
             </div>
           </div>
 
-          {/* 현재 작성자(실명) — 문서에 기록될 이름 (공용계정 소프트 감사) */}
-          <div className="field">
+          {/* 현재 작성자(실명) — 문서에 기록될 이름 (공용계정 소프트 감사). 개인 계정은 계정 이름이 곧 실명이라 숨김 */}
+          {window.WV_ACTOR && window.WV_ACTOR.shared(currentUser) && <div className="field">
             <label className="field-label">✍ 현재 작성자 (실명)</label>
             <input className="field-input" value={actor} onChange={e => saveActor(e.target.value)}
               placeholder={currentUser.name} />
             <div style={{ fontSize: 11, color: "var(--fg-3)", marginTop: 4, lineHeight: 1.5 }}>
               공용계정을 여러 명이 함께 쓸 때, 지금 작성하는 분 성함을 적어두면 위험성평가·점검·결재·게시글 등 <b>문서에 이 이름이 작성자로 기록</b>됩니다. (미입력 시 계정 이름 “{currentUser.name}”으로 기록)
             </div>
-          </div>
+          </div>}
 
           {/* 읽기 전용 필드 — 관리자만 변경 가능 */}
           <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "10px 12px", background: "color-mix(in oklab, var(--warning) 8%, transparent)", borderRadius: 6, fontSize: 12 }}>

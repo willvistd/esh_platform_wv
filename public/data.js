@@ -38,8 +38,9 @@ window.WV_DATA = (() => {
     { id: "hs_chief",     name: "안전보건관리책임자", desc: "전사 열람 · 승인",                    kind: "internal", siteAdmin: true,  color: "#0f766e", builtin: true },
     { id: "safety",       name: "안전관리자",   desc: "업로드 · 수정 · 승인",                    kind: "internal", siteAdmin: true,  color: "#1f8a5b", builtin: true },
     { id: "manager",      name: "팀장",         desc: "소속 본부 전체 열람 · 작성 · 사업장 관리", kind: "internal", siteAdmin: true,  color: "#be185d", builtin: true },
-    { id: "staff",        name: "팀원",          desc: "팀원 계정 · 모든 업무·카테고리 접근", kind: "internal", siteAdmin: false, color: "#7280a5", builtin: true },
-    { id: "biz_manager",  name: "사업 담당자",   desc: "담당 사업장 작성 · 올리기 · 관리",        kind: "internal", siteAdmin: false, color: "#4338ca", builtin: true },
+    { id: "team",         name: "팀 공용",       desc: "본부 공용계정(계정 이름=본부명) · 소속 본부 전체 사업장", kind: "internal", siteAdmin: false, color: "#0369a1", builtin: true },
+    { id: "staff",        name: "팀원",          desc: "지원부서 개인 계정 · 공통 메뉴(노무지원·인사·총무·회계팀은 사업장관리 포함)", kind: "internal", siteAdmin: false, color: "#7280a5", builtin: true },
+    { id: "biz_manager",  name: "사업 담당자",   desc: "운영본부 개인 계정 · 계정에 지정된 사업장만",        kind: "internal", siteAdmin: false, color: "#4338ca", builtin: true },
     { id: "site_manager", name: "현장대리인",   desc: "단위 사업장 직원",  kind: "site",     siteAdmin: false, color: "#8b5cf6", builtin: true },
     { id: "edu",          name: "교육 담당",     desc: "안전보건교육 전권 · 교육일지 전사 열람·수정 · 교육종류 관리 · 교육자료 올리기", kind: "internal", siteAdmin: false, color: "#0e7490", builtin: true },
     { id: "exec",         name: "임원",          desc: "전사 사업장 현황 열람 · 보기만 (작성/수정/승인 불가)", kind: "internal", siteAdmin: false, color: "#a16207", builtin: true },
@@ -128,7 +129,10 @@ window.WV_DATA = (() => {
   // 관리자 전용 설정(계정 관리·권한 관리·카테고리 관리·가입 승인 관리)만 제외.
   const teamMenus = allMenus.filter(m => NOT_IA(m) && !SYS_ONLY.includes(m));
   const managerMenus = teamMenus;
-  const staffMenus = teamMenus;
+  // 팀원(지원부서 개인 계정): 공통 메뉴만. 사업장관리 묶음·위험성평가는 제외
+  //   (노무지원·인사·총무·회계팀은 부서에 따라 추가: window.WV_menusFor)
+  const SITE_GROUP_MENUS = menuCatalog.filter(m => m.group === "사업장관리").map(m => m.id);
+  const staffMenus = teamMenus.filter(m => !SITE_GROUP_MENUS.includes(m) && m !== "cat:risk-assessment");
   // 현장대리인: 카테고리는 모두 노출 (자료실 접근 막을 이유 없음).
   // 단 관리자 전용 시스템 메뉴(계정/역할/카테고리/가입승인)는 제외.
   const siteManagerMenus = allMenus.filter(m =>
@@ -151,6 +155,7 @@ window.WV_DATA = (() => {
     hs_chief:     ceoMenus,
     safety:       safetyMenus,
     manager:      managerMenus,
+    team:         teamMenus,
     staff:        staffMenus,
     biz_manager:  bizManagerMenus,
     site_manager: siteManagerMenus,
@@ -176,6 +181,7 @@ window.WV_DATA = (() => {
     viewer:        { upload: false, manageCategory: false, manageUser: false, manageRole: false, approveSignup: false, approve: false, submit: false, comment: false },
     // 팀 공용(팀장·일반직원 통합): 게시판 글쓰기 포함 모든 운영 접근. 관리자 설정(계정/권한/카테고리/가입승인)만 제외.
     manager:       { upload: true,  manageCategory: false, manageUser: false, manageRole: false, approveSignup: false, approve: false, submit: true,  comment: true },
+    team:          { upload: true,  manageCategory: false, manageUser: false, manageRole: false, approveSignup: false, approve: false, submit: true,  comment: true },
     staff:         { upload: true,  manageCategory: false, manageUser: false, manageRole: false, approveSignup: false, approve: false, submit: true,  comment: true },
     // 현장대리인: 본인 사업장 이행 제출만. 글쓰기 X.
     site_manager:  { upload: false, manageCategory: false, manageUser: false, manageRole: false, approveSignup: false, approve: false, submit: true,  comment: true },
@@ -198,8 +204,39 @@ window.WV_DATA = (() => {
 
   const activity = [];
 
-  return { today, fmt, daysFromNow, daysAgo, categories, typeLabel, roles, menuCatalog, roleMenus, can, users, signupRequests, posts, submissions, depts, activity };
+  return { today, fmt, daysFromNow, daysAgo, categories, typeLabel, roles, menuCatalog, roleMenus, can, users, signupRequests, posts, submissions, depts, activity, SITE_GROUP_MENUS };
 })();
+
+// ── 팀원(지원부서) 중 부서별 추가 권한 (소유자 요청 2026-12-11) ──
+//   노무지원·인사·총무·회계팀 = 사업장관리 메뉴 + 전 사업장 열람, 그중 노무지원·인사팀 = 위험성평가도
+//   (서버 index.js의 SUPPORT_SITE_DEPT_RE와 같은 기준)
+window.WV_SUPPORT_SITE_RE = /노무지원|인사|총무|회계/;
+window.WV_SUPPORT_RISK_RE = /노무지원|인사/;
+// 이 계정이 보는 사업장 범위: all(전사) · hq(소속 본부) · assigned(계정에 지정된 사업장) · none(없음)
+window.WV_siteScope = (user, roleOverride) => {
+  if (!user) return "none";
+  const r = roleOverride || user.role;
+  if (["admin", "safety", "ceo", "hs_chief", "exec", "edu"].includes(r)) return "all";
+  if (r === "biz_manager" || r === "site_manager" || r === "site_staff") return "assigned";
+  if (r === "staff") {
+    if (window.WV_SUPPORT_SITE_RE.test(String(user.dept || ""))) return "all";
+    return String(user.siteIds || "").trim() ? "assigned" : "none";
+  }
+  return "hq";   // team(팀 공용)·manager(팀장)·viewer 등
+};
+// 이 계정의 기본 메뉴 = 역할 기본 메뉴 + (팀원이면) 부서별 추가 메뉴
+window.WV_menusFor = (user, role) => {
+  const D = window.WV_DATA;
+  const base = (D.roleMenus[role] || []).slice();
+  if (role === "staff" && user) {
+    const dept = String(user.dept || "");
+    const add = [];
+    if (window.WV_SUPPORT_SITE_RE.test(dept)) add.push(...D.SITE_GROUP_MENUS.filter(m => m !== "industrial-accident"));
+    if (window.WV_SUPPORT_RISK_RE.test(dept)) add.push("cat:risk-assessment");
+    add.forEach(m => { if (!base.includes(m)) base.push(m); });
+  }
+  return base;
+};
 
 // ── 카테고리 하위메뉴 카탈로그 (사이드바 날개 + 카테고리 관리 공용) ──
 //   key: 고유 식별자 / catId·catName: 어느 카테고리 아래 / defaultLabel: 기본 표시명
@@ -299,7 +336,9 @@ window.WV_SUB = {
 //   미지정 시 계정 이름으로 fallback(개인계정은 기존과 동일하게 동작).
 window.WV_ACTOR = {
   _key: (user) => "wv_actor_name_" + (user && user.id != null ? user.id : "anon"),
-  getStored(user) { try { return localStorage.getItem(this._key(user)) || ""; } catch (e) { return ""; } },
+  // 여러 명이 함께 쓰는 계정(본부 팀 공용·현장대리인)만 '현재 작성자'를 따로 적음. 개인 계정은 계정 이름 그대로
+  shared(user) { return !!user && ["team", "site_manager", "site_staff"].includes(user.role); },
+  getStored(user) { if (!this.shared(user)) return ""; try { return localStorage.getItem(this._key(user)) || ""; } catch (e) { return ""; } },
   get(user) { return this.getStored(user) || (user && user.name) || ""; },
   set(user, name) {
     try {

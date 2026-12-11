@@ -874,7 +874,9 @@ window.WV_PERMS = {
   _accessibleHQIds(currentUser, hqs) {
     if (!currentUser || !Array.isArray(hqs)) return [];
     const r = currentUser.role;
-    if (r === "admin" || r === "safety" || r === "exec" || r === "edu") return hqs.map(h => String(h.id));
+    const scope = window.WV_siteScope ? window.WV_siteScope(currentUser) : "hq";
+    if (r === "admin" || r === "safety" || r === "exec" || r === "edu" || scope === "all") return hqs.map(h => String(h.id));
+    if (scope === "none") return [];
     // 1순위: user.hqId 직접
     if (currentUser.hqId) return [String(currentUser.hqId)];
     // 2순위: dept 문자열에서 본부 추정 (fallback — 기존 사용자 호환)
@@ -891,9 +893,11 @@ window.WV_PERMS = {
   filterSitesForUser(allSites, currentUser, hqs) {
     if (!Array.isArray(allSites)) return [];
     if (!currentUser) return [];
-    if (["admin", "safety", "ceo", "hs_chief", "exec", "edu"].includes(currentUser.role)) return allSites;
-    // 현장대리인은 본부 전체가 아니라 '본인 담당 사업장'만
-    if (currentUser.role === "site_manager" || currentUser.role === "site_staff") {
+    const scope = window.WV_siteScope ? window.WV_siteScope(currentUser) : "hq";
+    if (["admin", "safety", "ceo", "hs_chief", "exec", "edu"].includes(currentUser.role) || scope === "all") return allSites;
+    if (scope === "none") return [];
+    // 현장대리인·사업 담당자·(사업장을 지정받은) 팀원은 본부 전체가 아니라 '계정에 지정된 사업장'만
+    if (scope === "assigned") {
       const mine = this.parseSiteIds(currentUser);
       return allSites.filter(s => mine.includes(String(s.id)));
     }
@@ -906,12 +910,14 @@ window.WV_PERMS = {
     if (!Array.isArray(allHQs)) return [];
     if (!currentUser) return [];
     if (["admin", "safety", "ceo", "hs_chief", "exec", "edu"].includes(currentUser.role)) return allHQs;
+    if (window.WV_siteScope && window.WV_siteScope(currentUser) === "all") return allHQs;
     const ids = this.getAccessibleHQIds(currentUser, allHQs);
     return allHQs.filter(h => ids.includes(String(h.id)));
   },
   // 사용자가 전사(모든 본부) 접근 가능한가?
   isCrossHQ(currentUser) {
     if (!currentUser) return false;
+    if (window.WV_siteScope && window.WV_siteScope(currentUser) === "all") return true;
     return ["admin", "safety", "ceo", "hs_chief", "exec", "edu"].includes(currentUser.role);
   },
 
@@ -927,18 +933,20 @@ window.WV_PERMS = {
   // - site_manager/site_staff: siteIds에 명시된 사업장만 (없으면 본인 본부 사업장)
   getAccessibleSiteIds(currentUser, allSites, allHQs) {
     if (!currentUser || !Array.isArray(allSites)) return [];
-    if (["admin", "safety", "ceo", "hs_chief", "exec", "edu"].includes(currentUser.role)) {
+    const scope = window.WV_siteScope ? window.WV_siteScope(currentUser) : "hq";
+    if (["admin", "safety", "ceo", "hs_chief", "exec", "edu"].includes(currentUser.role) || scope === "all") {
       return allSites.map(s => String(s.id));
     }
+    if (scope === "none") return [];
     const explicitSiteIds = this.parseSiteIds(currentUser);
-    // 현장대리인(site_manager/site_staff)은 지정된 담당 사업장만. 지정이 없으면 아무것도 안 보임(다른 사업장 노출 방지)
-    if (currentUser.role === "site_manager" || currentUser.role === "site_staff") {
+    // 현장대리인·사업 담당자 등은 지정된 담당 사업장만. 지정이 없으면 아무것도 안 보임(다른 사업장 노출 방지)
+    if (scope === "assigned") {
       return explicitSiteIds;
     }
-    // 본사 staff/manager: 본인 본부 사업장. siteIds 명시되어 있으면 그 안에서만
+    // 팀 공용·팀장: 소속 본부 전체 사업장(소유자 요청). 그 외 본부 범위 역할은 siteIds 명시되어 있으면 그 안에서만
     const hqIds = this.getAccessibleHQIds(currentUser, allHQs);
     const hqSites = allSites.filter(s => hqIds.includes(String(s.hqId))).map(s => String(s.id));
-    if (explicitSiteIds.length > 0) {
+    if (explicitSiteIds.length > 0 && currentUser.role !== "team" && currentUser.role !== "manager") {
       // 본부 사업장 ∩ 명시된 siteIds
       return hqSites.filter(id => explicitSiteIds.includes(id));
     }
@@ -950,6 +958,7 @@ window.WV_PERMS = {
     if (!Array.isArray(allSites)) return [];
     if (!currentUser) return [];
     if (["admin", "safety", "ceo", "hs_chief", "exec", "edu"].includes(currentUser.role)) return allSites;
+    if (window.WV_siteScope && window.WV_siteScope(currentUser) === "all") return allSites;
     const ids = this.getAccessibleSiteIds(currentUser, allSites, allHQs);
     return allSites.filter(s => ids.includes(String(s.id)));
   },
@@ -968,7 +977,7 @@ window.WV_PERMS = {
       const myHqs = this.getAccessibleHQIds(currentUser, allHQs);
       return myHqs.includes(String(targetUser.hqId));
     }
-    if (r === "staff") {
+    if (r === "staff" || r === "team" || r === "biz_manager") {
       if (targetUser.role !== "site_manager") return false;
       const mySites = this.getAccessibleSiteIds(currentUser, allSites, allHQs);
       const targetSites = this.parseSiteIds(targetUser);
@@ -1149,6 +1158,24 @@ function App() {
       return raw ? JSON.parse(raw) : null;
     } catch { return null; }
   });
+  // 로그인 상태로 다시 열었을 때, 저장해 둔 계정 정보(역할·소속·담당 사업장)를 서버 최신값으로 맞춤
+  //   (관리자가 역할을 바꾸거나 역할 나누기가 적용돼도 다시 로그인하지 않고 바로 반영)
+  const meCheckedRef = React.useRef(false);
+  React.useEffect(() => {
+    const uid = currentUserData && currentUserData.id;
+    if (uid == null || meCheckedRef.current) return;
+    meCheckedRef.current = true;
+    fetch("/api/me").then(r => r.ok ? r.json() : null).then(d => {
+      const fresh = d && d.user;
+      if (!fresh || String(fresh.id) !== String(uid)) return;
+      const keys = ["role", "dept", "hqId", "siteIds", "name", "status"];
+      if (keys.some(k => String(fresh[k] ?? "") !== String(currentUserData[k] ?? ""))) {
+        const merged = { ...currentUserData, ...fresh };
+        setCurrentUserData(merged);
+        try { localStorage.setItem("wv_user", JSON.stringify(merged)); } catch (e) {}
+      }
+    }).catch(() => {});
+  }, [currentUserData && currentUserData.id]);
   // ── 해시 라우팅: 각 화면마다 고유 URL ──
   const routeToHash = (r) => {
     if (!r || !r.name || r.name === "dashboard") return "";
