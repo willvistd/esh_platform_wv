@@ -38,7 +38,7 @@ window.WV_DATA = (() => {
     { id: "hs_chief",     name: "안전보건관리책임자", desc: "전사 열람 · 승인",                    kind: "internal", siteAdmin: true,  color: "#0f766e", builtin: true },
     { id: "safety",       name: "안전관리자",   desc: "업로드 · 수정 · 승인",                    kind: "internal", siteAdmin: true,  color: "#1f8a5b", builtin: true },
     { id: "manager",      name: "팀장",         desc: "소속 본부 전체 열람 · 작성 · 사업장 관리", kind: "internal", siteAdmin: true,  color: "#be185d", builtin: true },
-    { id: "staff",        name: "팀 공용",      desc: "팀 공용계정 · 모든 업무·카테고리 접근", kind: "internal", siteAdmin: false, color: "#7280a5", builtin: true },
+    { id: "staff",        name: "팀원",          desc: "팀원 계정 · 모든 업무·카테고리 접근", kind: "internal", siteAdmin: false, color: "#7280a5", builtin: true },
     { id: "biz_manager",  name: "사업 담당자",   desc: "담당 사업장 작성 · 올리기 · 관리",        kind: "internal", siteAdmin: false, color: "#4338ca", builtin: true },
     { id: "site_manager", name: "현장대리인",   desc: "단위 사업장 직원",  kind: "site",     siteAdmin: false, color: "#8b5cf6", builtin: true },
     { id: "edu",          name: "교육 담당",     desc: "안전보건교육 전권 · 교육일지 전사 열람·수정 · 교육종류 관리 · 교육자료 올리기", kind: "internal", siteAdmin: false, color: "#0e7490", builtin: true },

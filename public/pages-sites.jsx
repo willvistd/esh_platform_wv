@@ -1110,8 +1110,8 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
                       <span style={{ fontSize: 10, color: "var(--fg-3)", marginLeft: "auto" }}>
                         {u.role === "admin" ? "관리자" :
                          u.role === "safety" ? "안전관리자" :
-                         u.role === "manager" ? "팀 공용" :
-                         u.role === "staff" ? "팀 공용" :
+                         u.role === "manager" ? "팀원" :
+                         u.role === "staff" ? "팀원" :
                          u.role === "site_manager" ? "현장대리인" : u.role}
                       </span>
                     </label>
@@ -1197,7 +1197,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
               style={!canEditExpiry ? { background: "var(--bg-sunk)", color: "var(--fg-3)", cursor: "not-allowed" } : undefined} />
             {!canEditExpiry && (
               <div style={{ fontSize: 11, color: "var(--fg-3)", marginTop: 6 }}>
-                🔒 계약 기간은 본사 관리자 또는 팀 공용계정만 변경할 수 있습니다.
+                🔒 계약 기간은 본사 관리자 또는 팀원 계정만 변경할 수 있습니다.
               </div>
             )}
             {(() => {

@@ -1875,7 +1875,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
 // ─── 사용자 권한 관리 (관리자) — 전체 계정 목록 + 필터 + 휴면/만료/연장
 // ─── 엑셀로 계정 일괄 등록 (시스템 관리자) — 그룹웨어 ID를 아이디로, 초기 비밀번호는 입력한 값 ───
 //   엑셀은 브라우저에서만 읽고(서버·저장소에 올라가지 않음), 확인 후 '등록'을 누르면 계정만 만든다.
-const BULK_ROLES = [["ceo", "대표자"], ["hs_chief", "안전보건관리책임자"], ["safety", "안전관리자"], ["manager", "팀장"], ["exec", "임원(전사 열람)"], ["edu", "교육 담당(안전보건교육 전권)"], ["staff", "팀 공용"], ["biz_manager", "사업 담당자"], ["site_manager", "현장대리인"], ["viewer", "열람 전용"]];
+const BULK_ROLES = [["ceo", "대표자"], ["hs_chief", "안전보건관리책임자"], ["safety", "안전관리자"], ["manager", "팀장"], ["exec", "임원(전사 열람)"], ["edu", "교육 담당(안전보건교육 전권)"], ["staff", "팀원"], ["biz_manager", "사업 담당자"], ["site_manager", "현장대리인"], ["viewer", "열람 전용"]];
 const bulkRoleByPos = (pos) => { const t = String(pos || "").trim(); return /^(대표|부대표)$/.test(t) ? "ceo" : /^(이사|상무|전무|부사장|사장|감사|고문)$/.test(t) ? "exec" : "staff"; };
 // 임원실 소속은 임원(전사 열람) 역할로 시작 — 사람마다 미리보기에서 바꿀 수 있음
 const bulkRoleFor = (r, posRole) => r.roleOverride || (/교육운영/.test(r.dept || "") ? "edu" : /임원실/.test(r.dept || "") && !/^(대표|부대표)$/.test(String(r.position || "").trim()) ? "exec" : (posRole[r.position] || "staff"));
@@ -1978,7 +1978,7 @@ const BulkUserImportModal = ({ existing, onClose, onDone }) => {
         {rows && rows.length > 0 && (
           <>
             <div style={{ padding: "0 4px 8px", fontSize: 12.5, color: "var(--fg-2)" }}>
-              <b>직위별 역할</b> (대표·부대표는 대표자, 이사·상무·전무·감사·고문과 임원실 소속은 임원(전사 열람, 보기만), 나머지는 팀 공용으로 시작합니다. 직위별 기본값을 바꾸거나, 아래 표에서 사람마다 바꿀 수 있습니다.)
+              <b>직위별 역할</b> (대표·부대표는 대표자, 이사·상무·전무·감사·고문과 임원실 소속은 임원(전사 열람, 보기만), 나머지는 팀원으로 시작합니다. 직위별 기본값을 바꾸거나, 아래 표에서 사람마다 바꿀 수 있습니다.)
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
                 {Object.keys(posRole).map(pos => (
                   <label key={pos} style={{ fontSize: 12.5, display: "inline-flex", gap: 5, alignItems: "center" }}>{pos}
@@ -3284,7 +3284,7 @@ const InviteForm = ({ onSave, onCancel, roles, depts, currentUser }) => {
       </div>
       {mode === "team" && (
         <div style={{ fontSize: 12, lineHeight: 1.6, color: "var(--fg-2)", background: "var(--bg-sunk)", borderRadius: 8, padding: "10px 12px", marginBottom: 12 }}>
-          여러 명이 공유하는 <b>팀 공용계정</b>입니다. 사업장은 <b>사업장 관리</b>에서 추가하면 이 계정에 자동으로 연결됩니다. 같은 계정으로 <b>동시 접속</b>도 가능합니다.
+          여러 명이 공유하는 <b>팀원 계정</b>입니다. 사업장은 <b>사업장 관리</b>에서 추가하면 이 계정에 자동으로 연결됩니다. 같은 계정으로 <b>동시 접속</b>도 가능합니다.
         </div>
       )}
 
@@ -3312,7 +3312,7 @@ const InviteForm = ({ onSave, onCancel, roles, depts, currentUser }) => {
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <div className="field">
-          <label className="field-label">{mode === "team" ? "역할 (팀 공용)" : mode === "site" ? "권한 (현장대리인)" : "권한"}</label>
+          <label className="field-label">{mode === "team" ? "역할 (팀원)" : mode === "site" ? "권한 (현장대리인)" : "권한"}</label>
           <KSelect value={form.role} onChange={v => update("role", v)} disabled={mode === "site"}
             options={(mode === "team" ? teamRoles : mode === "site" ? siteRoles : individualRoles).map(r => ({ value: String(r.id), label: `${r.name} · ${r.desc}` }))} />
         </div>
