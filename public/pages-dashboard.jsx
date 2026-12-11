@@ -157,7 +157,7 @@ const Dashboard = ({ role, currentUser, onNav }) => {
   // ─── 카테고리 바로가기 (권한별 메뉴 필터) ─────────────
   const allowedCats = (D.categories || []).filter(c => {
     const menuId = "cat:" + c.id;
-    const menus = currentUser?.menuOverrides?.length > 0 ? currentUser.menuOverrides : (D.roleMenus[role] || []);
+    const menus = currentUser?.menuOverrides?.length > 0 ? currentUser.menuOverrides : (window.WV_menusFor ? window.WV_menusFor(currentUser, role) : (D.roleMenus[role] || []));
     return menus.includes(menuId);
   });
 

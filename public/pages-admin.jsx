@@ -1878,7 +1878,9 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
 const BULK_ROLES = [["ceo", "대표자"], ["hs_chief", "안전보건관리책임자"], ["safety", "안전관리자"], ["manager", "팀장"], ["exec", "임원(전사 열람)"], ["edu", "교육 담당(안전보건교육 전권)"], ["staff", "팀원"], ["biz_manager", "사업 담당자"], ["site_manager", "현장대리인"], ["viewer", "열람 전용"]];
 const bulkRoleByPos = (pos) => { const t = String(pos || "").trim(); return /^(대표|부대표)$/.test(t) ? "ceo" : /^(이사|상무|전무|부사장|사장|감사|고문)$/.test(t) ? "exec" : "staff"; };
 // 임원실 소속은 임원(전사 열람) 역할로 시작 — 사람마다 미리보기에서 바꿀 수 있음
-const bulkRoleFor = (r, posRole) => r.roleOverride || (/교육운영/.test(r.dept || "") ? "edu" : /임원실/.test(r.dept || "") && !/^(대표|부대표)$/.test(String(r.position || "").trim()) ? "exec" : (posRole[r.position] || "staff"));
+const bulkRoleFor = (r, posRole) => r.roleOverride || (/교육운영/.test(r.dept || "") ? "edu" : /임원실/.test(r.dept || "") && !/^(대표|부대표)$/.test(String(r.position || "").trim()) ? "exec" : bulkStaffOrBiz(r, posRole[r.position] || "staff"));
+// 기본값이 팀원일 때 운영본부(소속 본부가 정해진) 사람은 사업 담당자, 본부 없는 지원부서는 팀원
+const bulkStaffOrBiz = (r, role) => (role === "staff" && r.hqId ? "biz_manager" : role);
 const bulkPick = (r, ...keys) => { for (const k of keys) { const hit = Object.keys(r).find(x => String(x).replace(/\s/g, "") === k.replace(/\s/g, "")); if (hit && String(r[hit]).trim() !== "") return String(r[hit]).trim(); } return ""; };
 
 // 엑셀 '구분'과 부서/팀 글자로 소속 본부 추정(본부 목록은 서버의 실제 본부 사용). 못 정하면 빈 값 → 미리보기에서 직접 선택
@@ -1978,7 +1980,7 @@ const BulkUserImportModal = ({ existing, onClose, onDone }) => {
         {rows && rows.length > 0 && (
           <>
             <div style={{ padding: "0 4px 8px", fontSize: 12.5, color: "var(--fg-2)" }}>
-              <b>직위별 역할</b> (대표·부대표는 대표자, 이사·상무·전무·감사·고문과 임원실 소속은 임원(전사 열람, 보기만), 나머지는 팀원으로 시작합니다. 직위별 기본값을 바꾸거나, 아래 표에서 사람마다 바꿀 수 있습니다.)
+              <b>직위별 역할</b> (대표·부대표는 대표자, 이사·상무·전무·감사·고문과 임원실 소속은 임원(전사 열람, 보기만), 나머지는 소속 본부가 있으면 사업 담당자, 본부가 없는 지원부서는 팀원으로 시작합니다. 직위별 기본값을 바꾸거나, 아래 표에서 사람마다 바꿀 수 있습니다.)
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
                 {Object.keys(posRole).map(pos => (
                   <label key={pos} style={{ fontSize: 12.5, display: "inline-flex", gap: 5, alignItems: "center" }}>{pos}
@@ -2024,6 +2026,40 @@ const BulkUserImportModal = ({ existing, onClose, onDone }) => {
           </>
         )}
       </div>
+    </div>
+  );
+};
+
+// 역할 나누기(2026-12-11) 결과 안내: 예전 '팀원'이 팀 공용·사업 담당자·팀원으로 나뉜 결과(시스템 관리자만 표시)
+const RoleSplitNotice = () => {
+  const [rep, setRep] = React.useState(null);
+  const [open, setOpen] = React.useState(false);
+  const [hide, setHide] = React.useState(() => { try { return localStorage.getItem("wv_role_split_seen") === "1"; } catch (e) { return false; } });
+  React.useEffect(() => {
+    fetch("/api/settings/role_split_report_v1").then(r => r.json()).then(d => setRep(d && d.value)).catch(() => {});
+  }, []);
+  if (hide || !rep) return null;
+  const biz = rep.biz || [], team = rep.team || [], kept = rep.kept || [];
+  const noSite = biz.filter(b => !b.sites);
+  const auto = biz.filter(b => b.how === "manager" || b.how === "siteName");
+  const HOW = { kept: "기존 지정 유지", manager: "사업장 담당자 이름으로 자동 지정", siteName: "사업장명으로 자동 지정", none: "지정 없음(사업장이 안 보임)" };
+  return (
+    <div style={{ margin: "4px 0 16px", padding: "12px 14px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--primary-soft)", fontSize: 13, lineHeight: 1.6 }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+        <div style={{ flex: 1 }}>
+          <b>역할 나누기 결과</b> · 예전 「팀원」 계정을 나눴습니다: 팀 공용 <b>{team.length}</b>명 · 사업 담당자 <b>{biz.length}</b>명(사업장 자동 지정 {auto.length}명) · 팀원(지원부서) <b>{kept.length}</b>명.
+          {noSite.length > 0 && <span style={{ color: "var(--danger)" }}> 담당 사업장이 없는 사업 담당자 {noSite.length}명은 사업장이 보이지 않으니 계정 편집에서 지정해 주세요.</span>}
+        </div>
+        <button className="btn btn-secondary btn-sm" onClick={() => setOpen(o => !o)}>{open ? "접기" : "자세히"}</button>
+        <button className="btn btn-secondary btn-sm" onClick={() => { setHide(true); try { localStorage.setItem("wv_role_split_seen", "1"); } catch (e) {} }}>닫기</button>
+      </div>
+      {open && (
+        <div style={{ marginTop: 10, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, fontSize: 12.5 }}>
+          <div><div style={{ fontWeight: 700, marginBottom: 4 }}>팀 공용 ({team.length})</div>{team.map(u => <div key={u.id}>{u.name}</div>)}</div>
+          <div><div style={{ fontWeight: 700, marginBottom: 4 }}>사업 담당자 ({biz.length})</div>{biz.map(u => <div key={u.id} style={{ color: u.sites ? undefined : "var(--danger)" }}>{u.name} · 사업장 {u.sites}곳 ({HOW[u.how] || u.how})</div>)}</div>
+          <div><div style={{ fontWeight: 700, marginBottom: 4 }}>팀원 그대로 ({kept.length})</div>{kept.map(u => <div key={u.id}>{u.name}{u.dept ? " · " + u.dept : ""}</div>)}</div>
+        </div>
+      )}
     </div>
   );
 };
@@ -2122,8 +2158,8 @@ const ManageUsersView = ({ currentUser }) => {
           ["site_manager", "site_staff"].includes(u.role) &&
           userSiteIds.some(sid => String(u.siteIds || "").split(",").map(s => s.trim()).includes(sid))
         );
-      } else if (role === "staff") {
-        // 팀원: 본인 담당 사업장 site_manager, site_staff만
+      } else if (["staff", "team", "biz_manager"].includes(role)) {
+        // 팀원·팀 공용·사업 담당자: 본인 담당 사업장 site_manager, site_staff만
         filtered = data.filter(u =>
           ["site_manager", "site_staff"].includes(u.role) &&
           userSiteIds.some(sid => String(u.siteIds || "").split(",").map(s => s.trim()).includes(sid))
@@ -2257,6 +2293,8 @@ const ManageUsersView = ({ currentUser }) => {
           <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="user-plus" size={14} /> 계정 추가</button>
         </div>
       </div>
+
+      {role === "admin" && <RoleSplitNotice />}
 
       {/* Role summary */}
       <div className="role-summary">
@@ -2923,9 +2961,19 @@ const EditUserModal = ({ user, onClose, onSave }) => {
                   })}
                 </div>
               )}
-              {(form.role === "staff" || form.role === "manager") && (
+              {["team", "manager"].includes(form.role) && (
                 <div style={{ fontSize: 11.5, color: "var(--fg-3)", marginTop: 4 }}>
-                  💡 본사 직원은 선택된 사업장의 현장 계정을 등록·관리할 수 있습니다. (미선택 시 본부 전체)
+                  💡 팀 공용·팀장은 소속 본부의 전 사업장이 보입니다. 선택한 사업장은 '내 담당 사업장'으로 강조됩니다.
+                </div>
+              )}
+              {form.role === "biz_manager" && (
+                <div style={{ fontSize: 11.5, color: "var(--fg-3)", marginTop: 4 }}>
+                  💡 사업 담당자는 여기서 선택한 사업장만 보입니다.
+                </div>
+              )}
+              {form.role === "staff" && (
+                <div style={{ fontSize: 11.5, color: "var(--fg-3)", marginTop: 4 }}>
+                  💡 팀원은 선택한 사업장만 보입니다(선택이 없으면 공통 메뉴만). 노무지원·인사·총무·회계팀은 부서 이름으로 전 사업장이 보입니다.
                 </div>
               )}
             </div>
@@ -3171,8 +3219,8 @@ const InviteForm = ({ onSave, onCancel, roles, depts, currentUser }) => {
   // 계정 유형: "individual"(개인=관리자/안전관리자) / "team"(팀 공용계정) / "site"(현장대리인)
   const [mode, setMode] = React.useState("individual");
   // 개인 계정 = 관리자·대표자·안전보건관리책임자·안전관리자·팀장·사업 담당자·열람 전용
-  const individualRoleIds = ["admin", "ceo", "hs_chief", "safety", "manager", "biz_manager", "viewer"];
-  const teamRoleIds = ["staff"];                    // 팀 공용 = staff 단일 역할
+  const individualRoleIds = ["admin", "ceo", "hs_chief", "safety", "manager", "biz_manager", "staff", "exec", "edu", "viewer"];
+  const teamRoleIds = ["team"];                     // 팀 공용(본부 공용계정) = team 단일 역할
   const siteRoleIds = ["site_manager"];             // 현장대리인
   const individualRoles = roles.filter(r => individualRoleIds.includes(r.id));
   const teamRoles = roles.filter(r => teamRoleIds.includes(r.id));
@@ -3180,7 +3228,7 @@ const InviteForm = ({ onSave, onCancel, roles, depts, currentUser }) => {
   const chooseMode = (m) => {
     setMode(m);
     // 유형에 맞는 기본 역할로 자동 정렬
-    if (m === "team" && !teamRoleIds.includes(form.role)) update("role", "staff");
+    if (m === "team" && !teamRoleIds.includes(form.role)) update("role", "team");
     else if (m === "site" && !siteRoleIds.includes(form.role)) update("role", "site_manager");
     else if (m === "individual" && !individualRoleIds.includes(form.role)) update("role", "safety");
   };
@@ -3426,7 +3474,7 @@ const InviteFormV2 = ({ onSave, onCancel, roles, sites = [], currentUserRole = "
 
   const allowedRoles = roles.filter(r => {
     if (["admin", "safety", "ceo", "hs_chief"].includes(currentUserRole)) return true;
-    if (currentUserRole === "manager" || currentUserRole === "staff") return ["site_manager", "site_staff"].includes(r.id);
+    if (["manager", "team", "staff", "biz_manager"].includes(currentUserRole)) return ["site_manager", "site_staff"].includes(r.id);
     if (currentUserRole === "site_manager") return r.id === "site_staff";
     return false;
   });

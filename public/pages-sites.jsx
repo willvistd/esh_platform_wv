@@ -73,12 +73,12 @@ function isSiteAgent(role) {
 }
 // 사업장 추가 권한 (본부 안에 신규 사업장 등록)
 function canAddSite(role) {
-  return ["admin", "safety", "manager", "staff"].includes(role);
+  return ["admin", "safety", "manager", "team", "staff", "biz_manager"].includes(role);
 }
 // 사업장 수정 권한 — 본부 안의 사업장 수정 가능 여부
 function canManageSite(role, userHQs, targetHQ) {
   if (["admin", "safety", "ceo", "hs_chief"].includes(role)) return true;
-  if (role === "manager" || role === "staff") return userHQs.includes(String(targetHQ));
+  if (["manager", "team", "staff", "biz_manager"].includes(role)) return userHQs.includes(String(targetHQ));
   if (isSiteAgent(role)) return userHQs.includes(String(targetHQ));   // 본인 사업장만 수정
   return false;
 }
@@ -117,7 +117,9 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
   const userIsSiteAgent = isSiteAgent(role);
   const isAdmin = ["admin", "safety", "ceo", "hs_chief"].includes(role);
   // staff/manager: 본부 전체 사업장 보이지만 본인 담당은 별도 섹션으로 강조
-  const isStaffOrManager = role === "staff" || role === "manager";
+  const isStaffOrManager = ["team", "staff", "manager", "biz_manager"].includes(role);
+  // 본부 공용계정(팀 공용)만 '담당자 선택'(여러 명이 함께 쓰는 계정에서 본인 이름 고르기)을 씀
+  const isTeamShared = role === "team";
 
   // 사업장 + 본부 + 사용자 목록 로드 (사용자는 담당자 선택용)
   const reloadAll = React.useCallback(() => {
@@ -173,11 +175,11 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
   //  · 공용계정(담당자명이 존재)이면 → 선택한 담당자의 사업장만(미선택 시 빈 목록 → 이름 먼저 선택 유도)
   //  · 그 외(담당자명 없음)면 → 기존처럼 계정에 지정된 siteIds 기준
   const mySites = React.useMemo(() => {
-    if (isStaffOrManager && agentNames.length > 0) {
+    if (isTeamShared && agentNames.length > 0) {
       return myAgent ? sites.filter(s => (s.담당자 || "").trim() === myAgent) : [];
     }
     return sites.filter(s => mySiteIds.has(String(s.id)));
-  }, [sites, mySiteIds, isStaffOrManager, agentNames, myAgent]);
+  }, [sites, mySiteIds, isTeamShared, agentNames, myAgent]);
   const myIdSet = React.useMemo(() => new Set(mySites.map(s => String(s.id))), [mySites]);
   const otherSites = React.useMemo(
     () => sites.filter(s => !myIdSet.has(String(s.id))),
@@ -388,7 +390,7 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
           {isStaffOrManager && (
             <div style={{ marginBottom: 28 }}>
               {/* 공용계정 담당자 선택 블록 — 본인 이름 클릭 시 담당 사업장만 모아 보임 */}
-              {agentNames.length > 0 && (
+              {isTeamShared && agentNames.length > 0 && (
                 <div style={{ marginBottom: 16, padding: "13px 15px", background: "var(--primary-soft)", border: "1px solid var(--line)", borderRadius: 10 }}>
                   <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--fg-2)", marginBottom: 9 }}>
                     👤 담당자 선택
@@ -425,7 +427,7 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
               {mySites.length === 0 ? (
                 <div className="card" style={{ padding: 24, textAlign: "center", color: "var(--fg-3)", border: "1px dashed var(--line)" }}>
                   <Icon name="building" size={24} /><br/>
-                  {agentNames.length > 0 && !myAgent ? (
+                  {isTeamShared && agentNames.length > 0 && !myAgent ? (
                     <>
                       <div style={{ marginTop: 8, fontSize: 13 }}>위에서 <b>본인 이름</b>을 선택하면 담당 사업장이 여기에 표시됩니다.</div>
                       <div style={{ fontSize: 11.5, color: "var(--fg-4)", marginTop: 4 }}>공용계정이라 담당자별로 나눠서 보여드립니다.</div>
@@ -927,7 +929,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
   // 선택된 본부의 직원만 필터링 + 검색
   // ⚠ 현장대리인(site_manager/site_staff)은 사업장 자체와 1:1 매핑되는 별도 개체이므로
   //    "담당 직원" 후보에서 제외. 본사 직원(admin/safety/manager/staff)만 노출.
-  const HQ_ROLES = ["admin", "safety", "manager", "staff"];
+  const HQ_ROLES = ["admin", "safety", "manager", "biz_manager", "staff"];
   // 사업장명으로 만든 팀 공용계정(예: '대한항공 예약센터')은 직원이 아니므로 후보에서 제외.
   // 계정명이 사업장명(접미사 (HR)(CRM) 등 제거 포함)과 같거나 그 이름으로 시작하면 사업장명 계정으로 봄.
   const siteNameBases = React.useMemo(() => {
@@ -942,7 +944,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
     return { norm, list: [...set].filter(Boolean) };
   }, [sites]);
   const isSiteNameAccount = (u) => {
-    if (u.role !== "staff" && u.role !== "manager") return false;
+    if (u.role !== "team" && u.role !== "staff" && u.role !== "manager") return false;
     const n = siteNameBases.norm(u.name);
     return !!n && siteNameBases.list.some(b => n === b || (b.length >= 3 && n.startsWith(b)));
   };
@@ -975,7 +977,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
   //    담당자는 '실제 담당자 실명'을 쓰는 칸이므로 개인 계정(관리자·안전관리자)만 자동 제안에 사용.
   const selectedUsers = users.filter(u => assigneeIds.includes(u.id));
   const autoManagerLabel = selectedUsers
-    .filter(u => u.role !== "staff" && u.role !== "manager")
+    .filter(u => u.role !== "team" && u.role !== "manager")
     .map(u => u.name).join(", ");
 
   const handleSave = async () => {
@@ -1110,7 +1112,9 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
                       <span style={{ fontSize: 10, color: "var(--fg-3)", marginLeft: "auto" }}>
                         {u.role === "admin" ? "관리자" :
                          u.role === "safety" ? "안전관리자" :
-                         u.role === "manager" ? "팀원" :
+                         u.role === "manager" ? "팀장" :
+                         u.role === "team" ? "팀 공용" :
+                         u.role === "biz_manager" ? "사업 담당자" :
                          u.role === "staff" ? "팀원" :
                          u.role === "site_manager" ? "현장대리인" : u.role}
                       </span>
@@ -1197,7 +1201,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
               style={!canEditExpiry ? { background: "var(--bg-sunk)", color: "var(--fg-3)", cursor: "not-allowed" } : undefined} />
             {!canEditExpiry && (
               <div style={{ fontSize: 11, color: "var(--fg-3)", marginTop: 6 }}>
-                🔒 계약 기간은 본사 관리자 또는 팀원 계정만 변경할 수 있습니다.
+                🔒 계약 기간은 본사 직원 계정만 변경할 수 있습니다.
               </div>
             )}
             {(() => {

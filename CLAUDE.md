@@ -102,3 +102,11 @@
 - 홈 대시보드(pages-dashboard.jsx) 상단 개편(소유자 요청, 정부 홈페이지식): 홈 배너(HomeBanner) 왼쪽 + '자주 찾는 서비스'(quickActions 타일) 오른쪽 나란히(.dash-top 그리드, 배너 없으면 :empty+:has로 서비스가 전체 폭). 스크롤 하단의 '최근 활동'·'필독' 목록·'자료 카테고리' 2단 블록은 삭제(빠른 액션 섹션도 자주 찾는 서비스로 통합). 히어로 인사·법령 검색·사업장 현황·이행해야 할 사항은 유지.
 - 역할 이름 변경(2026-12-11 소유자 요청): staff 역할의 화면 표시 이름 '팀 공용' → '팀원'(data.js roles name/desc, 계정 일괄 등록 BULK_ROLES, 계정 만들기 안내, 사업장 담당자 선택 라벨, 역할 삭제 안내). 역할 id(staff)와 권한은 그대로. 위 메모의 '팀 공용'은 이제 화면에서 '팀원'으로 보임.
 - 화면 파일 지연 로딩(PR #376): index.html의 data-lazy 태그는 그 화면을 열 때 window.__loadJsx로 받음(data-deps=함께 필요한 파일). 새 화면 파일을 추가하면 app.jsx ROUTE_JSX에 라우트→파일을 등록하고 index.html 태그에 data-lazy를 붙일 것(다른 화면 파일이 그 파일의 전역을 쓰면 data-deps에 적기).
+- 계정 역할 3종 분리(2026-12-11 소유자 요청, 마이그레이션 role_split_team_v1, 결과 app_settings.role_split_report_v1 → 계정 목록 상단 안내):
+  - 팀 공용(role=team, 신설): 계정 이름=본부명인 본부 공용계정. 소속 본부 전 사업장. '담당자 선택'·'현재 작성자(실명)'는 여러 명이 쓰는 계정(team·현장대리인)만(WV_ACTOR.shared).
+  - 사업 담당자(biz_manager): 운영본부 개인 계정. 계정에 지정된 사업장(siteIds)만. 직접 추가한 사업장은 자동으로 본인 담당 연결.
+  - 팀원(staff): 지원부서 개인 계정(경영지원·IT·마케팅 등). 공통 메뉴만(사업장관리 묶음·위험성평가 제외, 사업장 안 보임). 예외(부서 글자 기준, data.js WV_SUPPORT_SITE_RE·index.js SUPPORT_SITE_DEPT_RE): 노무지원·인사·총무·회계팀 = 사업장관리 메뉴+전 사업장, 그중 노무지원·인사팀 = 위험성평가도(WV_menusFor). 사업장을 지정하면 그 사업장만.
+  - 팀장(manager): 소속 본부 전 사업장(지정 사업장은 강조만). 예전 '팀장→팀 공용 자동 변환'(initDB 매번 실행)은 삭제함.
+  - 보이는 범위 기준 함수: window.WV_siteScope(user) → all/hq/assigned/none (WV_PERMS 전부 이걸 따름). 서버 GET /api/sites도 biz_manager·staff를 같은 기준으로 거름.
+  - 서버 세션 역할은 매 요청 DB의 현재 role로 덮어씀(역할 변경 즉시 반영), 화면은 GET /api/me로 저장된 계정 정보를 갱신.
+  - 계정 일괄 등록 기본값: 소속 본부가 정해지면 사업 담당자, 본부 없으면 팀원.

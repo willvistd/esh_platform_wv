@@ -194,16 +194,19 @@ app.use('/api', async (req, res, next) => {
   if (!sess) return res.status(401).json({ error: '로그인이 필요합니다.' });
   // 동시접속 차단(1계정 1세션): 쿠키의 sid가 서버에 저장된 현재 세션과 다르면
   //   = 다른 곳에서 로그인해 밀려난 세션 → 차단. (sid 없는 옛 쿠키는 재로그인 전까지 허용)
-  if (sess.sid) {
-    try {
-      const r = await pool.query('SELECT "sessionToken" FROM users WHERE id=$1', [sess.uid]);
-      const cur = r.rows[0] && r.rows[0].sessionToken;
+  //   역할(role)은 쿠키에 적힌 값 대신 DB의 현재 값을 씀(관리자가 역할을 바꾸면 다시 로그인하지 않아도 바로 반영).
+  try {
+    const r = await pool.query('SELECT "sessionToken", role FROM users WHERE id=$1', [sess.uid]);
+    const row = r.rows[0];
+    if (sess.sid) {
+      const cur = row && row.sessionToken;
       if (cur && cur !== sess.sid) {
         res.set('X-Session-Superseded', '1');
         return res.status(401).json({ error: '다른 기기/브라우저에서 로그인되어 로그아웃되었습니다.', superseded: true });
       }
-    } catch (e) { /* 조회 실패 시 통과(가용성 우선) */ }
-  }
+    }
+    if (row && row.role) sess.role = row.role;
+  } catch (e) { /* 조회 실패 시 통과(가용성 우선) */ }
   req.session = sess;
   next();
 });
@@ -212,9 +215,11 @@ app.use('/api', async (req, res, next) => {
 const roleOf = (req) => (req.session && req.session.role) || '';
 // 대표자(ceo)·안전보건관리책임자(hs_chief)는 안전관리자(safety)와 동일 권한(직책만 다름)
 const isAdminLevel = (req) => ['admin', 'safety', 'ceo', 'hs_chief'].includes(roleOf(req));            // 관리자·안전관리자급
-const isSiteMgrLevel = (req) => ['admin', 'safety', 'ceo', 'hs_chief', 'manager', 'staff', 'biz_manager'].includes(roleOf(req)); // 사업장 관리 가능
+const isSiteMgrLevel = (req) => ['admin', 'safety', 'ceo', 'hs_chief', 'manager', 'team', 'staff', 'biz_manager'].includes(roleOf(req)); // 사업장 관리 가능
 const isEduAdmin = (req) => isAdminLevel(req) || roleOf(req) === 'edu';   // 안전보건교육 전권(교육운영팀)
 const isSiteAgent = (req) => ['site_manager', 'site_staff'].includes(roleOf(req));  // 현장대리인
+// 팀원(지원부서) 중 사업장관리·전 사업장 열람을 받는 부서(화면 data.js WV_SUPPORT_SITE_RE와 같은 기준)
+const SUPPORT_SITE_DEPT_RE = /노무지원|인사|총무|회계/;
 // ok가 false면 403 응답 후 true 반환 → 호출부에서 `if (deny(...)) return;`
 const deny = (ok, res, msg) => { if (!ok) { res.status(403).json({ error: msg || '권한이 없습니다.' }); return true; } return false; };
 
@@ -724,10 +729,7 @@ async function initDB() {
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_trusted_dev ON trusted_devices ("userId", token);`);
   // 담당 사업장 ID 목록 (CSV) — site_manager/site_staff는 자기 사업장, 본사 staff는 담당 사업장
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "siteIds" TEXT;`);
-  // ── 역할 통합 마이그레이션: 팀장(manager) → 팀 공용(staff) ──
-  // 팀장·일반직원 권한이 동일해져 '팀 공용'(staff) 하나로 통합. 기존 팀장 계정을 팀 공용으로 이관.
-  // (idempotent — 콜드스타트마다 실행돼도 안전)
-  await pool.query(`UPDATE users SET role='staff' WHERE role='manager';`);
+  // (예전 '팀장(manager) → 팀 공용(staff)' 자동 변환은 2026-12-11 삭제: 팀장 역할을 다시 쓰므로 매번 되돌리면 안 됨)
   // 이행사항 제출에 fileUrl 컬럼 (기존 테이블에도 보장)
   await pool.query(`ALTER TABLE compliance_submissions ADD COLUMN IF NOT EXISTS "fileUrl" TEXT;`);
   // 교육종류 숨김 플래그 (회사에서 미사용 교육은 숨김 처리)
@@ -978,6 +980,59 @@ async function initDB() {
     }
   } catch (e) {
     console.error('사업장 담당자 정리 실패:', e);
+  }
+
+  // ── 역할 나누기(1회, 2026-12-11 소유자 요청) ──
+  //   예전 '팀원(staff)'에 섞여 있던 계정을 셋으로 나눔(권한(할 수 있는 일)은 그대로, 보이는 사업장만 다름):
+  //   · 계정 이름이 본부명(또는 '…본부')인 공용계정 → 팀 공용(team): 소속 본부 전 사업장
+  //   · 본부가 지정된 개인 계정(지원부서 제외) → 사업 담당자(biz_manager): 계정에 지정된 사업장만.
+  //       지정된 사업장이 없으면 사업장 '담당자' 이름이 계정 이름과 같은 곳(없으면 계정 이름과 같은 사업장명)을 지정
+  //   · 그 외(본부 없는 지원부서) → 팀원(staff) 그대로
+  //   결과는 app_settings.role_split_report_v1에 남김(계정 목록 화면 안내).
+  try {
+    const done = await pool.query("SELECT value FROM app_settings WHERE key='role_split_team_v1'");
+    if (done.rowCount === 0) {
+      const norm = (v) => String(v || '').replace(/㈜/g, '(주)').replace(/\s+/g, '').toLowerCase();
+      const hqNames = new Set();
+      (await pool.query('SELECT name FROM hq')).rows.forEach(r => {
+        const n = norm(r.name); if (!n) return;
+        hqNames.add(n); hqNames.add(n.replace(/^윌앤비전/, ''));
+      });
+      const siteRows = (await pool.query('SELECT id, name, manager FROM sites')).rows;
+      const staffRows = (await pool.query(`SELECT id, name, dept, "hqId", "siteIds" FROM users WHERE role='staff'`)).rows;
+      const report = { at: new Date().toISOString(), team: [], biz: [], kept: [] };
+      for (const u of staffRows) {
+        const n = norm(u.name);
+        if (n && (hqNames.has(n) || /본부$/.test(n))) {
+          await pool.query("UPDATE users SET role='team' WHERE id=$1", [u.id]);
+          report.team.push({ id: u.id, name: u.name });
+          continue;
+        }
+        if (u.hqId && !SUPPORT_SITE_DEPT_RE.test(String(u.dept || ''))) {
+          let ids = String(u.siteIds || '').split(',').map(x => x.trim()).filter(Boolean);
+          let how = ids.length ? 'kept' : '';
+          if (!ids.length && n) {
+            ids = siteRows.filter(st => String(st.manager || '').split(/[,·/]/).map(norm).includes(n)).map(st => String(st.id));
+            if (ids.length) how = 'manager';
+          }
+          if (!ids.length && n.length >= 3) {
+            ids = siteRows.filter(st => { const sn = norm(st.name); return sn && (sn === n || sn.startsWith(n) || n.startsWith(sn)); }).map(st => String(st.id));
+            if (ids.length) how = 'siteName';
+          }
+          await pool.query(`UPDATE users SET role='biz_manager', "siteIds"=$1 WHERE id=$2`, [ids.join(',') || null, u.id]);
+          report.biz.push({ id: u.id, name: u.name, sites: ids.length, how: how || 'none' });
+          continue;
+        }
+        report.kept.push({ id: u.id, name: u.name, dept: u.dept || '' });
+      }
+      await pool.query(
+        `INSERT INTO app_settings (key, value) VALUES ('role_split_report_v1', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`,
+        [JSON.stringify(report)]);
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('role_split_team_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+      console.log(`[DB] 역할 나누기: 팀 공용 ${report.team.length} · 사업 담당자 ${report.biz.length} · 팀원 유지 ${report.kept.length}`);
+    }
+  } catch (e) {
+    console.error('역할 나누기 실패:', e);
   }
 
   // ── FM사업본부 사업장 담당자(담당AM) 반영(1회) ──
@@ -2388,7 +2443,7 @@ const canTouchRole = (req, r) => {
   const me = roleOf(req);
   if (me === 'admin') return true;
   if (isAdminLevel(req)) return r !== 'admin';
-  if (['manager', 'staff', 'biz_manager'].includes(me)) return ['site_manager', 'site_staff'].includes(r);
+  if (['manager', 'team', 'staff', 'biz_manager'].includes(me)) return ['site_manager', 'site_staff'].includes(r);
   if (me === 'site_manager') return r === 'site_staff';
   return false;
 };
@@ -2400,6 +2455,16 @@ async function guardUserWrite(req, res, targetId, newRole) {
   if (newRole !== undefined && !canTouchRole(req, String(newRole || 'staff'))) { res.status(403).json({ error: '이 역할을 지정할 권한이 없습니다.' }); return false; }
   return true;
 }
+
+// 로그인한 본인 계정 최신 정보(역할·담당 사업장 등) — 화면이 저장해 둔 옛 정보를 새로 맞출 때 사용
+app.get('/api/me', async (req, res) => {
+  try {
+    const r = await pool.query('SELECT * FROM users WHERE id=$1', [req.session && req.session.uid]);
+    if (!r.rowCount) return res.status(404).json({ error: '계정을 찾을 수 없습니다.' });
+    const { password, sessionToken, ...user } = r.rows[0];
+    res.json({ user });
+  } catch (e) { res.status(500).json({ error: '조회 실패' }); }
+});
 
 app.get('/api/users', async (req, res) => {
   const result = await pool.query('SELECT * FROM users ORDER BY id');
@@ -3733,14 +3798,19 @@ app.delete('/api/edu-types/:id', async (req, res) => {
 // ── Sites ──
 app.get('/api/sites', async (req, res) => {
   let result = await pool.query('SELECT * FROM sites ORDER BY "hqId" NULLS LAST, id');
-  // 현장대리인은 본인 담당 사업장 정보만 내려보냄(다른 사업장 정보가 브라우저로 전달되지 않게)
-  if (isSiteAgent(req)) {
-    let mine = [];
+  // 현장대리인·사업 담당자는 계정에 지정된 사업장만, 팀원(지원부서)은 노무지원·인사·총무·회계팀이면 전체,
+  //   그 외 팀원은 지정된 사업장만(없으면 없음). 다른 사업장 정보가 브라우저로 전달되지 않게 서버에서 거름.
+  const r0 = roleOf(req);
+  if (isSiteAgent(req) || r0 === 'biz_manager' || r0 === 'staff') {
+    let mine = [], dept = '';
     try {
-      const u = await pool.query('SELECT "siteIds" FROM users WHERE id=$1', [req.session && req.session.uid]);
+      const u = await pool.query('SELECT "siteIds", dept FROM users WHERE id=$1', [req.session && req.session.uid]);
       mine = String((u.rows[0] && u.rows[0].siteIds) || '').split(',').map(x => x.trim()).filter(Boolean);
+      dept = String((u.rows[0] && u.rows[0].dept) || '');
     } catch (e) {}
-    result = { rows: result.rows.filter(r => mine.includes(String(r.id))) };
+    if (!(r0 === 'staff' && SUPPORT_SITE_DEPT_RE.test(dept))) {
+      result = { rows: result.rows.filter(r => mine.includes(String(r.id))) };
+    }
   }
   // 최근(2024~) 급여기초 가져오기의 '실제 신규 등록 수'(마이그레이션 실행 시 기록된 값)
   let recentImport = null;
@@ -3814,10 +3884,12 @@ app.post('/api/sites', async (req, res) => {
     try {
       const uid = req.session && req.session.uid;
       const urole = req.session && req.session.role;
-      if (uid && (urole === 'manager' || urole === 'staff')) {
+      // 사업 담당자·팀원은 '지정된 사업장만' 보이므로, 직접 추가한 사업장은 항상 본인 담당으로 연결
+      const always = urole === 'biz_manager' || urole === 'staff';
+      if (uid && (urole === 'manager' || urole === 'team' || always)) {
         const ur = await pool.query('SELECT "siteIds" FROM users WHERE id=$1', [uid]);
         const cur = String((ur.rows[0] && ur.rows[0].siteIds) || '').split(',').map(s => s.trim()).filter(Boolean);
-        if (cur.length > 0 && !cur.includes(String(site.id))) {
+        if ((cur.length > 0 || always) && !cur.includes(String(site.id))) {
           cur.push(String(site.id));
           await pool.query('UPDATE users SET "siteIds"=$1 WHERE id=$2', [cur.join(','), uid]);
         }
@@ -4505,7 +4577,7 @@ const canWriteAccident = (req) => ['admin', 'safety', 'ceo', 'hs_chief'].include
 //   소유자 방침: 그 외에는 원천 차단. (일반 전파는 '사고 사례 전파' 카테고리로)
 const hasAccidentAccess = (req) => ['admin', 'ceo', 'hs_chief', 'safety'].includes(roleOf(req));
 // 재해 대장(명단) 탭 접근권 = 관리자·안전/보건관리자·대표자·팀장(팀 공용). 그 외는 재해율/대시보드만.
-const canSeeRoster = (req) => ['admin', 'safety', 'ceo', 'hs_chief', 'staff'].includes(req.session && req.session.role);
+const canSeeRoster = (req) => ['admin', 'safety', 'ceo', 'hs_chief', 'team', 'staff'].includes(req.session && req.session.role);
 // 성씨(첫 글자)만 남기고 이름은 전부 ○ 처리. 예: 홍길동 → 홍○○, 홍길 → 홍○
 const maskKoreanName = (name) => {
   const s = String(name || '').trim();
