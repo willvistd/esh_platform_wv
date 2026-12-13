@@ -183,13 +183,33 @@ const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCa
 
   const [flyout, setFlyout] = React.useState(null);
   const flyTimer = React.useRef(null);
+  const flyPinned = React.useRef(false);
   const openFly = (e, c, subs) => {
     clearTimeout(flyTimer.current);
     const r = e.currentTarget.getBoundingClientRect();
     setFlyout({ id: c.id, name: c.name, subs, top: r.top, left: r.right + 4 });
   };
-  const scheduleFlyClose = () => { flyTimer.current = setTimeout(() => setFlyout(null), 140); };
+  const pinFly = (e, c, subs) => {
+    clearTimeout(flyTimer.current);
+    const r = e.currentTarget.getBoundingClientRect();
+    flyPinned.current = true;
+    setFlyout({ id: c.id, name: c.name, subs, top: r.top, left: r.right + 4 });
+  };
+  const scheduleFlyClose = () => { if (flyPinned.current) return; flyTimer.current = setTimeout(() => setFlyout(null), 140); };
   const keepFlyOpen = () => clearTimeout(flyTimer.current);
+  const closeFly = () => { flyPinned.current = false; clearTimeout(flyTimer.current); setFlyout(null); };
+  React.useEffect(() => {
+    if (!flyout || !flyPinned.current) return;
+    const h = (e) => {
+      const fly = document.querySelector(".sb-flyout");
+      const sb = document.querySelector(".sidebar");
+      if (fly && fly.contains(e.target)) return;
+      if (sb && sb.contains(e.target)) return;
+      closeFly();
+    };
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, [flyout]);
 
   return (
     <aside className="sidebar">
@@ -271,7 +291,7 @@ const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCa
                   icon={CAT_ICON[c.id] || "doc"}
                   // 하위메뉴 있는 카테고리: 클릭해도 바로 진입 안 하고 날개(플라이아웃)를 염
                   //   → 게시판 포함 모든 진입을 오른쪽 날개에서만. (없으면 기존대로 바로 진입)
-                  onClick={subs ? (e) => openFly(e, c, subs) : () => onNav({ name: "category", id: c.id })}>
+                  onClick={subs ? (e) => pinFly(e, c, subs) : () => onNav({ name: "category", id: c.id })}>
                   {c.name}
                   {subs && <Icon name="chevron-right" size={13} className="sb-cat-caret" />}
                 </NavLink>
@@ -348,7 +368,7 @@ const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCa
               onClick={() => {
                 if (s.external && s.url) window.open(s.url, "_blank", "noopener,noreferrer");
                 else onNav(s.nav);
-                setFlyout(null);
+                closeFly();
               }}>
               {s.label}{s.external && " ↗"}
             </div>
