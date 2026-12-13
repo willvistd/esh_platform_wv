@@ -22,7 +22,7 @@ const svExcelDate = (v) => {
 function SupervisorsView({ onNav, currentUser }) {
   const role = (currentUser && currentUser.role) || "";
   const canWrite = !["viewer", "exec"].includes(role);
-  const canBulk = ["admin", "safety", "ceo", "hs_chief", "manager", "staff", "biz_manager"].includes(role);
+  const canBulk = ["admin", "safety", "ceo", "hs_chief", "manager", "team", "staff", "biz_manager"].includes(role);
   const [rows, setRows] = React.useState([]);
   const [sites, setSites] = React.useState([]);
   const [loading, setLoading] = React.useState(true);

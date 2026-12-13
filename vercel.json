@@ -2,11 +2,12 @@
   "version": 2,
   "regions": ["icn1"],
   "builds": [
-    { "src": "index.js", "use": "@vercel/node", "config": { "maxDuration": 60, "includeFiles": "data/**" } },
+    { "src": "index.js", "use": "@vercel/node", "config": { "maxDuration": 60, "includeFiles": ["data/**", "public/*.jsx"] } },
     { "src": "public/**", "use": "@vercel/static" }
   ],
   "routes": [
     { "src": "/", "headers": { "cache-control": "no-cache, must-revalidate, s-maxage=0" }, "continue": true },
+    { "src": "/__jsx/(.*)", "dest": "/index.js" },
     { "src": "/(.*\\.(?:js|jsx|css|html))", "headers": { "cache-control": "no-cache, must-revalidate, s-maxage=0" }, "continue": true },
     { "src": "/api/(.*)", "dest": "/index.js" },
     { "src": "/tools/safety-signs", "dest": "/public/tools/safety-signs.html" },
