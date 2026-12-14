@@ -2432,6 +2432,54 @@ async function initDB() {
     }
   } catch (e) { console.error('안전보건 포스터 하위메뉴 설정 실패:', e); }
 
+  // ── 위험성평가자료실 카테고리(board) + 하위메뉴 연결(1회) ──
+  // 소유자 요청: 전사공지처럼 게시판 목록 형식으로 보이도록 type='board'로 생성/변환.
+  try {
+    const done = await pool.query("SELECT 1 FROM app_settings WHERE key='risk_library_board_v1'");
+    if (done.rowCount === 0) {
+      // 1) 카테고리 존재 여부 확인 (이름 기준)
+      let catRow = (await pool.query("SELECT id, type FROM categories WHERE name='위험성평가자료실' LIMIT 1")).rows[0];
+      if (catRow) {
+        // 이미 있으면 type을 board로 (library→board 전환)
+        if (catRow.type !== 'board') {
+          await pool.query("UPDATE categories SET type='board' WHERE id=$1", [catRow.id]);
+        }
+      } else {
+        // 없으면 새로 생성
+        const newId = 'risk-library';
+        await pool.query(
+          `INSERT INTO categories (id, name, description, type, icon, "groupName", approval)
+           VALUES ($1, '위험성평가자료실', '위험성평가 관련 자료 게시판', 'board', 'folder', '', false)
+           ON CONFLICT (id) DO NOTHING`,
+          [newId]
+        );
+        catRow = { id: newId };
+      }
+      // 2) risk-assessment 하위메뉴에 targetCat 연결
+      const sm = await pool.query("SELECT value FROM app_settings WHERE key='submenus'");
+      let cfg = {}; if (sm.rowCount) { try { cfg = JSON.parse(sm.rows[0].value) || {}; } catch (e2) { cfg = {}; } }
+      const arr = Array.isArray(cfg['risk-assessment']) ? cfg['risk-assessment'] : [];
+      // targetCat이 이 카테고리를 가리키는 항목이 없으면 추가, 있으면 targetCat만 확인
+      const hasLib = arr.some(it => it.targetCat === catRow.id || (it.label && it.label.includes('위험성평가자료실')));
+      if (!hasLib) {
+        arr.push({ uid: 'sm_risk_lib', kind: 'board', label: '위험성평가자료실', targetCat: catRow.id, enabled: true });
+      } else {
+        // 이미 있으면 targetCat만 맞춤
+        arr.forEach(it => {
+          if (it.label && it.label.includes('위험성평가자료실') && !it.targetCat) {
+            it.targetCat = catRow.id;
+          }
+        });
+      }
+      cfg['risk-assessment'] = arr;
+      const v = JSON.stringify(cfg);
+      const u = await pool.query("UPDATE app_settings SET value=$1 WHERE key='submenus'", [v]);
+      if (u.rowCount === 0) await pool.query("INSERT INTO app_settings (key, value) VALUES ('submenus', $1)", [v]);
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('risk_library_board_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+      console.log('[DB] 위험성평가자료실 카테고리(board) + 하위메뉴 연결 완료');
+    }
+  } catch (e) { console.error('위험성평가자료실 마이그레이션 실패:', e); }
+
   console.log('DB 초기화 완료!');
 }
 
