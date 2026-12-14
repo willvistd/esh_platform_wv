@@ -99,7 +99,7 @@ app.use((req, res, next) => {
   if (!req.path.startsWith('/api')) return next();
   ensureDb().then(() => next()).catch((e) => {
     console.error('DB 초기화 실패:', e);
-    res.status(500).json({ error: 'DB 초기화 실패' });
+    res.status(500).json({ error: 'DB 초기화 실패', detail: e.message || '' });
   });
 });
 
@@ -346,7 +346,7 @@ const pool = new Pool({
   // ⚠ Supabase는 반드시 '커넥션 풀러'(포트 6543, ...pooler.supabase.com)를 PGHOST/PGPORT로 사용.
   max: parseInt(process.env.PG_POOL_MAX || '1'),
   idleTimeoutMillis: 10000,
-  connectionTimeoutMillis: 10000,
+  connectionTimeoutMillis: 30000,
 });
 
 // 데모 모드: 포트폴리오용 별도 배포에서 DEMO_MODE=true 설정 시 가짜 데이터 시딩 + 데모 안내 표시
