@@ -732,8 +732,8 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
 
   return (
     <>
-    <header className="tn" onMouseLeave={() => setOpen(null)}>
-      <div className="tn-top" onMouseEnter={() => setOpen(null)}>
+    <header className="tn">
+      <div className="tn-top">
         <div className="tn-brand" onClick={() => onNav({ name: "dashboard" })}>
           <img src="assets/logo-will-vision2.png" alt="윌앤비전" />
           <b>윌앤비전 통합 안전보건 플랫폼</b>
