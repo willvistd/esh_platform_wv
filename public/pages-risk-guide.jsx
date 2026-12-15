@@ -131,7 +131,7 @@ const SiteOpenDateLookup = () => {
   return (
     <div style={{ marginTop: 12, padding: "14px 16px", background: "#eef4ff", border: "1px solid #c7dafc", borderRadius: 10 }}>
       <div style={{ fontSize: 14, fontWeight: 800, color: "#1e40af", marginBottom: 8 }}>🔎 내 사업장 개시일자 찾아보기</div>
-      <input value={q} onChange={e => setQ(e.target.value)} placeholder="사업장 이름을 입력하세요 (예: 글락소)"
+      <input value={q} onChange={e => setQ(e.target.value)} placeholder="사업장 이름을 입력하세요 (예: 생각공장당산)"
         style={{ width: "100%", border: "1px solid #c7dafc", borderRadius: 8, padding: "9px 12px", fontSize: 14, boxSizing: "border-box", background: "#fff" }} />
       {sites === null && <div style={{ fontSize: 13, color: "#64748b", marginTop: 8 }}>사업장 목록 불러오는 중…</div>}
       {term && sites && (
