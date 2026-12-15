@@ -1206,7 +1206,7 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
   const listGroups = isAcc
     ? [
         { key: "own", label: "당사 사례", desc: "우리 회사에서 발생한 사고 사례", color: "#1e5fcf", list: filtered.filter(it => accScope(it) === "own") },
-        { key: "external", label: "중대재해(서비스업) 사례", desc: "중대재해 사이렌 등 외부 서비스업 중대재해 사례", color: "#c2410c", list: filtered.filter(it => accScope(it) !== "own") },
+        { key: "external", label: "중대재해(서비스업) 사례", desc: "중대재해 사이렌", color: "#c2410c", list: filtered.filter(it => accScope(it) !== "own") },
       ]
     : [{ key: "all", label: "", list: filtered }];
 
