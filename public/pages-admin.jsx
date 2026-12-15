@@ -1892,7 +1892,7 @@ const bulkAutoHq = (r, hqs) => {
   else if (/윌비모터스/.test(g)) h = find("윌비모터스");
   else if (/물류/.test(g)) h = find("물류사업본부") || find("KBCI");
   else if (/지사/.test(g)) h = /부산/.test(d) ? find("부산") : /대구/.test(d) ? find("대구") : /광주/.test(d) ? find("광주") : /대전/.test(d) ? find("대전") : null;
-  else if (/본사/.test(g)) h = /공항/.test(d) ? find("공항") : /CRM/i.test(d) ? find("CRM") : /HR/i.test(d) ? find("HR사업", "HR") : /FM/i.test(d) ? find("FM사업", "FM") : null;
+  else if (/본사/.test(g)) h = /공항/.test(d) ? find("공항") : /IT/i.test(d) ? find("IT사업", "IT") : /CRM/i.test(d) ? find("CRM") : /HR/i.test(d) ? find("HR사업", "HR") : /FM/i.test(d) ? find("FM사업", "FM") : null;
   return h ? String(h.id) : "";
 };
 const BulkUserImportModal = ({ existing, onClose, onDone }) => {

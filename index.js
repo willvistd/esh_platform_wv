@@ -850,6 +850,7 @@ async function initDB() {
       ['FM사업본부',   '윌앤비전 FM사업본부'],
       ['HR사업본부',   '윌앤비전 HR사업본부'],
       ['CRM사업본부',  '윌앤비전 CRM사업본부'],
+      ['IT사업본부',   '윌앤비전 IT사업본부'],
     ];
     for (const [plain, canon] of canonMap) {
       const rows = (await pool.query('SELECT id, name FROM hq WHERE name = ANY($1::text[]) ORDER BY id', [[plain, canon]])).rows;
@@ -928,6 +929,7 @@ async function initDB() {
       '윌앤비전 HR사업본부',
       '윌앤비전 FM사업본부',
       '윌앤비전 공항사업본부',
+      '윌앤비전 IT사업본부',
       '윌앤비전 부산사업본부',
       '윌앤비전 대구사업본부',
       '윌앤비전 대전사업본부',
@@ -4506,7 +4508,7 @@ app.post('/api/supervisors/bulk', async (req, res) => {
       'hr':'윌앤비전hr사업본부','crm':'윌앤비전crm사업본부','fm':'윌앤비전fm사업본부',
       'hr사업본부':'윌앤비전hr사업본부','crm사업본부':'윌앤비전crm사업본부','fm사업본부':'윌앤비전fm사업본부',
       '광주사업본부':'윌앤비전광주사업본부','부산사업본부':'윌앤비전부산사업본부','대구사업본부':'윌앤비전대구사업본부','대전사업본부':'윌앤비전대전사업본부',
-      '공항사업본부':'윌앤비전공항사업본부','물류사업본부':'윌앤비전물류사업본부' };
+      '공항사업본부':'윌앤비전공항사업본부','물류사업본부':'윌앤비전물류사업본부','it사업본부':'윌앤비전it사업본부' };
     const byExact = new Map(), byLoose = new Map(), byCorp = new Map();
     sites.forEach(s => { byExact.set(norm(s.name), s.id); const l = loose(s.name); if (!byLoose.has(l)) byLoose.set(l, s.id); const c = corpStrip(s.name); if (c && !byCorp.has(c)) byCorp.set(c, s.id); });
     const corpArr = [...byCorp.entries()];
