@@ -410,11 +410,8 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
 
   // 어느 그룹이 열려 있나 (클릭 토글). 바깥 클릭 시 닫힘.
   const [open, setOpen] = React.useState(null);
-  const tnPinned = React.useRef(false);
-  const openMenu = (key) => { tnPinned.current = false; setOpen(key); };
-  const pinMenu = (key) => { tnPinned.current = true; setOpen(key); };
-  const closeMenu = () => { tnPinned.current = false; setOpen(null); };
-  const hoverMenu = (key) => { if (!tnPinned.current) setOpen(key); };
+  const pinMenu = (key) => setOpen(key);
+  const closeMenu = () => setOpen(null);
   React.useEffect(() => {
     // 그룹(메뉴) 바깥을 클릭하면 닫기. 그룹 내부 클릭은 각자 핸들러가 처리.
     const h = (e) => { if (e.target.closest && e.target.closest(".tn-grp")) return; closeMenu(); };
@@ -563,7 +560,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     const go = (fn) => { fn(); closeMenu(); };
     return (
       <div className={"tn-grp" + (isOpen ? " open" : "") + (active ? " on" : "")}>
-        <a className="tn-item" onClick={() => (cfg.topGo ? go(cfg.topGo) : pinMenu(key))} onMouseEnter={() => hoverMenu(key)}>{title} <span className="tn-car">▾</span></a>
+        <a className="tn-item" onClick={() => (cfg.topGo ? go(cfg.topGo) : (isOpen ? closeMenu() : pinMenu(key)))}>{title} <span className="tn-car">▾</span></a>
         {isOpen && (
           <div className="tn-mega" onClick={(e) => e.stopPropagation()}>
             <div className={"tn-mega-in" + (secs ? "" : " flat")}>
@@ -725,7 +722,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   promotedList.forEach((c) => { TOPREND["pcat:" + c.id] = () => promoMenu(c); });
   fixedTop.forEach((x) => {
     TOPREND["fx:" + x.id] = () => (
-      <a className={"tn-item" + (x.on ? " on" : "")} onMouseEnter={() => hoverMenu(null)} onClick={() => { x.go(); closeMenu(); }}>{lbl("fx:" + x.id, x.label)}</a>
+      <a className={"tn-item" + (x.on ? " on" : "")} onClick={() => { x.go(); closeMenu(); }}>{lbl("fx:" + x.id, x.label)}</a>
     );
   });
   // 기본 순서: 홈(안전보건게시판 포함) · 이행·법령 · [승격 카테고리들] · 안전보건 자료 · 사고·재해 · 관리
