@@ -2095,6 +2095,17 @@ const ManageUsersView = ({ currentUser }) => {
       .catch(() => setLogRows([]))
       .finally(() => setLogLoading(false));
   }, [tab, logAnomalyOnly]);
+  // 접속 이력 한 줄 지우기(시스템 관리자) — 삭제한 계정의 남은 기록 정리용
+  const delLogRow = async (r) => {
+    const who = r.name || r.email || "이 계정";
+    if (!window.confirm(`${fmtDateTime(r.at)} · ${who} 접속 기록을 지울까요?\n되돌릴 수 없습니다.`)) return;
+    try {
+      await window.WV_API.deleteLoginLog(r.id);
+      setLogRows(rows => (rows || []).filter(x => x.id !== r.id));
+    } catch (e) {
+      alert(e.message || "접속 이력 삭제에 실패했습니다.");
+    }
+  };
   const auTh = { padding: "9px 10px", textAlign: "left", fontSize: 12, fontWeight: 700, color: "var(--fg-3)", borderBottom: "2px solid var(--line)", whiteSpace: "nowrap" };
   const auTd = { padding: "9px 10px", fontSize: 12.5, borderBottom: "1px solid var(--line-2)", verticalAlign: "top" };
   const uaShort = (ua) => {
@@ -2567,13 +2578,14 @@ const ManageUsersView = ({ currentUser }) => {
                   <th style={auTh}>IP</th>
                   <th style={auTh}>기기</th>
                   <th style={{ ...auTh, textAlign: "center", width: 80 }}>상태</th>
+                  {role === "admin" && <th style={{ ...auTh, textAlign: "center", width: 60 }}>삭제</th>}
                 </tr>
               </thead>
               <tbody>
                 {logLoading ? (
-                  <tr><td colSpan={5} style={{ ...auTd, textAlign: "center", color: "var(--fg-3)", padding: 40 }}>불러오는 중…</td></tr>
+                  <tr><td colSpan={role === "admin" ? 6 : 5} style={{ ...auTd, textAlign: "center", color: "var(--fg-3)", padding: 40 }}>불러오는 중…</td></tr>
                 ) : (!logRows || logRows.length === 0) ? (
-                  <tr><td colSpan={5} style={{ ...auTd, textAlign: "center", color: "var(--fg-3)", padding: 40 }}>접속 이력이 없습니다.</td></tr>
+                  <tr><td colSpan={role === "admin" ? 6 : 5} style={{ ...auTd, textAlign: "center", color: "var(--fg-3)", padding: 40 }}>접속 이력이 없습니다.</td></tr>
                 ) : logRows.map(r => (
                   <tr key={r.id} style={{ background: r.anomaly ? "#fff5f5" : undefined }}>
                     <td style={{ ...auTd, whiteSpace: "nowrap" }}>{fmtDateTime(r.at)}</td>
@@ -2581,6 +2593,14 @@ const ManageUsersView = ({ currentUser }) => {
                     <td style={{ ...auTd, fontFamily: "monospace", fontSize: 12 }}>{r.ip || "—"}</td>
                     <td style={{ ...auTd, fontSize: 11.5, color: "var(--fg-3)", wordBreak: "break-word" }}>{uaShort(r.userAgent)}</td>
                     <td style={{ ...auTd, textAlign: "center" }}>{r.anomaly ? <span style={{ color: "#b42318", fontWeight: 700, fontSize: 12 }}>⚠ 이상</span> : <span style={{ color: "#087443", fontSize: 12 }}>정상</span>}</td>
+                    {role === "admin" && (
+                      <td style={{ ...auTd, textAlign: "center" }}>
+                        <button className="btn btn-ghost btn-sm" title="이 접속 기록 지우기"
+                          onClick={() => delLogRow(r)}>
+                          <Icon name="trash" size={12} />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

@@ -88,6 +88,12 @@ const api = {
     if (!res.ok) throw new Error(data.error || `접속 이력 조회 실패 (${res.status})`);
     return data.items || [];
   },
+  async deleteLoginLog(id) {
+    const res = await fetch(API_BASE + "/login-log/" + id, { method: "DELETE" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `접속 이력 삭제 실패 (${res.status})`);
+    return true;
+  },
   async getPosts(categoryId) {
     // categoryId 지정 시 해당 카테고리만(썸네일 포함) — 전체 로드 시 base64 썸네일 제외되어 가벼움
     const url = categoryId ? `${ENDPOINTS.posts}?categoryId=${encodeURIComponent(categoryId)}` : ENDPOINTS.posts;
