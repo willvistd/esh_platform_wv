@@ -809,11 +809,13 @@ const parseAttachments = (str) => {
 };
 
 // ─── Compose (write/upload) — 신규 + 수정 겸용
-const Compose = ({ catId, editPost, onCancel, onSubmit, role }) => {
+const Compose = ({ catId, editPost, onCancel, onSubmit, role, categories }) => {
   const D = window.WV_DATA;
   const isEdit = !!editPost;
+  // 라이브 DB 카테고리 우선(없으면 하드코딩 fallback) — 자료실 등 DB에만 있는 카테고리도 인식
+  const allCats = (categories && categories.length > 0) ? categories : D.categories;
   const [form, setForm] = React.useState({
-    categoryId: editPost?.categoryId || catId || D.categories[0]?.id || "",
+    categoryId: editPost?.categoryId || catId || allCats[0]?.id || "",
     title: editPost?.title || "",
     body: editPost?.content || "",
     pinned: editPost?.pinned === "true" || editPost?.pinned === true || false,
@@ -886,8 +888,9 @@ const Compose = ({ catId, editPost, onCancel, onSubmit, role }) => {
       <div className="card" style={{ padding: 28, marginTop: 24 }}>
         <div className="field">
           <label className="field-label">카테고리</label>
-          <KSelect value={form.categoryId} onChange={v => update("categoryId", v)}
-            options={D.categories.map(c => ({ value: String(c.id), label: c.name }))} />
+          <div className="field-input" style={{ background: "var(--bg-sunk)", color: "var(--fg-2)", cursor: "default" }}>
+            {allCats.find(c => String(c.id) === String(form.categoryId))?.name || "(선택된 게시판)"}
+          </div>
         </div>
 
         <div className="field">
