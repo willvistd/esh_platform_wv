@@ -410,10 +410,15 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
 
   // 어느 그룹이 열려 있나 (클릭 토글). 바깥 클릭 시 닫힘.
   const [open, setOpen] = React.useState(null);
+  const tnPinned = React.useRef(false);
+  const openMenu = (key) => { tnPinned.current = false; setOpen(key); };
+  const pinMenu = (key) => { tnPinned.current = true; setOpen(key); };
+  const closeMenu = () => { tnPinned.current = false; setOpen(null); };
+  const hoverMenu = (key) => { if (!tnPinned.current) setOpen(key); };
   React.useEffect(() => {
     // 그룹(메뉴) 바깥을 클릭하면 닫기. 그룹 내부 클릭은 각자 핸들러가 처리.
-    const h = (e) => { if (e.target.closest && e.target.closest(".tn-grp")) return; setOpen(null); };
-    const esc = (e) => { if (e.key === "Escape") setOpen(null); };
+    const h = (e) => { if (e.target.closest && e.target.closest(".tn-grp")) return; closeMenu(); };
+    const esc = (e) => { if (e.key === "Escape") closeMenu(); };
     document.addEventListener("click", h);
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("click", h); document.removeEventListener("keydown", esc); };
@@ -458,7 +463,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   const promotedList = promoted.map((id) => catAllowed.find((c) => c.id === id)).filter(Boolean);
   const goCat = (c) => (c.type === "link" && c.url) ? window.open(c.url, "_blank", "noopener,noreferrer") : onNav({ name: "category", id: c.id });
   const catOn = (c) => route.name === "category" && route.id === c.id;
-  const goSub = (s) => { if (s.external && s.url) window.open(s.url, "_blank", "noopener,noreferrer"); else onNav(s.nav); setOpen(null); };
+  const goSub = (s) => { if (s.external && s.url) window.open(s.url, "_blank", "noopener,noreferrer"); else onNav(s.nav); closeMenu(); };
 
   // 고정(기능) 하위 항목 descriptor — 권한·숨김에 걸리면 false. id로 접근.
   const FXD = {
@@ -555,10 +560,10 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     const groups = cur ? (cur.groups || []) : [];
     const head = cur ? cur.label : title;
     const headGo = cur ? cur.go : cfg.headGo;
-    const go = (fn) => { fn(); setOpen(null); };
+    const go = (fn) => { fn(); closeMenu(); };
     return (
       <div className={"tn-grp" + (isOpen ? " open" : "") + (active ? " on" : "")}>
-        <a className="tn-item" onClick={() => (cfg.topGo ? go(cfg.topGo) : setOpen(key))} onMouseEnter={() => setOpen(key)}>{title} <span className="tn-car">▾</span></a>
+        <a className="tn-item" onClick={() => (cfg.topGo ? go(cfg.topGo) : pinMenu(key))} onMouseEnter={() => hoverMenu(key)}>{title} <span className="tn-car">▾</span></a>
         {isOpen && (
           <div className="tn-mega" onClick={(e) => e.stopPropagation()}>
             <div className={"tn-mega-in" + (secs ? "" : " flat")}>
@@ -677,7 +682,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
       const extra = c.name.includes("위험성평가") ? { topGo: () => onNav({ name: "risk-guide" }) } : {};
       return CatGroup("pc-" + c.id, title, c, extra);
     }
-    return <a className={"tn-item" + (catOn(c) ? " on" : "")} onClick={() => { goCat(c); setOpen(null); }}>{title}</a>;
+    return <a className={"tn-item" + (catOn(c) ? " on" : "")} onClick={() => { goCat(c); closeMenu(); }}>{title}</a>;
   };
 
   // 최상위 메뉴 렌더 맵 — 저장된 순서(menuOrder)·숨김(menuHidden)을 '카테고리 관리'와 공유
@@ -686,7 +691,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
       if (!(allow("dashboard") && vis("dashboard"))) return null;
       const homeTitle = lbl("dashboard", "홈");
       // 하위 항목이 모두 숨겨졌으면 일반 단일 메뉴로
-      if (!gHome.length) return <a className={"tn-item" + (on("dashboard") ? " on" : "")} onClick={() => { onNav({ name: "dashboard" }); setOpen(null); }}>{homeTitle}</a>;
+      if (!gHome.length) return <a className={"tn-item" + (on("dashboard") ? " on" : "")} onClick={() => { onNav({ name: "dashboard" }); closeMenu(); }}>{homeTitle}</a>;
       // 홈은 누르면 홈 화면으로 이동, 마우스를 올리면 하위메뉴 패널 표시
       return Mega("home", homeTitle, { sections: flatSections(gHome), topGo: () => onNav({ name: "dashboard" }) });
     },
@@ -695,9 +700,9 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
       const secs = gSite.map((x) => x.id === "industrial-accident"
         ? { id: x.id, label: x.label, go: () => onNav({ name: "industrial-accident" }), on: route.name === "industrial-accident",
             items: [
-              { label: "산업재해대장", go: () => { onNav({ name: "industrial-accident", tab: "list" }); setOpen(null); }, on: route.name === "industrial-accident" && (!route.tab || route.tab === "list") },
-              { label: "대시보드", go: () => { onNav({ name: "industrial-accident", tab: "dash" }); setOpen(null); }, on: route.name === "industrial-accident" && route.tab === "dash" },
-              { label: "재해율분석", go: () => { onNav({ name: "industrial-accident", tab: "rate" }); setOpen(null); }, on: route.name === "industrial-accident" && route.tab === "rate" }
+              { label: "산업재해대장", go: () => { onNav({ name: "industrial-accident", tab: "list" }); closeMenu(); }, on: route.name === "industrial-accident" && (!route.tab || route.tab === "list") },
+              { label: "대시보드", go: () => { onNav({ name: "industrial-accident", tab: "dash" }); closeMenu(); }, on: route.name === "industrial-accident" && route.tab === "dash" },
+              { label: "재해율분석", go: () => { onNav({ name: "industrial-accident", tab: "rate" }); closeMenu(); }, on: route.name === "industrial-accident" && route.tab === "rate" }
             ] }
         : { id: x.id, label: x.label, go: x.go, on: x.on, direct: true, items: [] });
       return Mega("site", lbl("grp-site", "사업장관리"), { sections: secs });
@@ -720,7 +725,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
   promotedList.forEach((c) => { TOPREND["pcat:" + c.id] = () => promoMenu(c); });
   fixedTop.forEach((x) => {
     TOPREND["fx:" + x.id] = () => (
-      <a className={"tn-item" + (x.on ? " on" : "")} onMouseEnter={() => setOpen(null)} onClick={() => { x.go(); setOpen(null); }}>{lbl("fx:" + x.id, x.label)}</a>
+      <a className={"tn-item" + (x.on ? " on" : "")} onMouseEnter={() => hoverMenu(null)} onClick={() => { x.go(); closeMenu(); }}>{lbl("fx:" + x.id, x.label)}</a>
     );
   });
   // 기본 순서: 홈(안전보건게시판 포함) · 이행·법령 · [승격 카테고리들] · 안전보건 자료 · 사고·재해 · 관리
@@ -753,7 +758,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
         </div>
       </nav>
     </header>
-    {open && <div className="tn-dim" onClick={() => setOpen(null)} />}
+    {open && <div className="tn-dim" onClick={() => closeMenu()} />}
     </>
   );
 };
