@@ -2482,6 +2482,63 @@ async function initDB() {
     }
   } catch (e) { console.error('위험성평가자료실 마이그레이션 실패:', e); }
 
+  // ── 위험성평가 자료실 중복 정리(1회) ──
+  // v1이 이름의 띄어쓰기를 구분하지 못해 '위험성평가 자료실'(소유자 생성)과
+  // '위험성평가자료실'(마이그레이션 생성)이 둘 다 생김.
+  // 소유자 결정: 이름은 '위험성평가 자료실', 게시판형(board)으로 만들어진 것만 남김.
+  try {
+    const done = await pool.query("SELECT 1 FROM app_settings WHERE key='risk_library_dedupe_v1'");
+    if (done.rowCount === 0) {
+      const KEEP_NAME = '위험성평가 자료실';
+      // 띄어쓰기를 무시하고 '위험성평가자료실'인 카테고리를 모두 찾음
+      const found = (await pool.query(
+        "SELECT id, name, type FROM categories WHERE REPLACE(name, ' ', '') = '위험성평가자료실' ORDER BY id"
+      )).rows;
+      if (found.length) {
+        // 남길 것: 게시판형(board) 우선, 없으면 첫 번째
+        const keeper = found.find(r => r.type === 'board') || found[0];
+        const dups = found.filter(r => r.id !== keeper.id);
+        // 1) 남길 카테고리를 board + 소유자가 정한 이름으로
+        await pool.query("UPDATE categories SET type='board', name=$1 WHERE id=$2", [KEEP_NAME, keeper.id]);
+        // 2) 중복 쪽 자료를 남길 쪽으로 이전한 뒤 중복 카테고리 삭제
+        for (const d of dups) {
+          await pool.query('UPDATE posts SET "categoryId"=$1 WHERE "categoryId"=$2', [keeper.id, d.id]);
+          await pool.query('DELETE FROM categories WHERE id=$1', [d.id]);
+        }
+        // 3) 모든 하위메뉴에서 이 자료실을 가리키는 항목의 targetCat을 남길 쪽으로 교정
+        //    (targetCat이 비어 있으면 부모 카테고리로 가버려 '위험성평가' 화면이 열리던 문제)
+        const dupIds = new Set(dups.map(d => String(d.id)));
+        const sm = await pool.query("SELECT value FROM app_settings WHERE key='submenus'");
+        if (sm.rowCount) {
+          let cfg = {}; try { cfg = JSON.parse(sm.rows[0].value) || {}; } catch (e2) { cfg = {}; }
+          let touched = false;
+          Object.keys(cfg).forEach(k => {
+            if (!Array.isArray(cfg[k])) return;
+            const seen = new Set();
+            cfg[k] = cfg[k].filter(it => {
+              if (!it || it.kind !== 'board') return true;
+              const labelHit = String(it.label || '').replace(/\s/g, '').includes('위험성평가자료실');
+              const targetHit = it.targetCat && dupIds.has(String(it.targetCat));
+              if (!labelHit && !targetHit) return true;
+              // 같은 자료실을 가리키는 항목이 여러 개면 하나만 남김
+              if (seen.has('lib')) { touched = true; return false; }
+              seen.add('lib');
+              it.targetCat = keeper.id;
+              it.label = KEEP_NAME;
+              touched = true;
+              return true;
+            });
+          });
+          if (touched) {
+            await pool.query("UPDATE app_settings SET value=$1 WHERE key='submenus'", [JSON.stringify(cfg)]);
+          }
+        }
+        console.log('[DB] 위험성평가 자료실 중복 정리 완료 (남김: ' + keeper.id + ', 삭제: ' + dups.map(d => d.id).join(',') + ')');
+      }
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('risk_library_dedupe_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) { console.error('위험성평가 자료실 중복 정리 실패:', e); }
+
   // ── 안전보건교육 하위메뉴에 '외국인 기초안전보건교육' 외부 링크 추가(1회) ──
   try {
     const done = await pool.query("SELECT 1 FROM app_settings WHERE key='submenu_training_foreign_v1'");
