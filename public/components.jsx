@@ -560,7 +560,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
     const go = (fn) => { fn(); closeMenu(); };
     return (
       <div className={"tn-grp" + (isOpen ? " open" : "") + (active ? " on" : "")}>
-        <a className="tn-item" onClick={() => (cfg.topGo ? go(cfg.topGo) : (isOpen ? closeMenu() : pinMenu(key)))}>{title} <span className="tn-car">▾</span></a>
+        <a className="tn-item" onClick={() => (isOpen ? closeMenu() : pinMenu(key))}>{title} <span className="tn-car">▾</span></a>
         {isOpen && (
           <div className="tn-mega" onClick={(e) => e.stopPropagation()}>
             <div className={"tn-mega-in" + (secs ? "" : " flat")}>
