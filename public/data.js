@@ -320,7 +320,9 @@ window.WV_SUB = {
     //    카테고리명을 바꾸면 옛 이름이 그대로 남는다(호버=옛이름 / 클릭=새이름 불일치).
     //    → 라이브 카테고리 목록에서 현재 이름을 찾아 항상 최신으로 표시(스냅샷보다 우선).
     const liveCat = item.targetCat && Array.isArray(cats) ? cats.find((x) => x.id === cid) : null;
-    const label = liveCat ? liveCat.name + " 게시판" : (item.label || "게시판 보기");
+    //    이름이 이미 '…자료실'·'…게시판'·'…공지'로 끝나면 ' 게시판'을 덧붙이지 않음(소유자 요청)
+    const needsSuffix = (n) => !/(자료실|게시판|공지)\s*$/.test(String(n || ""));
+    const label = liveCat ? (liveCat.name + (needsSuffix(liveCat.name) ? " 게시판" : "")) : (item.label || "게시판 보기");
     return {
       label,
       nav: { name: "category", id: cid },
