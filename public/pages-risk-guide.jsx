@@ -227,7 +227,7 @@ const RiskGuideView = ({ onNav, currentUser, role }) => {
             ))}
           </tbody></table>
 
-          <div style={h2}>플랫폼에서 작성하세요</div>
+          <div style={h2}>위험성평가서 작성하기</div>
           <div style={{ fontSize: 16, color: RG_SUB, lineHeight: 1.7 }}>{rgBold(g.platformText)}</div>
           <button className="btn btn-primary" style={{ marginTop: 14 }} onClick={() => onNav({ name: "risk-assessment" })}>위험성평가 서류 작성하러 가기 →</button>
 
@@ -395,7 +395,7 @@ const RiskGuideEditor = ({ initial, onClose, onSaved }) => {
           ))}
           <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => addRow("roles", { role: "", duty: "" })}>＋ 역할 추가</button>
 
-          <div style={secH}>플랫폼에서 작성하세요</div>
+          <div style={secH}>위험성평가서 작성하기</div>
           <textarea style={ta} rows={2} value={d.platformText} onChange={e => set("platformText", e.target.value)} />
 
           <div style={secH}>과태료 적용 안내</div>
