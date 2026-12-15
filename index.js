@@ -3186,24 +3186,6 @@ app.get('/api/login-log', async (req, res) => {
   }
 });
 
-// ── 접속 이력 한 줄 삭제 (시스템 관리자만) ──
-//   삭제한 계정의 남은 기록을 정리하는 용도.
-app.delete('/api/login-log/:id', async (req, res) => {
-  try {
-    if (roleOf(req) !== 'admin') {
-      return res.status(403).json({ error: '시스템 관리자만 접속 이력을 지울 수 있습니다.' });
-    }
-    const id = parseInt(req.params.id);
-    if (!id) return res.status(400).json({ error: '잘못된 요청입니다.' });
-    const r = await pool.query('DELETE FROM login_log WHERE id=$1', [id]);
-    if (r.rowCount === 0) return res.status(404).json({ error: '이미 지워진 기록입니다.' });
-    res.json({ ok: true });
-  } catch (e) {
-    console.error('DELETE /api/login-log 오류:', e);
-    res.status(500).json({ error: e.message });
-  }
-});
-
 // ── Posts ──
 app.get('/api/posts', async (req, res) => {
   const { categoryId } = req.query;
