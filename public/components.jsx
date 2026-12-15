@@ -383,8 +383,12 @@ const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCa
 };
 
 // ─── 상단 가로 네비게이션 (사이드바 대체) — 그룹 클릭 시 아래로 펼침 ───
-const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCategories, menuOrder, menuHidden, menuLabels, promotedCats, menuMoves }) => {
+const TopNav = ({ route, onNav, role, currentUser, onLogout, onUpdateProfile, categories: propCategories, menuOrder, menuHidden, menuLabels, promotedCats, menuMoves }) => {
   const myUser = currentUser || D.users.find((u) => u.role === role);
+  // 내 정보 모달(예전 검색줄의 로그인 배지 → 최상단 사용자 영역 클릭으로 이동)
+  const [profileOpen, setProfileOpen] = React.useState(false);
+  const [, setActorName] = React.useState(() => (window.WV_ACTOR ? window.WV_ACTOR.getStored(currentUser) : "") || "");
+  const roleInfo = D.roles.find((r) => r.id === role);
   const categories = propCategories || [];
   const allowedMenus = new Set(
     (currentUser?.menuOverrides && currentUser.menuOverrides.length > 0)
@@ -740,14 +744,38 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
           <b>윌앤비전 통합 안전보건 플랫폼</b>
         </div>
         <div className="tn-user">
-          <div className="tn-user-av" style={{ background: roleColor }}>{myUser?.name?.[0] || "U"}</div>
-          <div className="tn-user-tx">
-            <span className="tn-user-nm">{myUser?.name || "—"}</span>
-            <span className="tn-user-rl">{D.roles.find((r) => r.id === role)?.name}</span>
+          <div className="tn-user-id" onClick={() => setProfileOpen(true)} title="내 정보 보기/수정"
+            style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+            <div className="tn-user-av" style={{ background: roleColor }}>{myUser?.name?.[0] || "U"}</div>
+            <div className="tn-user-tx">
+              <span className="tn-user-nm">{myUser?.name || "—"}</span>
+              <span className="tn-user-rl">{roleInfo?.name}</span>
+            </div>
           </div>
+          <button className="tn-logout" title="알림"><Icon name="bell" size={15} /></button>
           {onLogout && <button className="tn-logout" title="로그아웃" onClick={onLogout}><Icon name="external-link" size={14} /></button>}
         </div>
       </div>
+      {profileOpen && (
+        <MyProfileModal
+          currentUser={currentUser}
+          roleInfo={roleInfo}
+          onActorSaved={setActorName}
+          onClose={() => setProfileOpen(false)}
+          onUpdate={async (data) => {
+            try {
+              const res = await window.WV_API.updateMyProfile(currentUser.id, data, currentUser.id);
+              if (res?.success) {
+                onUpdateProfile?.({ ...currentUser, ...data });
+                return { ok: true };
+              }
+              return { ok: false, error: res?.error };
+            } catch (e) {
+              return { ok: false, error: e.message };
+            }
+          }}
+        />
+      )}
       <nav className="tn-menu">
         <div className="tn-in">
           {topMenus.map((id) => <React.Fragment key={id}>{TOPREND[id]()}</React.Fragment>)}
@@ -1050,6 +1078,7 @@ const TopBar = ({ role, currentUser, searchableItems, onNav, onCompose, onLogout
 
   return (
     <header className="topbar">
+      <div style={{ flex: 1 }} />
       <div className="tb-search" ref={wrapperRef} style={{ position: "relative" }}>
         <Icon name="search" size={16} />
         <input
@@ -1100,55 +1129,6 @@ const TopBar = ({ role, currentUser, searchableItems, onNav, onCompose, onLogout
           </div>
         )}
       </div>
-
-      <div style={{ flex: 1 }} />
-
-
-      {/* Current logged-in user badge — clickable: 내 정보 화면 진입 */}
-      <button
-        className="tb-user-pill"
-        onClick={() => setProfileOpen(true)}
-        title="내 정보 보기/수정"
-        style={{ cursor: "pointer", background: "transparent", border: "1px solid var(--line)" }}
-      >
-        <span className="tb-user-pill-dot" style={{ background: roleInfo?.color }} />
-        <span className="tb-user-pill-role">{roleInfo?.name}</span>
-        <span className="tb-user-pill-sep">·</span>
-        <span className="tb-user-pill-name">{currentUser?.name}</span>
-      </button>
-
-      {/* 내 정보 모달 */}
-      {profileOpen && (
-        <MyProfileModal
-          currentUser={currentUser}
-          roleInfo={roleInfo}
-          onActorSaved={setActorName}
-          onClose={() => setProfileOpen(false)}
-          onUpdate={async (data) => {
-            try {
-              const res = await window.WV_API.updateMyProfile(currentUser.id, data, currentUser.id);
-              if (res?.success) {
-                onUpdateProfile?.({ ...currentUser, ...data });
-                return { ok: true };
-              }
-              return { ok: false, error: res?.error };
-            } catch (e) {
-              return { ok: false, error: e.message };
-            }
-          }}
-        />
-      )}
-
-      {can.upload &&
-      <button className="btn btn-primary" onClick={() => onCompose?.()}>
-          <Icon name="plus" size={14} /> 글쓰기
-        </button>
-      }
-
-      <button className="tb-icon-btn" title="알림"><Icon name="bell" size={16} /></button>
-      <button className="tb-icon-btn" title="로그아웃" onClick={onLogout}>
-        <Icon name="external-link" size={14} />
-      </button>
     </header>);
 
 };

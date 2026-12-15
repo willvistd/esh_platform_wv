@@ -1624,7 +1624,7 @@ function App() {
           <button onClick={() => window.location.reload()} style={{ flex: "none", background: "#fff", color: "#111827", border: 0, borderRadius: 8, padding: "6px 12px", fontWeight: 700, cursor: "pointer" }}>다시 불러오기</button>
         </div>
       )}
-      <TopNav route={route} onNav={onNav} role={role} currentUser={displayUser} onLogout={logout} categories={liveCategories} menuOrder={menuOrder} menuHidden={menuHidden} menuLabels={menuLabels} promotedCats={promotedCats} menuMoves={menuMoves} />
+      <TopNav route={route} onNav={onNav} role={role} currentUser={displayUser} onLogout={logout} onUpdateProfile={(updated) => setCurrentUserData(updated)} categories={liveCategories} menuOrder={menuOrder} menuHidden={menuHidden} menuLabels={menuLabels} promotedCats={promotedCats} menuMoves={menuMoves} />
       <main className="main">
         {previewing && (
           <div className="preview-banner">
