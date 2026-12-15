@@ -1708,7 +1708,7 @@ function App() {
         {!jsx.ready ? (
           <JsxLoading error={jsx.error} onRetry={jsx.retry} />
         ) : composing ? (
-          <Compose catId={composing.categoryId} onCancel={closeCompose} onSubmit={submitCompose} role={role} />
+          <Compose catId={composing.categoryId} onCancel={closeCompose} onSubmit={submitCompose} role={role} categories={liveCategories} />
         ) : (["manage-categories", "manage-banners", "manage-approvals", "manage-users", "manage-roles"].includes(route.name) && role !== "admin") ? (
           <div className="content" style={{ maxWidth: 560 }}>
             <h1 className="content-title">접근 권한이 없습니다</h1>
@@ -1728,6 +1728,7 @@ function App() {
             onCancel={() => onNav({ name: "post", id: route.id })}
             onSubmit={(catId) => { setCatRefreshKey(k => k + 1); onNav({ name: "category", id: catId }); }}
             role={role}
+            categories={liveCategories}
           />
         ) : route.name === "submissions" ? (
           <SubmissionsView onNav={onNav} role={role} currentUser={currentUser} />
