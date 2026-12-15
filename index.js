@@ -2482,6 +2482,26 @@ async function initDB() {
     }
   } catch (e) { console.error('위험성평가자료실 마이그레이션 실패:', e); }
 
+  // ── 안전보건교육 하위메뉴에 '외국인 기초안전보건교육' 외부 링크 추가(1회) ──
+  try {
+    const done = await pool.query("SELECT 1 FROM app_settings WHERE key='submenu_training_foreign_v1'");
+    if (done.rowCount === 0) {
+      const sm = await pool.query("SELECT value FROM app_settings WHERE key='submenus'");
+      let cfg = {}; if (sm.rowCount) { try { cfg = JSON.parse(sm.rows[0].value) || {}; } catch (e2) { cfg = {}; } }
+      const arr = Array.isArray(cfg['training']) ? cfg['training'] : [];
+      const hasIt = arr.some(it => it.kind === 'link' && it.url && it.url.includes('kosha.step.or.kr'));
+      if (!hasIt) {
+        arr.push({ uid: 'sm_foreign_edu', kind: 'link', label: '외국인 기초안전보건교육', url: 'https://kosha.step.or.kr/main.do', enabled: true });
+      }
+      cfg['training'] = arr;
+      const v = JSON.stringify(cfg);
+      const u = await pool.query("UPDATE app_settings SET value=$1 WHERE key='submenus'", [v]);
+      if (u.rowCount === 0) await pool.query("INSERT INTO app_settings (key, value) VALUES ('submenus', $1)", [v]);
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('submenu_training_foreign_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+      console.log('[DB] 안전보건교육 > 외국인 기초안전보건교육 외부 링크 추가 완료');
+    }
+  } catch (e) { console.error('외국인 기초안전보건교육 하위메뉴 설정 실패:', e); }
+
   console.log('DB 초기화 완료!');
 }
 
