@@ -570,7 +570,6 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, categories: propCat
                     <div key={"sep" + i} className="tn-mega-sep">{s.label}</div>
                   ) : (
                     <a key={s.id} className={(s.id === curId ? "sel" : "") + (s.on ? " on" : "")}
-                      onMouseEnter={() => setMegaSel((p) => ({ ...p, [key]: s.id }))}
                       onClick={() => { setMegaSel((p) => ({ ...p, [key]: s.id })); if (s.direct) go(s.go); }}>
                       {s.label}{s.count != null && <span className="tn-mega-cnt">{s.count}</span>}
                     </a>
