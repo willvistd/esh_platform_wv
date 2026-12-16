@@ -13,7 +13,8 @@ const buildGuideEmailHTML = (g) => {
   const roleTbl = (Array.isArray(g.roles) && g.roles.length)
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:11px;"><tbody>${g.roles.map(x => `<tr><td width="150" valign="middle" style="border:1px solid #e3e8ef;background:#f8fafc;padding:8px 10px;font-size:13px;font-weight:bold;color:#191c20;white-space:nowrap;">${rgEsc(x.role)}</td><td valign="middle" style="border:1px solid #e3e8ef;border-left:0;padding:8px 12px;font-size:13px;color:#3b4149;line-height:1.55;">${rgEsc(x.duty)}</td></tr>`).join("")}</tbody></table>`
     : "";
-  const six = (g.sixWhy || []).map(r => `<tr><td width="110" valign="middle" align="center" style="border:1px solid #dbe7f3;background:#f1f6fb;padding:15px 8px;font-size:17px;font-weight:bold;color:#191c20;white-space:nowrap;">${rgEsc(r.k)}</td><td valign="middle" style="border:1px solid #dbe7f3;border-left:0;background:#ffffff;padding:15px 20px;font-size:15px;color:#3b4149;line-height:1.65;">${rgEmBold(r.v)}${r.k === "누가" ? roleTbl : ""}</td></tr>`).join("");
+  const lvBg = (lvl) => lvl === "hi" ? "background:#fdecec;color:#c0392b;" : lvl === "mi" ? "background:#fff6e3;color:#a9780a;" : "background:#eaf7ee;color:#2e7d46;";
+  const levels = (g.levels || []).map(lv => `<tr><td width="56" align="center" valign="middle" style="border:1px solid #e4e9f0;${lvBg(lv.lvl)}padding:10px 6px;font-size:14px;font-weight:bold;">${rgEsc(lv.k)}</td><td valign="middle" style="border:1px solid #e4e9f0;border-left:0;padding:10px 12px;font-size:13.5px;color:#3b4149;line-height:1.5;">${rgEsc(lv.t)}</td><td width="86" align="center" valign="middle" style="border:1px solid #e4e9f0;border-left:0;padding:10px 6px;font-size:12.5px;font-weight:bold;color:${lv.lvl === "lo" ? "#2e7d46" : "#c0392b"};">${rgEsc(lv.y)}</td></tr>`).join("");
   const fines = (g.fines || []).map(r => `<tr><td style="border-bottom:1px solid #e5e7eb;padding:10px 0;font-size:16px;color:#191c20;font-weight:bold;">${rgEsc(r.k)}</td><td align="right" style="border-bottom:1px solid #e5e7eb;padding:10px 0;font-size:16px;color:#e8483c;font-weight:bold;">${rgEsc(r.v)}</td></tr>`).join("");
   const faqs = (g.faqs || []).map(f => `<tr><td style="border-bottom:1px solid #e5e7eb;padding:14px 0;"><div style="font-size:16px;font-weight:bold;color:#191c20;line-height:1.6;"><span style="color:#e8483c;">Q</span>&nbsp; ${rgEsc(f.q)}</div><div style="padding-top:5px;font-size:15px;color:#3b4149;line-height:1.65;"><span style="color:#9aa1ab;font-weight:bold;">A</span>&nbsp; ${rgEmBold(f.a)}</div>${f.basis && f.basis.trim() ? `<div style="margin-top:9px;padding:9px 13px;background:#f6f8fb;border-left:3px solid #2563eb;font-size:13px;color:#334155;line-height:1.6;"><b style="color:#2563eb;">근거</b> · ${rgEsc(f.basis)}</div>` : ""}</td></tr>`).join("");
   const tl = (g.timeline || []).map(t => `<td width="25%" valign="top" style="padding:0 6px;"><div style="border-top:2px solid ${t.red ? "#e8483c" : "#191c20"};padding-top:8px;font-size:18px;font-weight:bold;color:${t.red ? "#e8483c" : "#191c20"};">${rgEsc(t.d)}</div><div style="font-size:13px;color:#6b7280;padding-top:2px;">${rgEsc(t.t)}</div><div style="font-size:12px;color:#9aa1ab;">${rgEsc(t.s)}</div></td>`).join("");
@@ -25,9 +26,17 @@ const buildGuideEmailHTML = (g) => {
 <div style="padding-top:10px;font-size:32px;font-weight:bold;color:#191c20;line-height:1.25;">${rgEsc(g.title)}</div>
 <div style="padding-top:14px;font-size:16px;color:#3b4149;line-height:1.7;">${rgEmBold(g.definition)}</div>
 ${g.warning && g.warning.trim() ? `<div style="margin-top:18px;padding:16px 18px;background:#fff5f4;border:1px solid #f6c9c4;border-radius:10px;font-size:16px;color:#191c20;line-height:1.6;">${rgEmBold(g.warning)}</div>` : ""}
-<div style="padding:40px 0 14px;font-size:23px;font-weight:bold;color:#191c20;">위험성평가, 이렇게 하세요</div>
-<div style="font-size:15px;color:#3b4149;line-height:1.6;padding-bottom:14px;">${rgEmBold(g.sixIntro)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tbody>${six}</tbody></table>
+<div style="padding:40px 0 14px;font-size:23px;font-weight:bold;color:#191c20;">위험성평가, 이렇게 해요</div>
+<div style="border:1px solid #eef1f6;background:#f7f9fc;border-radius:12px;padding:16px;">
+<div style="font-size:15px;font-weight:bold;color:#191c20;padding-bottom:6px;">누가 하나요?</div>
+<div style="font-size:14px;color:#3b4149;line-height:1.6;">${rgEmBold(g.whoIntro)}</div>
+${roleTbl}
+</div>
+<div style="margin-top:8px;border:1px solid #eef1f6;background:#f7f9fc;border-radius:10px;padding:11px 14px;font-size:14px;color:#3b4149;line-height:1.6;"><b style="color:#1e5fcf;">시작 전</b>　${rgEmBold(g.prepText)}</div>
+<div style="margin-top:8px;border:1px solid #eef1f6;background:#f7f9fc;border-radius:10px;padding:11px 14px;">
+<div style="font-size:14px;color:#3b4149;line-height:1.6;"><b style="color:#1e5fcf;">평가 방법</b>　${rgEmBold(g.methodText)}</div>
+${levels ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:10px;background:#ffffff;"><tbody>${levels}</tbody></table>` : ""}
+</div>
 <div style="padding:40px 0 14px;font-size:23px;font-weight:bold;color:#191c20;">과태료 적용 안내</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border-top:1px solid #e5e7eb;"><tbody>${fines}</tbody></table>
 ${g.finesNote ? `<div style="padding-top:8px;font-size:13px;color:#6b7280;line-height:1.6;">${rgEsc(g.finesNote)}</div>` : ""}
@@ -60,21 +69,22 @@ const RG_DEFAULT = {
   title: "위험성평가란?",
   definition: "사업장의 **유해·위험요인을 찾아내어** 그것이 부상이나 질병으로 이어질 **위험성의 크기를 판단**하고, **감소대책을 세워 실행**하는 일련의 과정입니다. 근로자가 참여해 함께 위험을 찾고, 결과를 공유·기록하는 것까지가 하나의 평가입니다.",
   warning: "**2027년 1월 1일부터** 위험성평가 위반은 **과태료**입니다. 평가를 하지 않은 경우뿐 아니라 **근로자 참여·결과 공유·기록 보존**을 빠뜨려도 과태료 대상입니다.",
-  sixIntro: "직무와 관계없이 **모든 사업장이 대상**이며, 본사와 지사도 예외가 없습니다.",
-  sixWhy: [
-    { k: "누가", v: "현장의 유해·위험요인을 잘 아는 **실제 작업하는 관리감독자와 현장 근로자**가 참여합니다.\n사업장 담당자가 실시하며, 파견 사업장은 고객사(사용사업주)가 실시하고 당사 직원은 참여합니다." },
-    { k: "언제", v: "**신규 사업장**은 작업 시작 전, **운영 중인 사업장**은 매년 1회 정기평가, 설비·작업이 바뀌면 **작업 전 수시평가**를 합니다." },
-    { k: "어디에서", v: "본사, 지사, 도급 사업장 등 **윌앤비전 전 사업장**입니다.\n내/외근 업무와 출퇴근 상황의 위험 가능성도 포함합니다." },
-    { k: "무엇을", v: "작업 중 사망·부상·질병을 일으킬 수 있는 **유해·위험요인**을 빠짐없이 찾습니다." },
-    { k: "어떻게", v: "**통합 안전보건 플랫폼**에서 윌앤비전 규정 서식으로 작성하고, 결과는 교육·게시·회의로 알린 뒤 **3년간** 보관합니다." },
-    { k: "왜", v: "2027. 1. 1.부터 평가·참여·공유·기록 위반은 **과태료** 대상이기 때문입니다." },
-  ],
-  // '누가' 칸에 함께 표시되는 역할별 책임 표
+  // '누가 하나요?' 소개 문장(파견 문장은 줄바꿈)
+  whoIntro: "사업장 담당자가 실시하고, 현장을 잘 아는 **관리감독자와 현장 근로자**가 함께 참여합니다.\n파견 현장은 **고객사(사용사업주)가 실시**하고 당사 직원이 참여합니다.",
+  // 역할별 책임 표
   roles: [
     { role: "안전보건관리책임자", duty: "위험성평가 실시를 총괄 관리" },
-    { role: "안전·보건관리자", duty: "위험성평가 실시에 관하여 안전보건관리책임자를 보좌 및 지도·조언" },
-    { role: "관리감독자", duty: "유해·위험요인 파악 및 그 결과에 따른 개선조치 시행에 참여" },
-    { role: "근로자", duty: "유해·위험요인 파악, 감소대책의 수립에 해당 작업의 근로자 참여" },
+    { role: "안전·보건관리자", duty: "실시에 관하여 안전보건관리책임자를 보좌 및 지도·조언" },
+    { role: "관리감독자", duty: "유해·위험요인 파악 및 개선조치 시행에 참여" },
+    { role: "근로자", duty: "유해·위험요인 파악, 감소대책 수립에 해당 작업 근로자 참여" },
+  ],
+  // 시작 전 준비 / 평가 방법
+  prepText: "이미 가지고 있는 자료를 모으면 쉽습니다. **물질안전보건자료(MSDS) · 작업환경측정 결과 · 건강진단 결과 · 비슷한 현장의 재해사례**를 참고하세요.",
+  methodText: "사무·서비스 업무가 많은 우리 회사는 **위험성 수준 3단계 판단법(상·중·하)**을 씁니다. 찾아낸 위험요인이 지금 상태로 괜찮은지 아래처럼 판단합니다.",
+  levels: [
+    { k: "상", t: "사고 시 사망·장애 / 매일 노출되는 경우", y: "허용 불가", lvl: "hi" },
+    { k: "중", t: "사고 시 요양 필요 / 가끔 노출·아차사고가 있는 경우", y: "허용 불가", lvl: "mi" },
+    { k: "하", t: "경미한 부상·질병 / 거의 노출되지 않는 경우", y: "허용 가능", lvl: "lo" },
   ],
   platformText: "부서별·사업장별로 달랐던 서식을 **2027년부터 윌앤비전 위험성평가 규정의 서식**으로 통일합니다. 규정은 사업장 기준에 맞게 수정하여 사용하시면 됩니다.",
   fines: [
@@ -104,7 +114,7 @@ const RG_DEFAULT = {
 // 저장본과 기본값 병합(없는 필드는 기본값 사용)
 const rgMerge = (saved) => {
   const g = { ...RG_DEFAULT, ...(saved || {}) };
-  ["sixWhy", "fines", "timeline", "faqs"].forEach(k => { if (!Array.isArray(g[k]) || !g[k].length) g[k] = RG_DEFAULT[k]; });
+  ["fines", "timeline", "faqs", "levels"].forEach(k => { if (!Array.isArray(g[k]) || !g[k].length) g[k] = RG_DEFAULT[k]; });
   if (!Array.isArray(g.roles)) g.roles = RG_DEFAULT.roles;
   return g;
 };
@@ -182,6 +192,9 @@ const RiskGuideView = ({ onNav, currentUser, role }) => {
   const cellH = { border: "1px solid #dbe7f3", background: "#f1f6fb", padding: "16px 8px", fontSize: 17, fontWeight: 800, color: RG_INK, textAlign: "center", width: 96, verticalAlign: "middle", whiteSpace: "nowrap" };
   const cellB = { border: "1px solid #dbe7f3", background: "#fff", padding: "16px 20px", fontSize: 15.5, color: RG_SUB, lineHeight: 1.65, verticalAlign: "middle" };
   const h2 = { fontSize: 23, fontWeight: 800, color: RG_INK, lineHeight: 1.3, margin: "40px 0 14px" };
+  const chipLab = { flex: "0 0 auto", fontSize: 12.5, fontWeight: 800, color: "#1e5fcf", background: "#eef4ff", borderRadius: 6, padding: "3px 9px", whiteSpace: "nowrap", marginTop: 1 };
+  const prepBox = { display: "flex", gap: 10, alignItems: "flex-start", background: "#f7f9fc", border: "1px solid #eef1f6", borderRadius: 10, padding: "11px 14px" };
+  const lvColor = (lvl) => lvl === "hi" ? { background: "#fdecec", color: "#c0392b" } : lvl === "mi" ? { background: "#fff6e3", color: "#a9780a" } : { background: "#eaf7ee", color: "#2e7d46" };
 
   return (
     <div className="content" style={{ maxWidth: 860 }}>
@@ -205,27 +218,50 @@ const RiskGuideView = ({ onNav, currentUser, role }) => {
             <div style={{ marginTop: 18, padding: "16px 18px", background: "#fff5f4", border: "1px solid #f6c9c4", borderRadius: 10, fontSize: 16, color: RG_INK, lineHeight: 1.6 }}>{rgBold(g.warning)}</div>
           )}
 
-          <div style={h2}>위험성평가, 이렇게 하세요</div>
-          <div style={{ fontSize: 15.5, color: RG_SUB, lineHeight: 1.6, marginBottom: 14 }}>{rgBold(g.sixIntro)}</div>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}><tbody>
-            {g.sixWhy.map((r, i) => (
-              <tr key={i}><td style={cellH}>{r.k}</td>
-                <td style={cellB}>
-                  {rgBold(r.v)}
-                  {r.k === "누가" && Array.isArray(g.roles) && g.roles.length > 0 && (
-                    <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 11 }}><tbody>
-                      {g.roles.map((x, j) => (
-                        <tr key={j}>
-                          <td style={{ border: "1px solid #e3e8ef", background: "#f8fafc", padding: "8px 10px", fontSize: 13, fontWeight: 700, color: RG_INK, whiteSpace: "nowrap", verticalAlign: "middle" }}>{x.role}</td>
-                          <td style={{ border: "1px solid #e3e8ef", borderLeft: 0, padding: "8px 12px", fontSize: 13, color: RG_SUB, lineHeight: 1.55 }}>{x.duty}</td>
-                        </tr>
-                      ))}
-                    </tbody></table>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody></table>
+          <div style={h2}>위험성평가, 이렇게 해요</div>
+
+          {/* 누가 하나요? */}
+          <div style={{ border: "1px solid #eef1f6", background: "#f7f9fc", borderRadius: 12, padding: "16px 16px 10px", marginBottom: 16 }}>
+            <div style={{ fontSize: 15, fontWeight: 800, color: RG_INK, marginBottom: 6 }}>누가 하나요?</div>
+            <div style={{ fontSize: 14, color: RG_SUB, lineHeight: 1.6, marginBottom: Array.isArray(g.roles) && g.roles.length ? 10 : 0 }}>{rgBold(g.whoIntro)}</div>
+            {Array.isArray(g.roles) && g.roles.length > 0 && (
+              <div style={{ background: "#fff", border: "1px solid #eef1f6", borderRadius: 10, padding: "4px 14px" }}>
+                {g.roles.map((x, j) => (
+                  <div key={j} style={{ display: "flex", flexWrap: "wrap", gap: 14, padding: "9px 0", borderBottom: j < g.roles.length - 1 ? "1px solid #eceff4" : "none", alignItems: "baseline" }}>
+                    <div style={{ flex: "0 0 140px", fontSize: 13, fontWeight: 700, color: RG_INK, lineHeight: 1.5 }}>{x.role}</div>
+                    <div style={{ flex: "1 1 220px", minWidth: 0, fontSize: 13, color: RG_SUB, lineHeight: 1.55 }}>{x.duty}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 시작 전 */}
+          <div style={{ ...prepBox, marginBottom: 8 }}>
+            <span style={chipLab}>시작 전</span>
+            <span style={{ fontSize: 14.5, color: RG_SUB, lineHeight: 1.6 }}>{rgBold(g.prepText)}</span>
+          </div>
+
+          {/* 평가 방법 */}
+          <div style={prepBox}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+                <span style={chipLab}>평가 방법</span>
+                <span style={{ fontSize: 14.5, color: RG_SUB, lineHeight: 1.6 }}>{rgBold(g.methodText)}</span>
+              </div>
+              {Array.isArray(g.levels) && g.levels.length > 0 && (
+                <div style={{ marginTop: 10, border: "1px solid #e4e9f0", borderRadius: 10, overflow: "hidden", background: "#fff" }}>
+                  {g.levels.map((lv, j) => (
+                    <div key={j} style={{ display: "flex", alignItems: "stretch", borderBottom: j < g.levels.length - 1 ? "1px solid #eef1f6" : "none", fontSize: 13.5 }}>
+                      <div style={{ flex: "0 0 60px", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, padding: "10px 6px", ...lvColor(lv.lvl) }}>{lv.k}</div>
+                      <div style={{ flex: 1, minWidth: 0, padding: "10px 12px", color: RG_SUB, lineHeight: 1.5, display: "flex", alignItems: "center" }}>{lv.t}</div>
+                      <div style={{ flex: "0 0 78px", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 12.5, padding: "10px 6px", color: lv.lvl === "lo" ? "#2e7d46" : "#c0392b" }}>{lv.y}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
 
           <div style={h2}>위험성평가서 작성하기</div>
           <div style={{ fontSize: 16, color: RG_SUB, lineHeight: 1.7 }}>{rgBold(g.platformText)}</div>
@@ -374,18 +410,10 @@ const RiskGuideEditor = ({ initial, onClose, onSaved }) => {
           <label style={lbl}>정의 설명</label><textarea style={ta} rows={4} value={d.definition} onChange={e => set("definition", e.target.value)} />
           <label style={lbl}>경고 박스(비우면 숨김)</label><textarea style={ta} rows={3} value={d.warning} onChange={e => set("warning", e.target.value)} />
 
-          <div style={secH}>위험성평가, 이렇게 하세요</div>
-          <label style={lbl}>소개 문장</label><textarea style={ta} rows={2} value={d.sixIntro} onChange={e => set("sixIntro", e.target.value)} />
-          {d.sixWhy.map((r, i) => (
-            <div key={i} style={{ display: "flex", gap: 6, marginTop: 8, alignItems: "flex-start" }}>
-              <input style={{ ...inp, width: 90, flexShrink: 0 }} value={r.k} onChange={e => setArr("sixWhy", i, "k", e.target.value)} />
-              <textarea style={{ ...ta, flex: 1 }} rows={2} value={r.v} onChange={e => setArr("sixWhy", i, "v", e.target.value)} />
-              <button style={delBtn} onClick={() => delRow("sixWhy", i)}>삭제</button>
-            </div>
-          ))}
-          <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => addRow("sixWhy", { k: "항목", v: "" })}>＋ 줄 추가</button>
+          <div style={secH}>위험성평가, 이렇게 해요</div>
+          <label style={lbl}>누가 하나요? 소개 문장(줄바꿈은 엔터)</label><textarea style={ta} rows={3} value={d.whoIntro} onChange={e => set("whoIntro", e.target.value)} />
 
-          <div style={{ ...lbl, marginTop: 16, fontWeight: 800, color: "var(--fg-2)" }}>'누가' 칸 아래 역할별 책임 표</div>
+          <div style={{ ...lbl, marginTop: 16, fontWeight: 800, color: "var(--fg-2)" }}>역할별 책임 표</div>
           {(d.roles || []).map((x, i) => (
             <div key={i} style={{ display: "flex", gap: 6, marginTop: 8, alignItems: "flex-start" }}>
               <input style={{ ...inp, width: 150, flexShrink: 0 }} value={x.role} onChange={e => setArr("roles", i, "role", e.target.value)} placeholder="역할" />
@@ -394,6 +422,24 @@ const RiskGuideEditor = ({ initial, onClose, onSaved }) => {
             </div>
           ))}
           <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => addRow("roles", { role: "", duty: "" })}>＋ 역할 추가</button>
+
+          <label style={lbl}>시작 전</label><textarea style={ta} rows={2} value={d.prepText} onChange={e => set("prepText", e.target.value)} />
+          <label style={lbl}>평가 방법</label><textarea style={ta} rows={2} value={d.methodText} onChange={e => set("methodText", e.target.value)} />
+          <div style={{ ...lbl, marginTop: 16, fontWeight: 800, color: "var(--fg-2)" }}>상·중·하 판단표</div>
+          {(d.levels || []).map((lv, i) => (
+            <div key={i} style={{ display: "flex", gap: 6, marginTop: 8, alignItems: "flex-start", flexWrap: "wrap" }}>
+              <input style={{ ...inp, width: 54, flexShrink: 0 }} value={lv.k} onChange={e => setArr("levels", i, "k", e.target.value)} placeholder="상" />
+              <textarea style={{ ...ta, flex: 1, minWidth: 160 }} rows={2} value={lv.t} onChange={e => setArr("levels", i, "t", e.target.value)} placeholder="설명" />
+              <input style={{ ...inp, width: 90 }} value={lv.y} onChange={e => setArr("levels", i, "y", e.target.value)} placeholder="허용 여부" />
+              <select style={{ ...inp, width: 100 }} value={lv.lvl} onChange={e => setArr("levels", i, "lvl", e.target.value)}>
+                <option value="hi">빨강(상)</option>
+                <option value="mi">노랑(중)</option>
+                <option value="lo">초록(하)</option>
+              </select>
+              <button style={delBtn} onClick={() => delRow("levels", i)}>삭제</button>
+            </div>
+          ))}
+          <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => addRow("levels", { k: "", t: "", y: "", lvl: "mi" })}>＋ 줄 추가</button>
 
           <div style={secH}>위험성평가서 작성하기</div>
           <textarea style={ta} rows={2} value={d.platformText} onChange={e => set("platformText", e.target.value)} />
