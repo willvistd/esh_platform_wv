@@ -642,13 +642,27 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, onUpdateProfile, ca
     // 하위메뉴 목록(없으면 '게시판 보기' 하나)
     const raw = subs || [{ label: cat.name, nav: { name: "category", id: cat.id }, act: () => catOn(cat), _go: () => goCat(cat) }];
     const isBoard = (s) => !!(s.nav && s.nav.name === "category" && s.nav.id === cat.id && !s.nav.dept && !s.nav.sub);
+    // '위험성평가란?'(risk-guide)은 탭 4개를 오른쪽 하위 항목으로 펼침(소유자 요청)
+    const RG_GUIDE_TABS = [
+      { id: "overview", label: "개요" },
+      { id: "method", label: "위험성평가 방법" },
+      { id: "fines", label: "위험성평가 과태료" },
+      { id: "faq", label: "자주 묻는 질문" },
+    ];
     const secs = raw.map((s, i) => {
       const board = dg.length > 0 && isBoard(s);
+      const isRiskGuide = !!(s.nav && s.nav.name === "risk-guide");
+      const rgItems = isRiskGuide ? RG_GUIDE_TABS.map((t) => ({
+        label: t.label,
+        go: () => onNav({ name: "risk-guide", tab: t.id }),
+        on: route.name === "risk-guide" && ((route.tab || "overview") === t.id),
+      })) : [];
       return {
         id: "sub" + i, label: s.label + (s.external ? " ↗" : ""),
         on: !!(s.act && s.act(route)) || (board && (catOn(cat) || dg.some((g) => g.on || g.items.some((x) => x.on)))),
         go: s._go || (() => goSub(s)),
-        direct: !board, items: board ? deptItems(dg) : [],   // 부서별 자료는 '자료 게시판' 항목의 오른쪽 화면에 점 목록으로 표시
+        direct: isRiskGuide ? false : !board,
+        items: isRiskGuide ? rgItems : (board ? deptItems(dg) : []),   // 부서별 자료는 '자료 게시판' 항목의 오른쪽 화면에 점 목록으로 표시
         groups: [],
       };
     });
