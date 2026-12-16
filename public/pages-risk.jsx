@@ -6452,7 +6452,7 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
   const [tableType, setTableType] = React.useState(initialType);
   const [site, setSite] = React.useState(() => riskLoad(getTableKey(initialType))?.site || ctx?.사업장명 || "");
   const [date, setDate] = React.useState(() => riskLoad(getTableKey(initialType))?.date || new Date().toISOString().slice(0, 10));
-  const [showCriteria, setShowCriteria] = React.useState(false);
+  const [showCriteria, setShowCriteria] = React.useState(true);   // 작성 중 판단 기준이 바로 보이도록 기본 펼침(소유자 요청)
   const [showHazardTypes, setShowHazardTypes] = React.useState(false);
   const [savedAt, setSavedAt] = React.useState(() => riskLoad(getTableKey(initialType))?._savedAt || "");
   // 관리자가 직접 조절하는 인쇄 폰트 크기 (모든 관리분야 위험성평가표 공통 적용)
