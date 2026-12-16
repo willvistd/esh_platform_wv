@@ -1810,7 +1810,7 @@ function App() {
         ) : route.name === "risk-rule" ? (
           <RiskRuleView onNav={onNav} role={role} currentUser={currentUser} />
         ) : route.name === "risk-guide" ? (
-          <RiskGuideView onNav={onNav} currentUser={currentUser} role={role} />
+          <RiskGuideView key={route.tab || "overview"} onNav={onNav} currentUser={currentUser} role={role} tab={route.tab} />
         ) : route.name === "site-opendate" ? (
           <SiteOpenDateView onNav={onNav} />
         ) : route.name === "risk-assessment" ? (

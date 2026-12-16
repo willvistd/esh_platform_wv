@@ -170,10 +170,29 @@ const SiteOpenDateLookup = () => {
   );
 };
 
+// 위험성평가 방법 탭 · 빈도강도법 3×3 행렬(가능성 상·중·하 × 중대성 소·중·대)
+const RG_MATRIX = [
+  { p: "상(3)", cells: [{ n: 3, l: "보통", v: "mi" }, { n: 6, l: "높음", v: "hi" }, { n: 9, l: "높음", v: "hi" }] },
+  { p: "중(2)", cells: [{ n: 2, l: "낮음", v: "lo" }, { n: 4, l: "보통", v: "mi" }, { n: 6, l: "높음", v: "hi" }] },
+  { p: "하(1)", cells: [{ n: 1, l: "낮음", v: "lo" }, { n: 2, l: "낮음", v: "lo" }, { n: 3, l: "보통", v: "mi" }] },
+];
+const RG_STEPS = [
+  { t: "위험요인 찾기", d: "사업주와 근로자가 함께 순회점검 등을 돌며 작업 중 다칠 수 있는 위험요인을 **빠짐없이** 찾습니다." },
+  { t: "위험성 크기 판단 (빈도 · 강도)", d: "사전에 정한 기준으로 **재해발생 가능성 × 재해의 중대성**을 조합해 위험의 크기를 판단합니다. (예: 3 × 3 = 9)" },
+  { t: "위험요인 개선", d: "허용 가능한 위험 크기를 정하고, **높은 위험부터 순차적으로** 개선합니다." },
+];
+const RG_TABS = [
+  { id: "overview", label: "개요" },
+  { id: "method", label: "위험성평가 방법" },
+  { id: "fines", label: "위험성평가 과태료" },
+  { id: "faq", label: "자주 묻는 질문" },
+];
+
 let _rgCache = null;
-const RiskGuideView = ({ onNav, currentUser, role }) => {
+const RiskGuideView = ({ onNav, currentUser, role, tab }) => {
   const canEdit = ["admin", "ceo", "hs_chief", "safety"].includes(role);
   const canEmailHtml = ["admin", "safety"].includes(role);   // 이메일용 HTML은 시스템 관리자·안전관리자만
+  const activeTab = RG_TABS.some(t => t.id === tab) ? tab : "overview";
   const [g, setG] = React.useState(_rgCache);
   const [openFaq, setOpenFaq] = React.useState(null);   // 펼친 FAQ index
   const [editing, setEditing] = React.useState(false);
@@ -195,6 +214,10 @@ const RiskGuideView = ({ onNav, currentUser, role }) => {
   const chipLab = { flex: "0 0 auto", fontSize: 12.5, fontWeight: 800, color: "#1e5fcf", background: "#eef4ff", borderRadius: 6, padding: "3px 9px", whiteSpace: "nowrap", marginTop: 1 };
   const prepBox = { display: "flex", gap: 10, alignItems: "flex-start", background: "#f7f9fc", border: "1px solid #eef1f6", borderRadius: 10, padding: "11px 14px" };
   const lvColor = (lvl) => lvl === "hi" ? { background: "#fdecec", color: "#c0392b" } : lvl === "mi" ? { background: "#fff6e3", color: "#a9780a" } : { background: "#eaf7ee", color: "#2e7d46" };
+  const h2top = { ...h2, marginTop: 4 };
+  const fxBox = { background: "#fff", border: "1.5px solid #d7deea", borderRadius: 8, padding: "7px 13px", fontWeight: 800, fontSize: 15 };
+  const fxOp = { fontSize: 18, fontWeight: 800, color: RG_GRAY };
+  const goTab = (id) => onNav({ name: "risk-guide", tab: id });
 
   return (
     <div className="content" style={{ maxWidth: 860 }}>
@@ -213,7 +236,25 @@ const RiskGuideView = ({ onNav, currentUser, role }) => {
 
           <div style={{ fontWeight: 800, color: RG_RED, fontSize: 15 }}>{g.lawRef}</div>
           <div style={{ marginTop: 10, fontSize: 34, fontWeight: 800, color: RG_INK, lineHeight: 1.25 }}>{g.title}</div>
-          <div style={{ marginTop: 14, fontSize: 16, color: RG_SUB, lineHeight: 1.7 }}>{rgBold(g.definition)}</div>
+
+          {/* 탭 */}
+          <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 18, borderBottom: "2px solid #eef1f6" }}>
+            {RG_TABS.map(t => {
+              const on = activeTab === t.id;
+              return (
+                <button key={t.id} onClick={() => goTab(t.id)}
+                  style={{ appearance: "none", border: "none", background: "none", cursor: "pointer", fontFamily: "inherit",
+                    fontSize: 15, fontWeight: 700, color: on ? RG_RED : RG_GRAY, padding: "11px 15px",
+                    borderBottom: "3px solid " + (on ? RG_RED : "transparent"), marginBottom: -2 }}>
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* ── 개요 탭 ── */}
+          {activeTab === "overview" && (<>
+          <div style={{ marginTop: 22, fontSize: 16, color: RG_SUB, lineHeight: 1.7 }}>{rgBold(g.definition)}</div>
           {g.warning && g.warning.trim() && (
             <div style={{ marginTop: 18, padding: "16px 18px", background: "#fff5f4", border: "1px solid #f6c9c4", borderRadius: 10, fontSize: 16, color: RG_INK, lineHeight: 1.6 }}>{rgBold(g.warning)}</div>
           )}
@@ -262,12 +303,90 @@ const RiskGuideView = ({ onNav, currentUser, role }) => {
               )}
             </div>
           </div>
+          <div style={{ marginTop: 14, fontSize: 13.5, color: RG_GRAY }}>· 빈도강도법으로 위험의 크기를 판단하는 자세한 방법은 <a onClick={() => goTab("method")} style={{ color: "#1e5fcf", fontWeight: 700, cursor: "pointer" }}>위험성평가 방법 탭</a>에서 볼 수 있습니다.</div>
 
           <div style={h2}>위험성평가서 작성하기</div>
           <div style={{ fontSize: 16, color: RG_SUB, lineHeight: 1.7 }}>{rgBold(g.platformText)}</div>
           <button className="btn btn-primary" style={{ marginTop: 14 }} onClick={() => onNav({ name: "risk-assessment" })}>위험성평가 서류 작성하러 가기 →</button>
+          </>)}
 
-          <div style={h2}>과태료 적용 안내</div>
+          {/* ── 위험성평가 방법 탭 ── */}
+          {activeTab === "method" && (<>
+          <div style={h2top}>위험성평가 방법 · 빈도강도법</div>
+          <div style={{ fontSize: 15.5, color: RG_SUB, lineHeight: 1.65, marginBottom: 16 }}>
+            우리 회사는 재해발생 <b style={{ color: RG_INK }}>가능성(빈도)</b> 과 <b style={{ color: RG_INK }}>중대성(강도)</b> 을 곱해 위험의 크기를 판단하는 <b style={{ color: RG_RED }}>빈도강도법</b>을 씁니다.
+          </div>
+
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", background: "#f7f9fc", border: "1px solid #eef1f6", borderRadius: 12, padding: "16px 18px", marginBottom: 18 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ ...fxBox, borderColor: "#93b4ef", color: "#1e5fcf" }}>가능성</span>
+              <span style={fxOp}>×</span>
+              <span style={{ ...fxBox, borderColor: "#f0b9b4", color: "#c0392b" }}>중대성</span>
+              <span style={fxOp}>=</span>
+              <span style={{ ...fxBox, background: RG_RED, borderColor: RG_RED, color: "#fff" }}>위험성</span>
+            </div>
+            <span style={{ fontSize: 13.5, color: RG_GRAY }}>예) 가능성 3 × 중대성 3 = 위험성 9</span>
+          </div>
+
+          <div style={{ display: "flex", gap: 20, flexWrap: "wrap", marginBottom: 22 }}>
+            <table style={{ borderCollapse: "collapse", fontSize: 13 }}>
+              <thead><tr>
+                <th style={{ border: "1px solid #e1e6ee", padding: "9px 12px", background: "#f4f6fa", fontSize: 11.5, fontWeight: 700 }}>가능성↓ \ 중대성→</th>
+                {["소(1)", "중(2)", "대(3)"].map(s => <th key={s} style={{ border: "1px solid #e1e6ee", padding: "9px 13px", background: "#f4f6fa", fontWeight: 700 }}>{s}</th>)}
+              </tr></thead>
+              <tbody>
+                {RG_MATRIX.map((row, ri) => (
+                  <tr key={ri}>
+                    <th style={{ border: "1px solid #e1e6ee", padding: "9px 12px", background: "#f4f6fa", fontWeight: 700 }}>{row.p}</th>
+                    {row.cells.map((c, ci) => (
+                      <td key={ci} style={{ border: "1px solid #e1e6ee", padding: "8px 13px", textAlign: "center", ...lvColor(c.v) }}>
+                        <b style={{ fontSize: 15 }}>{c.n}</b><br /><span style={{ fontSize: 11 }}>{c.l}</span>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 210 }}>
+              {[["6~9", "높음", "#dc2626", "#fef2f2", "즉시 개선 필요"], ["3~4", "보통", "#d97706", "#fffbeb", "단기 계획 이행"], ["1~2", "낮음", "#059669", "#f0fdf4", "현재 상태 유지"]].map(([r, l, c, bg, m]) => (
+                <div key={r} style={{ display: "flex", gap: 10, alignItems: "center", background: bg, borderRadius: 8, padding: "8px 12px", fontSize: 13 }}>
+                  <b style={{ color: c, minWidth: 34 }}>{r}</b>
+                  <span style={{ fontWeight: 800, color: c }}>{l}</span>
+                  <span style={{ color: RG_SUB }}>{m}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ ...h2, fontSize: 19 }}>진행 3단계</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {RG_STEPS.map((s, i) => (
+              <div key={i} style={{ display: "flex", gap: 14, background: "#f7f9fc", border: "1px solid #eef1f6", borderRadius: 12, padding: "15px 16px" }}>
+                <div style={{ flex: "0 0 34px", width: 34, height: 34, borderRadius: "50%", background: "#1e5fcf", color: "#fff", fontSize: 16, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center" }}>{i + 1}</div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 16, fontWeight: 800, color: RG_INK, marginBottom: 3 }}>{s.t}</div>
+                  <div style={{ fontSize: 14, color: RG_SUB, lineHeight: 1.6 }}>{rgBold(s.d)}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ marginTop: 18, border: "1px solid #d9e7f7", background: "#f3f8ff", borderRadius: 12, padding: "16px 18px" }}>
+            <div style={{ fontSize: 14, fontWeight: 800, color: "#1e5fcf", marginBottom: 10 }}>💡 개선 예시 · 바닥 개구부</div>
+            <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", fontSize: 14 }}>
+              <span style={{ background: "#fff", border: "1px solid #cdddf2", borderRadius: 8, padding: "8px 12px", lineHeight: 1.5 }}>덮개 없음<br />가능성 <b style={{ color: "#c0392b" }}>3</b> × 중대성 3 = 위험성 <b style={{ color: "#c0392b" }}>9</b></span>
+              <span style={{ fontSize: 18, color: "#1e5fcf", fontWeight: 800 }}>→</span>
+              <span style={{ background: "#fff", border: "1px solid #cdddf2", borderRadius: 8, padding: "8px 12px", lineHeight: 1.5 }}>덮개 설치<br />가능성 <b style={{ color: "#2e7d46" }}>1</b> × 중대성 3 = 위험성 <b style={{ color: "#2e7d46" }}>3</b></span>
+            </div>
+            <div style={{ fontSize: 13, color: RG_SUB, marginTop: 8, lineHeight: 1.55 }}>덮개로 재해 발생 가능성이 <b style={{ color: RG_INK }}>3 → 1</b>로 줄어 총 위험성이 <b style={{ color: RG_INK }}>9 → 3</b>이 되어, 허용 가능한 수준으로 낮아집니다.</div>
+          </div>
+
+          <div style={{ marginTop: 18, borderTop: "1px solid #eef1f6", paddingTop: 14, fontSize: 14.5, color: RG_SUB, lineHeight: 1.6 }}>위험성평가는 <b style={{ color: RG_INK }}>사업장의 모든 구성원이 참여</b>하여 실시합니다.</div>
+          </>)}
+
+          {/* ── 과태료 탭 ── */}
+          {activeTab === "fines" && (<>
+          <div style={h2top}>과태료 적용 안내</div>
           <table style={{ width: "100%", borderCollapse: "collapse", borderTop: "1px solid #e5e7eb" }}><tbody>
             {g.fines.map((r, i) => (
               <tr key={i}>
@@ -291,8 +410,11 @@ const RiskGuideView = ({ onNav, currentUser, role }) => {
               </div>
             ))}
           </div>
+          </>)}
 
-          <div style={h2}>자주 묻는 질문</div>
+          {/* ── 자주 묻는 질문 탭 ── */}
+          {activeTab === "faq" && (<>
+          <div style={h2top}>자주 묻는 질문</div>
           <div style={{ fontSize: 12.5, color: RG_GRAY, marginBottom: 6 }}>질문을 누르면 답변과 근거가 펼쳐집니다.</div>
           <div style={{ borderTop: "1px solid #191c20" }}>
             {g.faqs.map((f, i) => {
@@ -322,6 +444,7 @@ const RiskGuideView = ({ onNav, currentUser, role }) => {
               );
             })}
           </div>
+          </>)}
 
           <div style={{ marginTop: 34, paddingTop: 10, borderTop: "1px solid #e5e7eb", fontSize: 12.5, color: "#9aa1ab", lineHeight: 1.5 }}>{g.footer}</div>
         </div>
