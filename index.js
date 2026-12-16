@@ -2549,6 +2549,16 @@ async function initDB() {
     }
   } catch (e) { console.error('접속 기록 정리 실패:', e); }
 
+  // ── 특정 IP 접속 기록 삭제(1회, 소유자 요청) ──
+  try {
+    const done = await pool.query("SELECT 1 FROM app_settings WHERE key='login_log_cleanup_ip_22339_v1'");
+    if (done.rowCount === 0) {
+      const r = await pool.query("DELETE FROM login_log WHERE ip = '223.39.80.73'");
+      console.log('[DB] 특정 IP(223.39.80.73) 접속 기록 삭제: ' + r.rowCount + '건');
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('login_log_cleanup_ip_22339_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) { console.error('IP 접속 기록 삭제 실패:', e); }
+
   // ── 안전보건교육 하위메뉴에 '외국인 기초안전보건교육' 외부 링크 추가(1회) ──
   try {
     const done = await pool.query("SELECT 1 FROM app_settings WHERE key='submenu_training_foreign_v1'");

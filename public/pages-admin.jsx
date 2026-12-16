@@ -2090,7 +2090,7 @@ const ManageUsersView = ({ currentUser }) => {
   React.useEffect(() => {
     if (tab !== "audit") return;
     setLogLoading(true);
-    window.WV_API.getLoginLog({ anomaly: logAnomalyOnly, limit: 300 })
+    window.WV_API.getLoginLog({ anomaly: logAnomalyOnly, limit: 1000 })
       .then(rows => setLogRows(Array.isArray(rows) ? rows : []))
       .catch(() => setLogRows([]))
       .finally(() => setLogLoading(false));
@@ -2102,6 +2102,22 @@ const ManageUsersView = ({ currentUser }) => {
     const os = /Windows/.test(s) ? "Windows" : /iPhone|iPad|iOS/.test(s) ? "iOS" : /Android/.test(s) ? "Android" : /Mac OS X|Macintosh/.test(s) ? "Mac" : /Linux/.test(s) ? "Linux" : "";
     const br = /Edg\//.test(s) ? "Edge" : /Chrome\//.test(s) ? "Chrome" : /Firefox\//.test(s) ? "Firefox" : /Safari\//.test(s) ? "Safari" : "";
     return [os, br].filter(Boolean).join(" · ") || s.slice(0, 40);
+  };
+  // 접속 이력 전체 엑셀 내려받기(화면은 최신 10건만, 전체는 엑셀로)
+  const exportLoginLog = () => {
+    const rows = (logRows || []).map(r => ({
+      "접속 시간": fmtDateTime(r.at),
+      "계정": r.name || "",
+      "이메일": r.email || "",
+      "IP": r.ip || "",
+      "기기": uaShort(r.userAgent),
+      "상태": r.anomaly ? "이상" : "정상",
+    }));
+    if (!rows.length) { alert("내려받을 접속 이력이 없습니다."); return; }
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "접속이력");
+    XLSX.writeFile(wb, `접속이력_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
   // 사용자 삭제 — 확인 후 백엔드 호출
@@ -2556,7 +2572,8 @@ const ManageUsersView = ({ currentUser }) => {
             <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, cursor: "pointer" }}>
               <input type="checkbox" checked={logAnomalyOnly} onChange={e => setLogAnomalyOnly(e.target.checked)} /> 이상 접속만 보기
             </label>
-            {logRows && <span className="meta" style={{ fontSize: 12 }}>총 {logRows.length}건{!logAnomalyOnly && ` · 이상 ${logRows.filter(r => r.anomaly).length}건`}</span>}
+            {logRows && <span className="meta" style={{ fontSize: 12 }}>총 {logRows.length}건{logRows.length > 10 ? " · 화면엔 최신 10건" : ""}{!logAnomalyOnly && ` · 이상 ${logRows.filter(r => r.anomaly).length}건`}</span>}
+            <button className="btn btn-secondary btn-sm" style={{ marginLeft: "auto" }} onClick={exportLoginLog} disabled={!logRows || !logRows.length}>⬇ 전체 엑셀 내려받기</button>
           </div>
           <div className="card" style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 640 }}>
@@ -2574,7 +2591,7 @@ const ManageUsersView = ({ currentUser }) => {
                   <tr><td colSpan={5} style={{ ...auTd, textAlign: "center", color: "var(--fg-3)", padding: 40 }}>불러오는 중…</td></tr>
                 ) : (!logRows || logRows.length === 0) ? (
                   <tr><td colSpan={5} style={{ ...auTd, textAlign: "center", color: "var(--fg-3)", padding: 40 }}>접속 이력이 없습니다.</td></tr>
-                ) : logRows.map(r => (
+                ) : logRows.slice(0, 10).map(r => (
                   <tr key={r.id} style={{ background: r.anomaly ? "#fff5f5" : undefined }}>
                     <td style={{ ...auTd, whiteSpace: "nowrap" }}>{fmtDateTime(r.at)}</td>
                     <td style={auTd}><b>{r.name || "—"}</b> <span className="meta" style={{ fontSize: 11 }}>{r.email || ""}</span></td>
@@ -2587,6 +2604,7 @@ const ManageUsersView = ({ currentUser }) => {
             </table>
           </div>
           <div style={{ fontSize: 11.5, color: "var(--fg-3)", marginTop: 10, lineHeight: 1.6 }}>
+            ※ 화면에는 <b>최신 10건</b>만 표시됩니다. 전체 접속 이력은 위의 <b>「전체 엑셀 내려받기」</b>로 확인하세요.<br />
             ※ '이상'은 그 계정이 평소 쓰던 IP 대역과 다른 곳에서 접속했다는 표시이며 자동 차단은 하지 않습니다(전국 현장 특성상 정상 접속도 IP가 다양함). 계정 공유가 의심되면 해당 계정의 비밀번호를 변경하세요.
           </div>
         </>
