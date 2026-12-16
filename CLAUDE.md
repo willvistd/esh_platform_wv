@@ -72,7 +72,8 @@
 - 메뉴 안 기능 항목 순서는 설정 menu_moves의 예약 키 `__order`({메뉴id:[항목id...]})에 저장. 카테고리 관리에서 ⋮⋮로 같은 메뉴 안의 다른 항목 위에 놓으면 순서 변경, 다른 상단 메뉴 행에 놓으면 이동.
 - 카테고리 관리 기능 항목 행에는 ▲▼(순서)와 '다른 메뉴로 ▾'(이동) 버튼이 있음(끌기가 환경에 따라 안 될 때 대비). 끌기·버튼 모두 실제 Chromium(Playwright dragTo)으로 검증함.
 - 위험성평가란?(risk-guide)의 '이메일용 HTML' 버튼은 시스템 관리자(admin)·안전관리자(safety)만 표시(소유자 요청). 수정 버튼은 admin·ceo·hs_chief·safety 유지.
-- 위험성평가란?의 '위험성평가, 이렇게 하세요'(6W 표)를 '이렇게 해요'로 개편(소유자 요청, PR #401): (1) 누가 하나요?(whoIntro+roles 표) (2) 시작 전(prepText) (3) 평가 방법(methodText + 상·중·하 판단표 levels). RG_DEFAULT에서 sixIntro/sixWhy 삭제, whoIntro/prepText/methodText/levels 신설. 수정 모달·이메일용 HTML(buildGuideEmailHTML)도 새 구조 반영. 파견 문장 줄바꿈, '언제/어디서'·체크리스트법 제거. 평가서 작성 화면(pages-risk.jsx)엔 이미 '추정기준 보기'(showCriteria, 6917줄~) 토글이 있어 가능성×중대성 3×3 매트릭스·관리기준(상·중·하 판단 기준)을 보여줌 → 작성 중 상세 판단법은 그쪽에 있음.
+- 위험성평가란?의 '위험성평가, 이렇게 하세요'(6W 표)를 '이렇게 해요'로 개편(소유자 요청, PR #401): (1) 누가 하나요?(whoIntro+roles 표) (2) 시작 전(prepText) (3) 평가 방법(methodText + 상·중·하 판단표 levels). RG_DEFAULT에서 sixIntro/sixWhy 삭제, whoIntro/prepText/methodText/levels 신설. 수정 모달·이메일용 HTML(buildGuideEmailHTML)도 새 구조 반영. 파견 문장 줄바꿈, '언제/어디서'·체크리스트법 제거. 평가서 작성 화면(pages-risk.jsx)엔 이미 '추정기준 보기'(showCriteria, 기본 펼침 PR #403) 토글이 있어 가능성×중대성 3×3 매트릭스·관리기준(상·중·하 판단 기준)을 보여줌.
+- 위험성평가란?(risk-guide)을 탭 4개로 분리(소유자 요청, PR #404): route.tab=overview/method/fines/faq(기본 overview). RG_TABS·RG_MATRIX·RG_STEPS. 개요(정의·경고·누가·시작전·평가방법) / 위험성평가 방법(빈도강도법 공식·3×3 행렬·관리기준·진행 3단계·개선 예시, 고정 콘텐츠=수정모달 대상 아님) / 과태료(fines+timeline) / 자주 묻는 질문. app.jsx가 tab prop 전달(key=route.tab). 상단 메뉴 '위험성평가란?' 항목은 components.jsx CatGroup에서 nav.name==="risk-guide"면 탭 4개를 오른쪽 하위 항목(direct:false, items)으로 펼침 → onNav({name:"risk-guide",tab}).
 - 계정 일괄 등록(시스템 관리자 전용): 계정 목록 관리 > 「엑셀로 일괄 등록」, API POST /api/users/bulk. 아이디=그룹웨어 ID(소문자), 초기 비밀번호는 화면에서 입력(저장소·코드에 비밀번호를 적지 않음), 첫 로그인 때 변경 안내(mustChangePw). 역할은 직위별로 지정(기본: 대표·부대표=대표자, 나머지=팀 공용; admin 역할은 일괄 등록 불가), hqId/siteIds는 비워 등록 후 지정. 계정 엑셀(실명·연락처)은 공개 저장소에 절대 올리지 않음.
 - 계정 일괄 등록 시 본부(hqId)는 엑셀 '구분'+부서/팀 글자로 자동 추정(동부캐리어·윌비모터스·물류 → 해당 본부, 지사 → 부산/대구/광주/대전 본부, 본사 → CRM/HR/FM/공항 부서 키워드). 못 정한 경우(경영지원·임원·마케팅 등)는 미지정으로 두고 미리보기에서 직접 선택.
 - 임원 역할(role=exec): 전 사업장·본부 열람(보기만), 작성/수정/승인 불가, 산업재해·사업장 정보 관리·시스템 관리 메뉴 제외. 계정 일괄 등록 기본값: 이사·상무·전무·감사·고문·임원실 소속=임원, 대표·부대표=대표자, 그 외=팀 공용(미리보기에서 사람별로 변경). 인사·채용·교육운영·마케팅 등 본부 없는 직원은 팀 공용+본부 비움.
@@ -117,5 +118,6 @@
   - 하위메뉴 항목(kind=board)에 `targetCat`이 비면 부모 카테고리로 이동함(data.js WV_SUB.resolve) → 자료실 항목은 targetCat이 반드시 채워져 있어야 함.
 - 상단 메뉴(메가메뉴)는 완전 클릭 전용: 상단 메뉴 클릭=하위메뉴 패널 열기/닫기(topGo가 있어도 패널이 먼저 열림, 화면 이동은 패널 안 제목 클릭), 왼쪽 하위 항목도 클릭해야 전환(onMouseEnter 제거). 마우스만 움직여 전환되던 것 제거(소유자 요청).
 - 접속 이력(감사 로그, 테이블 login_log): 계정 관리 > 접속 이력 탭. 로그인마다 시간·IP·기기 기록. 계정을 지워도 접속 기록은 남음.
-  - **화면에 삭제 버튼을 만들지 말 것(소유자 요청).** 특정 기록을 지워달라고 하면 initDB에 1회 실행 마이그레이션을 넣어 Claude가 직접 지운다(예: login_log_cleanup_test3_v1). 버튼을 만들었다가 소유자가 빼라고 해서 되돌린 적 있음.
+  - 화면에는 **최신 10건만 표시**, 전체는 '전체 엑셀 내려받기'(XLSX, 조회 limit 1000)로 봄(소유자 요청, PR #405). pages-admin.jsx audit 탭.
+  - **화면에 삭제 버튼을 만들지 말 것(소유자 요청).** 특정 기록을 지워달라고 하면 initDB에 1회 실행 마이그레이션을 넣어 Claude가 직접 지운다(예: login_log_cleanup_test3_v1=이름 '민캡틴 test3', login_log_cleanup_ip_22339_v1=IP '223.39.80.73'). 버튼을 만들었다가 소유자가 빼라고 해서 되돌린 적 있음.
   - **Claude는 DB에 직접 접속할 수 없다**(이 환경에 DATABASE_URL 없음). 라이브 데이터를 고치는 유일한 방법 = initDB 1회 마이그레이션 + 배포.
