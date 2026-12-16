@@ -13,6 +13,8 @@ const buildGuideEmailHTML = (g) => {
   const roleTbl = (Array.isArray(g.roles) && g.roles.length)
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:11px;"><tbody>${g.roles.map(x => `<tr><td width="150" valign="middle" style="border:1px solid #e3e8ef;background:#f8fafc;padding:8px 10px;font-size:13px;font-weight:bold;color:#191c20;white-space:nowrap;">${rgEsc(x.role)}</td><td valign="middle" style="border:1px solid #e3e8ef;border-left:0;padding:8px 12px;font-size:13px;color:#3b4149;line-height:1.55;">${rgEsc(x.duty)}</td></tr>`).join("")}</tbody></table>`
     : "";
+  const kindBg = (c) => c === "blue" ? ["#eef4ff", "#cfe0fb", "#1e5fcf"] : c === "green" ? ["#eef9f1", "#cfeeda", "#2e7d46"] : ["#fff7e9", "#f3e2bd", "#a9780a"];
+  const kinds = (g.kinds || []).map(x => { const [bg, bd, fg] = kindBg(x.c); return `<td valign="top" width="33%" style="padding:4px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;background:${bg};border:1px solid ${bd};border-radius:12px;"><tbody><tr><td style="padding:14px 16px;"><div style="font-size:16px;font-weight:bold;color:${fg};">${rgEsc(x.k)}</div><div style="font-size:12px;font-weight:bold;color:#6b7280;padding-top:2px;">${rgEsc(x.when)}</div><div style="font-size:13px;color:#3b4149;line-height:1.55;padding-top:7px;">${rgEmBold(x.desc)}</div></td></tr></tbody></table></td>`; }).join("");
   const lvBg = (lvl) => lvl === "hi" ? "background:#fdecec;color:#c0392b;" : lvl === "mi" ? "background:#fff6e3;color:#a9780a;" : "background:#eaf7ee;color:#2e7d46;";
   const levels = (g.levels || []).map(lv => `<tr><td width="56" align="center" valign="middle" style="border:1px solid #e4e9f0;${lvBg(lv.lvl)}padding:10px 6px;font-size:14px;font-weight:bold;">${rgEsc(lv.k)}</td><td valign="middle" style="border:1px solid #e4e9f0;border-left:0;padding:10px 12px;font-size:13.5px;color:#3b4149;line-height:1.5;">${rgEsc(lv.t)}</td><td width="86" align="center" valign="middle" style="border:1px solid #e4e9f0;border-left:0;padding:10px 6px;font-size:12.5px;font-weight:bold;color:${lv.lvl === "lo" ? "#2e7d46" : "#c0392b"};">${rgEsc(lv.y)}</td></tr>`).join("");
   const fines = (g.fines || []).map(r => `<tr><td style="border-bottom:1px solid #e5e7eb;padding:10px 0;font-size:16px;color:#191c20;font-weight:bold;">${rgEsc(r.k)}</td><td align="right" style="border-bottom:1px solid #e5e7eb;padding:10px 0;font-size:16px;color:#e8483c;font-weight:bold;">${rgEsc(r.v)}</td></tr>`).join("");
@@ -26,6 +28,7 @@ const buildGuideEmailHTML = (g) => {
 <div style="padding-top:10px;font-size:32px;font-weight:bold;color:#191c20;line-height:1.25;">${rgEsc(g.title)}</div>
 <div style="padding-top:14px;font-size:16px;color:#3b4149;line-height:1.7;">${rgEmBold(g.definition)}</div>
 ${g.warning && g.warning.trim() ? `<div style="margin-top:18px;padding:16px 18px;background:#fff5f4;border:1px solid #f6c9c4;border-radius:10px;font-size:16px;color:#191c20;line-height:1.6;">${rgEmBold(g.warning)}</div>` : ""}
+${kinds ? `<div style="padding:38px 0 12px;font-size:23px;font-weight:bold;color:#191c20;">위험성평가는 언제 하나요?</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;table-layout:fixed;"><tbody><tr>${kinds}</tr></tbody></table>` : ""}
 <div style="padding:40px 0 14px;font-size:23px;font-weight:bold;color:#191c20;">위험성평가, 이렇게 해요</div>
 <div style="border:1px solid #eef1f6;background:#f7f9fc;border-radius:12px;padding:16px;">
 <div style="font-size:15px;font-weight:bold;color:#191c20;padding-bottom:6px;">누가 하나요?</div>
@@ -86,6 +89,12 @@ const RG_DEFAULT = {
     { k: "중", t: "사고 시 요양 필요 / 가끔 노출·아차사고가 있는 경우", y: "허용 불가", lvl: "mi" },
     { k: "하", t: "경미한 부상·질병 / 거의 노출되지 않는 경우", y: "허용 가능", lvl: "lo" },
   ],
+  // 위험성평가 시기 · 종류(최초·정기·수시)
+  kinds: [
+    { k: "최초평가", when: "신규 사업장", desc: "해당 사업장에서 **작업을 시작하기 전까지** 실시합니다.", c: "blue" },
+    { k: "정기평가", when: "운영 중인 사업장", desc: "**매년 1회 이상** 정기적으로 실시합니다.", c: "green" },
+    { k: "수시평가", when: "변경 · 사고 발생 시", desc: "설비·원재료를 새로 들이거나 바꿀 때, 작업방법·절차가 바뀔 때, 산업재해가 발생했을 때 **관련 작업 전까지** 실시합니다.", c: "amber" },
+  ],
   platformText: "부서별·사업장별로 달랐던 서식을 **2027년부터 윌앤비전 위험성평가 규정의 서식**으로 통일합니다. 규정은 사업장 기준에 맞게 수정하여 사용하시면 됩니다.",
   fines: [
     { k: "평가 실시", v: "최대 1,000만원" },
@@ -114,7 +123,7 @@ const RG_DEFAULT = {
 // 저장본과 기본값 병합(없는 필드는 기본값 사용)
 const rgMerge = (saved) => {
   const g = { ...RG_DEFAULT, ...(saved || {}) };
-  ["fines", "timeline", "faqs", "levels"].forEach(k => { if (!Array.isArray(g[k]) || !g[k].length) g[k] = RG_DEFAULT[k]; });
+  ["fines", "timeline", "faqs", "levels", "kinds"].forEach(k => { if (!Array.isArray(g[k]) || !g[k].length) g[k] = RG_DEFAULT[k]; });
   if (!Array.isArray(g.roles)) g.roles = RG_DEFAULT.roles;
   return g;
 };
@@ -214,6 +223,7 @@ const RiskGuideView = ({ onNav, currentUser, role, tab }) => {
   const chipLab = { flex: "0 0 auto", fontSize: 12.5, fontWeight: 800, color: "#1e5fcf", background: "#eef4ff", borderRadius: 6, padding: "3px 9px", whiteSpace: "nowrap", marginTop: 1 };
   const prepBox = { display: "flex", gap: 10, alignItems: "flex-start", background: "#f7f9fc", border: "1px solid #eef1f6", borderRadius: 10, padding: "11px 14px" };
   const lvColor = (lvl) => lvl === "hi" ? { background: "#fdecec", color: "#c0392b" } : lvl === "mi" ? { background: "#fff6e3", color: "#a9780a" } : { background: "#eaf7ee", color: "#2e7d46" };
+  const kindColor = (c) => c === "blue" ? { bg: "#eef4ff", bd: "#cfe0fb", fg: "#1e5fcf" } : c === "green" ? { bg: "#eef9f1", bd: "#cfeeda", fg: "#2e7d46" } : { bg: "#fff7e9", bd: "#f3e2bd", fg: "#a9780a" };
   const h2top = { ...h2, marginTop: 4 };
   const fxBox = { background: "#fff", border: "1.5px solid #d7deea", borderRadius: 8, padding: "7px 13px", fontWeight: 800, fontSize: 15 };
   const fxOp = { fontSize: 18, fontWeight: 800, color: RG_GRAY };
@@ -258,6 +268,22 @@ const RiskGuideView = ({ onNav, currentUser, role, tab }) => {
           {g.warning && g.warning.trim() && (
             <div style={{ marginTop: 18, padding: "16px 18px", background: "#fff5f4", border: "1px solid #f6c9c4", borderRadius: 10, fontSize: 16, color: RG_INK, lineHeight: 1.6 }}>{rgBold(g.warning)}</div>
           )}
+
+          {Array.isArray(g.kinds) && g.kinds.length > 0 && (<>
+          <div style={h2}>위험성평가는 언제 하나요?</div>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+            {g.kinds.map((x, i) => {
+              const c = kindColor(x.c);
+              return (
+                <div key={i} style={{ flex: "1 1 220px", minWidth: 200, background: c.bg, border: "1px solid " + c.bd, borderRadius: 12, padding: "16px 18px" }}>
+                  <div style={{ fontSize: 17, fontWeight: 800, color: c.fg }}>{x.k}</div>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: RG_GRAY, marginTop: 2 }}>{x.when}</div>
+                  <div style={{ fontSize: 14, color: RG_SUB, lineHeight: 1.6, marginTop: 8 }}>{rgBold(x.desc)}</div>
+                </div>
+              );
+            })}
+          </div>
+          </>)}
 
           <div style={h2}>위험성평가, 이렇게 해요</div>
 
@@ -563,6 +589,22 @@ const RiskGuideEditor = ({ initial, onClose, onSaved }) => {
             </div>
           ))}
           <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => addRow("levels", { k: "", t: "", y: "", lvl: "mi" })}>＋ 줄 추가</button>
+
+          <div style={{ ...lbl, marginTop: 16, fontWeight: 800, color: "var(--fg-2)" }}>위험성평가 시기(최초·정기·수시)</div>
+          {(d.kinds || []).map((x, i) => (
+            <div key={i} style={{ display: "flex", gap: 6, marginTop: 8, alignItems: "flex-start", flexWrap: "wrap" }}>
+              <input style={{ ...inp, width: 90, flexShrink: 0 }} value={x.k} onChange={e => setArr("kinds", i, "k", e.target.value)} placeholder="최초평가" />
+              <input style={{ ...inp, width: 120, flexShrink: 0 }} value={x.when} onChange={e => setArr("kinds", i, "when", e.target.value)} placeholder="신규 사업장" />
+              <textarea style={{ ...ta, flex: 1, minWidth: 160 }} rows={2} value={x.desc} onChange={e => setArr("kinds", i, "desc", e.target.value)} placeholder="설명" />
+              <select style={{ ...inp, width: 86 }} value={x.c} onChange={e => setArr("kinds", i, "c", e.target.value)}>
+                <option value="blue">파랑</option>
+                <option value="green">초록</option>
+                <option value="amber">노랑</option>
+              </select>
+              <button style={delBtn} onClick={() => delRow("kinds", i)}>삭제</button>
+            </div>
+          ))}
+          <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => addRow("kinds", { k: "", when: "", desc: "", c: "blue" })}>＋ 줄 추가</button>
 
           <div style={secH}>위험성평가서 작성하기</div>
           <textarea style={ta} rows={2} value={d.platformText} onChange={e => set("platformText", e.target.value)} />
