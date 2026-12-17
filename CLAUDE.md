@@ -42,6 +42,7 @@
 - 부서별 묶기(한 자료가 여러 부서에 중복 표기) → 그 안에서 교육종류(subCategory: 채용시/정기/특별/MSDS 등)로 분리.
 - 카드=제목+썸네일+부서태그, 클릭 시 상세 모달(본문·유튜브 임베드 재생·첨부 다운로드).
 - 유튜브: ytId/ytThumb/ytEmbed 헬퍼(pages-board.jsx). youtube-nocookie 임베드.
+- 일반 게시판(type=board) 리스트 보기(소유자 요청, PR #410, KOSHA 산업보건통계식): 열 = 번호·제목·첨부·작성자·등록일·조회수. 번호=최신글이 가장 큰 번호(posts.length-idx, 고정핀 글은 번호 대신 📌). 첨부는 있으면 📎 아이콘만(개수 숫자 없음, countAttachments>0 판정). 마감(D-day)·제출 열 제거. 모바일(≤620px)은 작성자·조회수 접고 번호·제목·첨부·등록일만. PostRow(pages-board.jsx). '새 게시글'(글쓰기) 버튼은 can.upload→role==="admin"으로 바꿔 시스템 관리자만 표시(라이브러리형 LibraryView는 별개, 그대로).
 
 ## 안전보건게시판(safety_board) — 벽면 게시판형
 - 별도 테이블 safety_board(칸별 PDF). 칸 클릭→PDF, PDF 첫장 썸네일(thumbUrl) 표시. 수정은 관리자급만.
