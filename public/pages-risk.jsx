@@ -6165,6 +6165,16 @@ const RiskStepPhotoSheet = ({ context, evalId, defaultTitle, defaultSite, defaul
   );
 };
 
+// ── STEP 3 회의록: 유해·위험요인 파악 방법 (화면=체크+예시, 인쇄=고른 이름만 한 줄) ──
+const RISK_IDENT_METHODS = [
+  { id: "순회점검",   name: "사업장 순회점검",       p: "순회점검",           must: true, ex: "현장을 직접 돌며 위험요인 확인 (발생한 재해·아차사고 기록, 설비 특이사항 점검)" },
+  { id: "근로자제안", name: "근로자 상시 제안",       p: "근로자 상시 제안",   ex: "제안 창구 운영, 안전신문고 등으로 상시 수집 (제안자 차별 금지)" },
+  { id: "청취조사",   name: "청취조사(설문·인터뷰)", p: "청취조사",           ex: "근로자 경험을 설문(전원)이나 인터뷰(숙련자)로 수집" },
+  { id: "안전보건자료", name: "안전보건 자료 활용",   p: "안전보건 자료 활용", ex: "MSDS, 작업환경측정 결과, 재해조사보고서, 안전보건진단보고서, 작업계획서 등 (순회점검 병행)" },
+  { id: "체크리스트", name: "안전보건 체크리스트",   p: "안전보건 체크리스트", ex: "작업을 목록화해 점검 (누락되는 단위작업이 없는지 확인)" },
+  { id: "기타",       name: "그 밖의 방법",           p: "그 밖의 방법",       ex: "사업장 특성에 맞는 방법 (직접 입력)" },
+];
+
 // ── STEP 3: 위험성평가 회의록 ──
 const RiskMeetingView = ({ onNav, currentUser }) => {
   const info = RISK_STEPS[2];
@@ -6185,6 +6195,8 @@ const RiskMeetingView = ({ onNav, currentUser }) => {
     회의주관: "",
     회의내용: DEFAULT_CONTENT,
     근로자의견: "",
+    파악방법: ["순회점검"],   // 유해·위험요인 파악 방법(선택, 순회점검 필수)
+    파악방법기타: "",          // '그 밖의 방법' 직접 입력
     // 회의사진 필드 제거: 사진은 STEP 5 사진대지에서 별도 첨부
   };
   const [form, setForm] = React.useState({ ...defaults, ...(_saved?.form || {}) });
@@ -6228,6 +6240,16 @@ const RiskMeetingView = ({ onNav, currentUser }) => {
   };
 
   // handleImg 제거됨: 회의사진은 STEP 5 사진대지에서 별도 처리
+
+  // 유해·위험요인 파악 방법(순회점검 필수, 2가지 이상 권장)
+  const identMethods = Array.isArray(form.파악방법) && form.파악방법.length ? form.파악방법 : ["순회점검"];
+  const toggleIdent = (id) => {
+    if (id === "순회점검") return;   // 필수(해제 불가)
+    const has = identMethods.includes(id);
+    upd("파악방법", has ? identMethods.filter(m => m !== id) : [...identMethods, id]);
+  };
+  const identPrint = RISK_IDENT_METHODS.filter(m => identMethods.includes(m.id))
+    .map(m => m.id === "기타" ? (form.파악방법기타 || "그 밖의 방법") : m.p);
 
   // 공통 스타일
   const cellLabel = { border: "1px solid #333", padding: "10px 12px", textAlign: "center", fontSize: 13, fontWeight: 700, background: "#f0f0f0", whiteSpace: "nowrap" };
@@ -6321,6 +6343,47 @@ const RiskMeetingView = ({ onNav, currentUser }) => {
                     placeholder="반드시 근로자 의견을 청취한 후 접수된 내용을 기입하세요" />
                   {/* 인쇄용: 내용 길이만큼 높이 자동 확장 */}
                   <div className="print-only" style={{ fontSize: 13, lineHeight: 1.6, whiteSpace: "pre-wrap", wordBreak: "break-word", padding: "6px 10px", minHeight: 24 }}>{form.근로자의견}</div>
+                </div>
+              </td>
+            </tr>
+            {/* 유해·위험요인 파악 방법: 화면=체크+예시, 인쇄=고른 이름만 한 줄(회의록 한 장 유지) */}
+            <tr className="ident-method-row">
+              <td style={{ ...cellLabel, verticalAlign: "middle" }}>파악 방법</td>
+              <td colSpan={3} style={cellInput}>
+                {/* 화면: 6가지 방법 체크 + 짧은 예시 */}
+                <div className="no-print" style={{ padding: "10px 14px" }}>
+                  <div style={{ fontSize: 12, color: "#666", marginBottom: 8, lineHeight: 1.5 }}>
+                    유해·위험요인을 어떻게 찾았는지 선택하세요. (순회점검 필수, 2가지 이상 권장 · 인쇄 회의록에는 고른 방법 이름만 한 줄로 나옵니다)
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                    {RISK_IDENT_METHODS.map(m => {
+                      const on = identMethods.includes(m.id);
+                      return (
+                        <div key={m.id} onClick={() => toggleIdent(m.id)}
+                          style={{ display: "flex", gap: 9, alignItems: "flex-start", padding: "7px 8px", borderRadius: 8, cursor: m.must ? "default" : "pointer", background: on ? "#f3f8ff" : "transparent" }}>
+                          <span style={{ flex: "0 0 18px", width: 18, height: 18, borderRadius: 5, border: "2px solid " + (on ? (m.must ? "#2e7d46" : "#1e5fcf") : "#c3ccd8"), background: on ? (m.must ? "#2e7d46" : "#1e5fcf") : "#fff", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, marginTop: 1 }}>{on ? "✓" : ""}</span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 13, fontWeight: 700, color: "#191c20" }}>
+                              {m.name}
+                              {m.must && <span style={{ fontSize: 10, fontWeight: 800, color: "#2e7d46", background: "#eaf7ee", borderRadius: 5, padding: "1px 6px", marginLeft: 6 }}>필수</span>}
+                            </div>
+                            <div style={{ fontSize: 11.5, color: "#6b7280", lineHeight: 1.5, marginTop: 2 }}>{m.ex}</div>
+                            {m.id === "기타" && on && (
+                              <input value={form.파악방법기타 || ""} onChange={e => upd("파악방법기타", e.target.value)} onClick={e => e.stopPropagation()}
+                                placeholder="사용한 방법을 직접 적으세요"
+                                style={{ marginTop: 5, width: "100%", maxWidth: 380, border: "1px solid #ccc", borderRadius: 6, padding: "5px 9px", fontSize: 12.5, fontFamily: "inherit", outline: "none" }} />
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+                {/* 인쇄: 고른 방법 이름만 한 줄 */}
+                <div className="print-only" style={{ padding: "11px 14px", fontSize: 13, lineHeight: 1.6 }}>
+                  {identPrint.length === 0 ? "—" : identPrint.map((nm, i) => (
+                    <span key={i} style={{ marginRight: 16, whiteSpace: "nowrap" }}>☑ {nm}</span>
+                  ))}
                 </div>
               </td>
             </tr>
