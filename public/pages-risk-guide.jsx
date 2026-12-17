@@ -17,14 +17,15 @@ const buildGuideEmailHTML = (g) => {
   const nl2br = (s) => rgEsc(s).split("\n").join("<br>");
   const kinds = (g.kinds || []).map(x => {
     const [head, tint, bd] = kindTh(x.c);
-    const cap = `font-size:12px;font-weight:bold;color:${head};background:${tint};text-align:center;padding:6px 8px;`;
-    const val = `font-size:13px;color:#3b4149;line-height:1.5;background:#ffffff;padding:9px 12px;text-align:center;`;
-    return `<td valign="top" width="33%" style="padding:4px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid ${bd};border-radius:12px;overflow:hidden;"><tbody>`
-      + `<tr><td style="background:${head};color:#ffffff;font-size:15px;font-weight:bold;text-align:center;padding:11px 8px;">${rgEsc(x.k)}</td></tr>`
-      + `<tr><td style="${cap}">실시 기한</td></tr><tr><td style="${val}font-weight:bold;color:#191c20;">${nl2br(x.when)}</td></tr>`
-      + `<tr><td style="${cap}">평가 대상</td></tr><tr><td style="${val}font-weight:bold;color:${head};">${rgEsc(x.target)}</td></tr>`
-      + `<tr><td style="${cap}">핵심 내용</td></tr><tr><td style="${val}text-align:left;">${nl2br(x.core)}</td></tr>`
-      + (x.law && x.law.trim() ? `<tr><td style="background:#f7f9fc;color:#6b7280;font-size:11px;text-align:center;padding:6px 8px;border-top:1px solid #eef1f6;">${rgEsc(x.law)}</td></tr>` : "")
+    const lab = `font-size:11px;font-weight:bold;color:${head};padding-bottom:3px;`;
+    const field = (l, v, opt) => `<tr><td style="padding:0 18px;"><div style="${lab}">${l}</div><div style="font-size:13px;line-height:1.55;padding-bottom:13px;${opt || ""}">${v}</div></td></tr>`;
+    return `<td valign="top" width="33%" style="padding:4px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid #e7ebf1;border-radius:14px;overflow:hidden;"><tbody>`
+      + `<tr><td style="background:${head};color:#ffffff;font-size:15px;font-weight:bold;text-align:center;padding:12px 8px;">${rgEsc(x.k)}</td></tr>`
+      + `<tr><td style="height:16px;line-height:16px;font-size:0;">&nbsp;</td></tr>`
+      + field("실시 기한", nl2br(x.when), "font-weight:bold;color:#191c20;")
+      + field("평가 대상", rgEsc(x.target), `font-weight:bold;color:${head};`)
+      + field("핵심 내용", nl2br(x.core), "color:#3b4149;")
+      + (x.law && x.law.trim() ? `<tr><td style="color:#6b7280;font-size:11px;text-align:center;padding:9px 8px;border-top:1px solid #eef1f6;">${rgEsc(x.law)}</td></tr>` : "")
       + `</tbody></table></td>`;
   }).join("");
   const lvBg = (lvl) => lvl === "hi" ? "background:#fdecec;color:#c0392b;" : lvl === "mi" ? "background:#fff6e3;color:#a9780a;" : "background:#eaf7ee;color:#2e7d46;";
@@ -303,18 +304,25 @@ const RiskGuideView = ({ onNav, currentUser, role, tab }) => {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12 }}>
             {g.kinds.map((x, i) => {
               const th = kindTheme(x.c);
-              const cap = { background: th.tint, color: th.head, fontSize: 12, fontWeight: 800, textAlign: "center", padding: "6px 8px" };
-              const val = { background: "#fff", color: RG_SUB, fontSize: 13, lineHeight: 1.55, padding: "9px 12px", textAlign: "center" };
+              const lab = { fontSize: 11, fontWeight: 800, letterSpacing: "0.02em", color: th.head, marginBottom: 4 };
               return (
-                <div key={i} style={{ border: "1px solid " + th.bd, borderRadius: 12, overflow: "hidden", display: "flex", flexDirection: "column" }}>
-                  <div style={{ background: th.head, color: "#fff", fontSize: 16, fontWeight: 800, textAlign: "center", padding: "11px 8px" }}>{x.k}</div>
-                  <div style={cap}>실시 기한</div>
-                  <div style={{ ...val, fontWeight: 700, color: RG_INK, whiteSpace: "pre-line" }}>{x.when}</div>
-                  <div style={cap}>평가 대상</div>
-                  <div style={{ ...val, fontWeight: 700, color: th.head }}>{x.target}</div>
-                  <div style={cap}>핵심 내용</div>
-                  <div style={{ ...val, textAlign: "left", flex: 1, whiteSpace: "pre-line" }}>{x.core}</div>
-                  {x.law && x.law.trim() && <div style={{ background: "#f7f9fc", color: RG_GRAY, fontSize: 11, textAlign: "center", padding: "6px 8px", borderTop: "1px solid #eef1f6" }}>{x.law}</div>}
+                <div key={i} style={{ border: "1px solid #e7ebf1", borderRadius: 16, overflow: "hidden", background: "#fff", boxShadow: "0 1px 3px rgba(20,30,60,.05)", display: "flex", flexDirection: "column" }}>
+                  <div style={{ background: th.head, color: "#fff", fontSize: 16, fontWeight: 800, textAlign: "center", padding: "13px 10px" }}>{x.k}</div>
+                  <div style={{ padding: "18px 18px 6px", flex: 1 }}>
+                    <div style={{ marginBottom: 15 }}>
+                      <div style={lab}>실시 기한</div>
+                      <div style={{ fontSize: 13.5, lineHeight: 1.6, fontWeight: 600, color: RG_INK, whiteSpace: "pre-line" }}>{x.when}</div>
+                    </div>
+                    <div style={{ marginBottom: 15 }}>
+                      <div style={lab}>평가 대상</div>
+                      <div style={{ fontSize: 13.5, lineHeight: 1.6, fontWeight: 600, color: th.head }}>{x.target}</div>
+                    </div>
+                    <div style={{ marginBottom: 15 }}>
+                      <div style={lab}>핵심 내용</div>
+                      <div style={{ fontSize: 13.5, lineHeight: 1.6, color: RG_SUB, whiteSpace: "pre-line" }}>{x.core}</div>
+                    </div>
+                  </div>
+                  {x.law && x.law.trim() && <div style={{ borderTop: "1px solid #eef1f6", color: RG_GRAY, fontSize: 11, textAlign: "center", padding: "9px 8px" }}>{x.law}</div>}
                 </div>
               );
             })}
