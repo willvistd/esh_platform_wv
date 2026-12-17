@@ -13,8 +13,20 @@ const buildGuideEmailHTML = (g) => {
   const roleTbl = (Array.isArray(g.roles) && g.roles.length)
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:11px;"><tbody>${g.roles.map(x => `<tr><td width="150" valign="middle" style="border:1px solid #e3e8ef;background:#f8fafc;padding:8px 10px;font-size:13px;font-weight:bold;color:#191c20;white-space:nowrap;">${rgEsc(x.role)}</td><td valign="middle" style="border:1px solid #e3e8ef;border-left:0;padding:8px 12px;font-size:13px;color:#3b4149;line-height:1.55;">${rgEsc(x.duty)}</td></tr>`).join("")}</tbody></table>`
     : "";
-  const kindBg = (c) => c === "blue" ? ["#eef4ff", "#cfe0fb", "#1e5fcf"] : c === "green" ? ["#eef9f1", "#cfeeda", "#2e7d46"] : ["#fff7e9", "#f3e2bd", "#a9780a"];
-  const kinds = (g.kinds || []).map(x => { const [bg, bd, fg] = kindBg(x.c); return `<td valign="top" width="33%" style="padding:4px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;background:${bg};border:1px solid ${bd};border-radius:12px;"><tbody><tr><td style="padding:14px 16px;"><div style="font-size:16px;font-weight:bold;color:${fg};">${rgEsc(x.k)}</div><div style="font-size:12px;font-weight:bold;color:#6b7280;padding-top:2px;">${rgEsc(x.when)}</div><div style="font-size:13px;color:#3b4149;line-height:1.55;padding-top:7px;">${rgEmBold(x.desc)}</div></td></tr></tbody></table></td>`; }).join("");
+  const kindTh = (c) => c === "blue" ? ["#1f3a5f", "#eef3fb", "#d3e0f1"] : c === "green" ? ["#1f6b45", "#edf7f1", "#cfeadb"] : ["#a23b2a", "#fbf0ec", "#eccfc6"];
+  const nl2br = (s) => rgEsc(s).split("\n").join("<br>");
+  const kinds = (g.kinds || []).map(x => {
+    const [head, tint, bd] = kindTh(x.c);
+    const cap = `font-size:12px;font-weight:bold;color:${head};background:${tint};text-align:center;padding:6px 8px;`;
+    const val = `font-size:13px;color:#3b4149;line-height:1.5;background:#ffffff;padding:9px 12px;text-align:center;`;
+    return `<td valign="top" width="33%" style="padding:4px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid ${bd};border-radius:12px;overflow:hidden;"><tbody>`
+      + `<tr><td style="background:${head};color:#ffffff;font-size:15px;font-weight:bold;text-align:center;padding:11px 8px;">${rgEsc(x.k)}</td></tr>`
+      + `<tr><td style="${cap}">실시 기한</td></tr><tr><td style="${val}font-weight:bold;color:#191c20;">${nl2br(x.when)}</td></tr>`
+      + `<tr><td style="${cap}">평가 대상</td></tr><tr><td style="${val}font-weight:bold;color:${head};">${rgEsc(x.target)}</td></tr>`
+      + `<tr><td style="${cap}">핵심 내용</td></tr><tr><td style="${val}text-align:left;">${nl2br(x.core)}</td></tr>`
+      + (x.law && x.law.trim() ? `<tr><td style="background:#f7f9fc;color:#6b7280;font-size:11px;text-align:center;padding:6px 8px;border-top:1px solid #eef1f6;">${rgEsc(x.law)}</td></tr>` : "")
+      + `</tbody></table></td>`;
+  }).join("");
   const lvBg = (lvl) => lvl === "hi" ? "background:#fdecec;color:#c0392b;" : lvl === "mi" ? "background:#fff6e3;color:#a9780a;" : "background:#eaf7ee;color:#2e7d46;";
   const levels = (g.levels || []).map(lv => `<tr><td width="56" align="center" valign="middle" style="border:1px solid #e4e9f0;${lvBg(lv.lvl)}padding:10px 6px;font-size:14px;font-weight:bold;">${rgEsc(lv.k)}</td><td valign="middle" style="border:1px solid #e4e9f0;border-left:0;padding:10px 12px;font-size:13.5px;color:#3b4149;line-height:1.5;">${rgEsc(lv.t)}</td><td width="86" align="center" valign="middle" style="border:1px solid #e4e9f0;border-left:0;padding:10px 6px;font-size:12.5px;font-weight:bold;color:${lv.lvl === "lo" ? "#2e7d46" : "#c0392b"};">${rgEsc(lv.y)}</td></tr>`).join("");
   const fines = (g.fines || []).map(r => `<tr><td style="border-bottom:1px solid #e5e7eb;padding:10px 0;font-size:16px;color:#191c20;font-weight:bold;">${rgEsc(r.k)}</td><td align="right" style="border-bottom:1px solid #e5e7eb;padding:10px 0;font-size:16px;color:#e8483c;font-weight:bold;">${rgEsc(r.v)}</td></tr>`).join("");
@@ -28,7 +40,7 @@ const buildGuideEmailHTML = (g) => {
 <div style="padding-top:10px;font-size:32px;font-weight:bold;color:#191c20;line-height:1.25;">${rgEsc(g.title)}</div>
 <div style="padding-top:14px;font-size:16px;color:#3b4149;line-height:1.7;">${rgEmBold(g.definition)}</div>
 ${g.warning && g.warning.trim() ? `<div style="margin-top:18px;padding:16px 18px;background:#fff5f4;border:1px solid #f6c9c4;border-radius:10px;font-size:16px;color:#191c20;line-height:1.6;">${rgEmBold(g.warning)}</div>` : ""}
-${kinds ? `<div style="padding:38px 0 12px;font-size:23px;font-weight:bold;color:#191c20;">위험성평가는 언제 하나요?</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;table-layout:fixed;"><tbody><tr>${kinds}</tr></tbody></table>` : ""}
+${kinds ? `<div style="padding:38px 0 12px;font-size:23px;font-weight:bold;color:#191c20;">위험성평가 실시 시기 한눈에 보기</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;table-layout:fixed;"><tbody><tr>${kinds}</tr></tbody></table>` : ""}
 <div style="padding:40px 0 14px;font-size:23px;font-weight:bold;color:#191c20;">위험성평가, 이렇게 해요</div>
 <div style="border:1px solid #eef1f6;background:#f7f9fc;border-radius:12px;padding:16px;">
 <div style="font-size:15px;font-weight:bold;color:#191c20;padding-bottom:6px;">누가 하나요?</div>
@@ -89,11 +101,23 @@ const RG_DEFAULT = {
     { k: "중", t: "사고 시 요양 필요 / 가끔 노출·아차사고가 있는 경우", y: "허용 불가", lvl: "mi" },
     { k: "하", t: "경미한 부상·질병 / 거의 노출되지 않는 경우", y: "허용 가능", lvl: "lo" },
   ],
-  // 위험성평가 시기 · 종류(최초·정기·수시)
+  // 위험성평가 시기 · 종류(최초·정기·수시) — 실시 기한·평가 대상·핵심 내용·근거
   kinds: [
-    { k: "최초평가", when: "신규 사업장", desc: "해당 사업장에서 **작업을 시작하기 전까지** 실시합니다.", c: "blue" },
-    { k: "정기평가", when: "운영 중인 사업장", desc: "**매년 1회 이상** 정기적으로 실시합니다.", c: "green" },
-    { k: "수시평가", when: "변경 · 사고 발생 시", desc: "설비·원재료를 새로 들이거나 바꿀 때, 작업방법·절차가 바뀔 때, 산업재해가 발생했을 때 **관련 작업 전까지** 실시합니다.", c: "amber" },
+    { k: "① 최초평가", c: "blue",
+      when: "해당 사업장에서\n첫 작업 시작 전까지",
+      target: "사업장 전체",
+      core: "사업장의 유해·위험 요인을 처음으로 파악·개선 (신규 사업장)\n※ 예외적으로 노동자가 없으면 관리감독자 참여 후 노동자 작업 시작 전 의견수렴",
+      law: "시행규칙 제37조② · 고시 제13조" },
+    { k: "② 정기평가", c: "green",
+      when: "최초평가 다음 연도부터\n매년 1회 이상",
+      target: "사업장 전체",
+      core: "기존 평가가 여전히 유효한지, 새로운 위험은 없는지 확인 (설비 등의 노후화, 새로운 지식·경험, 기존 개선대책의 유효성 고려)",
+      law: "시행규칙 제37조②2 · 고시 제14조" },
+    { k: "③ 수시평가", c: "amber",
+      when: "관련 작업을\n시작하기 전까지",
+      target: "해당 작업 관련 부분",
+      core: "건설물 설치·이전·변경·해체, 설비·원재료 신규 도입·변경, 작업방법·절차 변경, 중대산업사고·산업재해 발생 등으로 노동자의 사망·부상·질병 야기 가능",
+      law: "시행규칙 제37조②3 · 고시 제15조" },
   ],
   platformText: "부서별·사업장별로 달랐던 서식을 **2027년부터 윌앤비전 위험성평가 규정의 서식**으로 통일합니다. 규정은 사업장 기준에 맞게 수정하여 사용하시면 됩니다.",
   fines: [
@@ -125,6 +149,8 @@ const rgMerge = (saved) => {
   const g = { ...RG_DEFAULT, ...(saved || {}) };
   ["fines", "timeline", "faqs", "levels", "kinds"].forEach(k => { if (!Array.isArray(g[k]) || !g[k].length) g[k] = RG_DEFAULT[k]; });
   if (!Array.isArray(g.roles)) g.roles = RG_DEFAULT.roles;
+  // kinds가 옛 구조(desc만)로 저장돼 있으면 새 구조(core 포함) 기본값으로 교체
+  if (!g.kinds[0] || !g.kinds[0].core) g.kinds = RG_DEFAULT.kinds;
   return g;
 };
 
@@ -224,6 +250,8 @@ const RiskGuideView = ({ onNav, currentUser, role, tab }) => {
   const prepBox = { display: "flex", gap: 10, alignItems: "flex-start", background: "#f7f9fc", border: "1px solid #eef1f6", borderRadius: 10, padding: "11px 14px" };
   const lvColor = (lvl) => lvl === "hi" ? { background: "#fdecec", color: "#c0392b" } : lvl === "mi" ? { background: "#fff6e3", color: "#a9780a" } : { background: "#eaf7ee", color: "#2e7d46" };
   const kindColor = (c) => c === "blue" ? { bg: "#eef4ff", bd: "#cfe0fb", fg: "#1e5fcf" } : c === "green" ? { bg: "#eef9f1", bd: "#cfeeda", fg: "#2e7d46" } : { bg: "#fff7e9", bd: "#f3e2bd", fg: "#a9780a" };
+  // 최초·정기·수시 카드 테마(머리=진한 색, 캡션 띠=연한 색)
+  const kindTheme = (c) => c === "blue" ? { head: "#1f3a5f", tint: "#eef3fb", bd: "#d3e0f1" } : c === "green" ? { head: "#1f6b45", tint: "#edf7f1", bd: "#cfeadb" } : { head: "#a23b2a", tint: "#fbf0ec", bd: "#eccfc6" };
   const h2top = { ...h2, marginTop: 4 };
   const fxBox = { background: "#fff", border: "1.5px solid #d7deea", borderRadius: 8, padding: "7px 13px", fontWeight: 800, fontSize: 15 };
   const fxOp = { fontSize: 18, fontWeight: 800, color: RG_GRAY };
@@ -246,9 +274,11 @@ const RiskGuideView = ({ onNav, currentUser, role, tab }) => {
 
           <div style={{ fontWeight: 800, color: RG_RED, fontSize: 15 }}>{g.lawRef}</div>
           <div style={{ marginTop: 10, fontSize: 34, fontWeight: 800, color: RG_INK, lineHeight: 1.25 }}>{g.title}</div>
+          {/* 정의는 탭과 무관하게 항상 표시(소유자 요청) */}
+          <div style={{ marginTop: 14, fontSize: 16, color: RG_SUB, lineHeight: 1.7 }}>{rgBold(g.definition)}</div>
 
           {/* 탭 */}
-          <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 18, borderBottom: "2px solid #eef1f6" }}>
+          <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 20, borderBottom: "2px solid #eef1f6" }}>
             {RG_TABS.map(t => {
               const on = activeTab === t.id;
               return (
@@ -264,24 +294,61 @@ const RiskGuideView = ({ onNav, currentUser, role, tab }) => {
 
           {/* ── 개요 탭 ── */}
           {activeTab === "overview" && (<>
-          <div style={{ marginTop: 22, fontSize: 16, color: RG_SUB, lineHeight: 1.7 }}>{rgBold(g.definition)}</div>
           {g.warning && g.warning.trim() && (
-            <div style={{ marginTop: 18, padding: "16px 18px", background: "#fff5f4", border: "1px solid #f6c9c4", borderRadius: 10, fontSize: 16, color: RG_INK, lineHeight: 1.6 }}>{rgBold(g.warning)}</div>
+            <div style={{ marginTop: 22, padding: "16px 18px", background: "#fff5f4", border: "1px solid #f6c9c4", borderRadius: 10, fontSize: 16, color: RG_INK, lineHeight: 1.6 }}>{rgBold(g.warning)}</div>
           )}
 
           {Array.isArray(g.kinds) && g.kinds.length > 0 && (<>
-          <div style={h2}>위험성평가는 언제 하나요?</div>
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+          <div style={h2}>위험성평가 실시 시기 한눈에 보기</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12 }}>
             {g.kinds.map((x, i) => {
-              const c = kindColor(x.c);
+              const th = kindTheme(x.c);
+              const cap = { background: th.tint, color: th.head, fontSize: 12, fontWeight: 800, textAlign: "center", padding: "6px 8px" };
+              const val = { background: "#fff", color: RG_SUB, fontSize: 13, lineHeight: 1.55, padding: "9px 12px", textAlign: "center" };
               return (
-                <div key={i} style={{ flex: "1 1 220px", minWidth: 200, background: c.bg, border: "1px solid " + c.bd, borderRadius: 12, padding: "16px 18px" }}>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: c.fg }}>{x.k}</div>
-                  <div style={{ fontSize: 12.5, fontWeight: 700, color: RG_GRAY, marginTop: 2 }}>{x.when}</div>
-                  <div style={{ fontSize: 14, color: RG_SUB, lineHeight: 1.6, marginTop: 8 }}>{rgBold(x.desc)}</div>
+                <div key={i} style={{ border: "1px solid " + th.bd, borderRadius: 12, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+                  <div style={{ background: th.head, color: "#fff", fontSize: 16, fontWeight: 800, textAlign: "center", padding: "11px 8px" }}>{x.k}</div>
+                  <div style={cap}>실시 기한</div>
+                  <div style={{ ...val, fontWeight: 700, color: RG_INK, whiteSpace: "pre-line" }}>{x.when}</div>
+                  <div style={cap}>평가 대상</div>
+                  <div style={{ ...val, fontWeight: 700, color: th.head }}>{x.target}</div>
+                  <div style={cap}>핵심 내용</div>
+                  <div style={{ ...val, textAlign: "left", flex: 1, whiteSpace: "pre-line" }}>{x.core}</div>
+                  {x.law && x.law.trim() && <div style={{ background: "#f7f9fc", color: RG_GRAY, fontSize: 11, textAlign: "center", padding: "6px 8px", borderTop: "1px solid #eef1f6" }}>{x.law}</div>}
                 </div>
               );
             })}
+          </div>
+
+          {/* 예시 타임라인 */}
+          <div style={{ marginTop: 16, display: "flex", alignItems: "center", gap: 7, fontSize: 13.5, fontWeight: 800, color: RG_INK }}>
+            <span style={{ background: "#eef4ff", color: "#1e5fcf", fontSize: 11.5, fontWeight: 800, borderRadius: 6, padding: "3px 8px" }}>예시</span>
+            2027년 3월 2일 처음 작업을 시작하는 사업장
+          </div>
+          <div style={{ marginTop: 8, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
+            {[
+              { y: "2027 사업 시작 연도", t: "① 최초평가", d: "3월 2일 첫 작업 전", c: "blue" },
+              { y: "2028", t: "② 정기평가", d: "1. 1.~12. 31. 중 1회 이상", c: "green" },
+              { y: "2029", t: "② 정기평가", d: "1. 1.~12. 31. 중 1회 이상", c: "green" },
+              { y: "2030 이후", t: "② 정기평가", d: "매년 1회 이상", c: "green" },
+            ].map((s, i) => {
+              const th = kindTheme(s.c);
+              return (
+                <div key={i} style={{ border: "1px solid " + th.bd, borderRadius: 10, overflow: "hidden" }}>
+                  <div style={{ background: "#f4f6fa", color: RG_SUB, fontSize: 11.5, fontWeight: 700, textAlign: "center", padding: "5px 6px" }}>{s.y}</div>
+                  <div style={{ background: th.head, color: "#fff", fontSize: 13, fontWeight: 800, textAlign: "center", padding: "7px 6px" }}>{s.t}</div>
+                  <div style={{ background: "#fff", color: RG_SUB, fontSize: 11.5, textAlign: "center", padding: "7px 6px", lineHeight: 1.4 }}>{s.d}</div>
+                </div>
+              );
+            })}
+          </div>
+          <div style={{ marginTop: 8, display: "flex", gap: 9, alignItems: "flex-start", background: "#fff7e9", border: "1px solid #f3e2bd", borderRadius: 10, padding: "10px 14px", fontSize: 13, color: "#8a6410", lineHeight: 1.55 }}>
+            <b style={{ color: "#a9780a", whiteSpace: "nowrap" }}>③ 수시평가</b>
+            <span>설비 도입 · 작업방법 변경 · 산업재해 발생 시마다 <b style={{ color: "#a9780a" }}>→ 관련 작업 시작 전까지</b></span>
+          </div>
+          <div style={{ marginTop: 12, fontSize: 12.5, color: RG_GRAY, lineHeight: 1.65 }}>
+            ※ <b style={{ color: RG_SUB }}>정기평가 기준일</b> · 최초평가 다음 연도부터 매년 1월 1일~12월 31일 중 1회 이상 실시합니다. 최초평가를 실시한 해(예시의 2027년)에는 정기평가를 실시하지 않아도 됩니다.<br />
+            ※ <b style={{ color: RG_SUB }}>중대재해 발생 시</b> · 원인이 된 유해·위험요인에 대해 수시평가를 하고, 사업장 전체에 대한 기존 위험성평가 결과가 여전히 유효한지 노동자와 함께 다시 점검·확인해야 합니다. (고시 제15조제3항)
           </div>
           </>)}
 
@@ -590,21 +657,26 @@ const RiskGuideEditor = ({ initial, onClose, onSaved }) => {
           ))}
           <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => addRow("levels", { k: "", t: "", y: "", lvl: "mi" })}>＋ 줄 추가</button>
 
-          <div style={{ ...lbl, marginTop: 16, fontWeight: 800, color: "var(--fg-2)" }}>위험성평가 시기(최초·정기·수시)</div>
+          <div style={{ ...lbl, marginTop: 16, fontWeight: 800, color: "var(--fg-2)" }}>위험성평가 실시 시기(최초·정기·수시) · 줄바꿈은 엔터</div>
           {(d.kinds || []).map((x, i) => (
-            <div key={i} style={{ display: "flex", gap: 6, marginTop: 8, alignItems: "flex-start", flexWrap: "wrap" }}>
-              <input style={{ ...inp, width: 90, flexShrink: 0 }} value={x.k} onChange={e => setArr("kinds", i, "k", e.target.value)} placeholder="최초평가" />
-              <input style={{ ...inp, width: 120, flexShrink: 0 }} value={x.when} onChange={e => setArr("kinds", i, "when", e.target.value)} placeholder="신규 사업장" />
-              <textarea style={{ ...ta, flex: 1, minWidth: 160 }} rows={2} value={x.desc} onChange={e => setArr("kinds", i, "desc", e.target.value)} placeholder="설명" />
-              <select style={{ ...inp, width: 86 }} value={x.c} onChange={e => setArr("kinds", i, "c", e.target.value)}>
-                <option value="blue">파랑</option>
-                <option value="green">초록</option>
-                <option value="amber">노랑</option>
-              </select>
-              <button style={delBtn} onClick={() => delRow("kinds", i)}>삭제</button>
+            <div key={i} style={{ border: "1px solid var(--line)", borderRadius: 8, padding: 10, marginTop: 8 }}>
+              <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                <input style={{ ...inp, width: 120 }} value={x.k} onChange={e => setArr("kinds", i, "k", e.target.value)} placeholder="① 최초평가" />
+                <select style={{ ...inp, width: 86 }} value={x.c} onChange={e => setArr("kinds", i, "c", e.target.value)}>
+                  <option value="blue">파랑</option>
+                  <option value="green">초록</option>
+                  <option value="amber">빨강</option>
+                </select>
+                <button style={{ ...delBtn, marginLeft: "auto" }} onClick={() => delRow("kinds", i)}>삭제</button>
+              </div>
+              <label style={lbl}>실시 기한</label><textarea style={ta} rows={2} value={x.when} onChange={e => setArr("kinds", i, "when", e.target.value)} />
+              <label style={lbl}>평가 대상</label><input style={inp} value={x.target} onChange={e => setArr("kinds", i, "target", e.target.value)} />
+              <label style={lbl}>핵심 내용</label><textarea style={ta} rows={3} value={x.core} onChange={e => setArr("kinds", i, "core", e.target.value)} />
+              <label style={lbl}>근거(법 조항)</label><input style={inp} value={x.law} onChange={e => setArr("kinds", i, "law", e.target.value)} />
             </div>
           ))}
-          <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => addRow("kinds", { k: "", when: "", desc: "", c: "blue" })}>＋ 줄 추가</button>
+          <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => addRow("kinds", { k: "", when: "", target: "", core: "", law: "", c: "blue" })}>＋ 줄 추가</button>
+          <div style={{ fontSize: 11.5, color: "var(--fg-3)", marginTop: 6 }}>※ 아래 예시 타임라인·주석(정기평가 기준일·중대재해 발생 시)은 고정 안내입니다.</div>
 
           <div style={secH}>위험성평가서 작성하기</div>
           <textarea style={ta} rows={2} value={d.platformText} onChange={e => set("platformText", e.target.value)} />
