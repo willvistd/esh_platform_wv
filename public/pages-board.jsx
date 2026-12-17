@@ -65,7 +65,7 @@ const CategoryView = ({ catId, view, onNav, onCompose, role, currentUser, catego
             <span className="meta">자료 {posts.length}건</span>
           </div>
         </div>
-        {can.upload && (
+        {role === "admin" && (
           <div style={{ display: "flex", gap: 8 }}>
             <button className="btn btn-primary" onClick={() => onCompose(cat.id)}>
               <Icon name="plus" size={14} /> 새 게시글
@@ -106,19 +106,18 @@ const CategoryView = ({ catId, view, onNav, onCompose, role, currentUser, catego
       ) : (
         <div className="card post-list">
           <div className="post-list-hd">
-            <div style={{ width: 32 }}></div>
+            <div className="col-no">번호</div>
             <div>제목</div>
-            <div>작성자</div>
-            <div>날짜</div>
-            <div>마감</div>
-            <div>제출/조회</div>
-            <div style={{ width: 18 }}></div>
+            <div className="col-attach">첨부</div>
+            <div className="col-author">작성자</div>
+            <div>등록일</div>
+            <div className="col-views">조회수</div>
           </div>
           {posts.length === 0 && (
             <div style={{padding: 60, textAlign: "center", color: "var(--fg-3)"}}>해당 조건의 게시글이 없습니다.</div>
           )}
-          {posts.map(p => (
-            <PostRow key={p.id} post={p} onClick={() => onNav({ name: "post", id: p.id })} today={D.today} />
+          {posts.map((p, idx) => (
+            <PostRow key={p.id} post={p} no={posts.length - idx} onClick={() => onNav({ name: "post", id: p.id })} />
           ))}
         </div>
       )}
@@ -166,15 +165,19 @@ const CategoryView = ({ catId, view, onNav, onCompose, role, currentUser, catego
         .post-list { padding: 0; overflow: hidden; }
         .post-list-hd, .post-row {
           display: grid;
-          grid-template-columns: 32px 1fr 110px 90px 90px 130px 18px;
+          grid-template-columns: 56px 1fr 56px 100px 108px 80px;
           align-items: center;
           gap: 12px;
           padding: 12px 18px;
           font-size: 13px;
         }
-        @media (max-width: 900px) {
-          .post-list-hd, .post-row { grid-template-columns: 32px 1fr 90px 70px 18px; }
-          .col-due, .col-stats { display: none; }
+        .post-list-hd .col-no, .post-row .col-no { text-align: center; color: var(--fg-4); font-variant-numeric: tabular-nums; }
+        .post-list-hd .col-attach, .post-row .col-attach { text-align: center; }
+        .post-list-hd .col-views, .post-row .col-views { text-align: right; font-variant-numeric: tabular-nums; }
+        .attach-emoji { font-size: 14px; line-height: 1; }
+        @media (max-width: 620px) {
+          .post-list-hd, .post-row { grid-template-columns: 44px 1fr 44px 96px; gap: 8px; padding: 12px 14px; }
+          .col-author, .col-views { display: none; }
         }
         .post-list-hd {
           color: var(--fg-4); font-size: 11.5px; font-weight: 600;
@@ -235,35 +238,20 @@ function countAttachments(att) {
   return 0;
 }
 
-const PostRow = ({ post, onClick, today }) => {
-  const days = post.dueAt ? Math.round((new Date(post.dueAt) - today) / 86400000) : null;
-  const urgent = days !== null && days <= 3 && days >= 0;
+const PostRow = ({ post, no, onClick }) => {
+  const hasAttach = countAttachments(post.attachments) > 0;
   return (
     <div className="post-row" data-pinned={post.pinned} onClick={onClick}>
-      <div>{post.pinned ? <Icon name="pin" size={14} className="pin-ico" /> : <span className="pin-ico-empty" />}</div>
+      <div className="col-no">{post.pinned ? <Icon name="pin" size={13} className="pin-ico" /> : no}</div>
       <div className="post-title-line">
         <span className="post-title-text">{post.title}</span>
         {post.priority === "urgent" && <PriorityChip priority="urgent" />}
         {post.mustRead && !post.readByMe && <span className="chip chip-primary">필독</span>}
-        <span className="meta col-attach"><Icon name="paperclip" size={11} /> {countAttachments(post.attachments)}</span>
       </div>
-      <div className="meta">{post.author}</div>
+      <div className="col-attach">{hasAttach ? <span className="attach-emoji" title="첨부파일 있음">📎</span> : ""}</div>
+      <div className="meta col-author">{post.author}</div>
       <div className="meta">{KOSHORTDATE(post.createdAt)}</div>
-      <div className="meta col-due">
-        {post.dueAt ? (
-          <span style={{ color: days < 0 ? "var(--danger)" : urgent ? "var(--urgent)" : "var(--fg-3)" }}>
-            {days > 0 ? `D-${days}` : days === 0 ? "D-DAY" : `D+${Math.abs(days)}`}
-          </span>
-        ) : "—"}
-      </div>
-      <div className="meta col-stats">
-        {post.submissions ? (
-          <span>제출 <b style={{color: "var(--fg-2)"}}>{post.submissions.received}</b>/{post.submissions.target}</span>
-        ) : (
-          <span>조회 {post.views}</span>
-        )}
-      </div>
-      <Icon name="chevron-right" size={14} className="muted" />
+      <div className="meta col-views">{(post.views || 0).toLocaleString()}</div>
     </div>
   );
 };
