@@ -252,7 +252,7 @@ const RiskGuideView = ({ onNav, currentUser, role, tab }) => {
   const kindColor = (c) => c === "blue" ? { bg: "#eef4ff", bd: "#cfe0fb", fg: "#1e5fcf" } : c === "green" ? { bg: "#eef9f1", bd: "#cfeeda", fg: "#2e7d46" } : { bg: "#fff7e9", bd: "#f3e2bd", fg: "#a9780a" };
   // 최초·정기·수시 카드 테마(머리=진한 색, 캡션 띠=연한 색)
   const kindTheme = (c) => c === "blue" ? { head: "#1f3a5f", tint: "#eef3fb", bd: "#d3e0f1" } : c === "green" ? { head: "#1f6b45", tint: "#edf7f1", bd: "#cfeadb" } : { head: "#a23b2a", tint: "#fbf0ec", bd: "#eccfc6" };
-  const h2top = { ...h2, marginTop: 4 };
+  const h2top = { ...h2, marginTop: 28 };
   const fxBox = { background: "#fff", border: "1.5px solid #d7deea", borderRadius: 8, padding: "7px 13px", fontWeight: 800, fontSize: 15 };
   const fxOp = { fontSize: 18, fontWeight: 800, color: RG_GRAY };
   const goTab = (id) => onNav({ name: "risk-guide", tab: id });
