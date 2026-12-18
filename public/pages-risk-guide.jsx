@@ -346,7 +346,7 @@ const RiskGuideView = ({ onNav, currentUser, role, tab }) => {
 
           {Array.isArray(g.kinds) && g.kinds.length > 0 && (<>
           <div style={h2}>위험성평가 실시 시기 한눈에 보기</div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
             {g.kinds.map((x, i) => {
               const th = kindTheme(x.c);
               const lab = { fontSize: 11, fontWeight: 800, letterSpacing: "0.02em", color: th.head, marginBottom: 4 };
