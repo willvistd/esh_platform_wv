@@ -51,7 +51,6 @@ ${roleTbl}
 <div style="margin-top:8px;border:1px solid #eef1f6;background:#f7f9fc;border-radius:10px;padding:11px 14px;font-size:14px;color:#3b4149;line-height:1.6;"><b style="color:#1e5fcf;">시작 전</b>　${rgEmBold(g.prepText)}</div>
 <div style="margin-top:8px;border:1px solid #eef1f6;background:#f7f9fc;border-radius:10px;padding:11px 14px;">
 <div style="font-size:14px;color:#3b4149;line-height:1.6;"><b style="color:#1e5fcf;">평가 방법</b>　${rgEmBold(g.methodText)}</div>
-${levels ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:10px;background:#ffffff;"><tbody>${levels}</tbody></table>` : ""}
 </div>
 <div style="padding:40px 0 14px;font-size:23px;font-weight:bold;color:#191c20;">과태료 적용 안내</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border-top:1px solid #e5e7eb;"><tbody>${fines}</tbody></table>
@@ -335,17 +334,6 @@ const RiskGuideView = ({ onNav, currentUser, role, tab }) => {
                 <span style={chipLab}>평가 방법</span>
                 <span style={{ fontSize: 14.5, color: RG_SUB, lineHeight: 1.6 }}>{rgBold(g.methodText)}</span>
               </div>
-              {Array.isArray(g.levels) && g.levels.length > 0 && (
-                <div style={{ marginTop: 10, border: "1px solid #e4e9f0", borderRadius: 10, overflow: "hidden", background: "#fff" }}>
-                  {g.levels.map((lv, j) => (
-                    <div key={j} style={{ display: "flex", alignItems: "stretch", borderBottom: j < g.levels.length - 1 ? "1px solid #eef1f6" : "none", fontSize: 13.5 }}>
-                      <div style={{ flex: "0 0 60px", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, padding: "10px 6px", ...lvColor(lv.lvl) }}>{lv.k}</div>
-                      <div style={{ flex: 1, minWidth: 0, padding: "10px 12px", color: RG_SUB, lineHeight: 1.5, display: "flex", alignItems: "center" }}>{lv.t}</div>
-                      <div style={{ flex: "0 0 78px", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 12.5, padding: "10px 6px", color: lv.lvl === "lo" ? "#2e7d46" : "#c0392b" }}>{lv.y}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
           <div style={{ marginTop: 14, fontSize: 13.5, color: RG_GRAY }}>· 빈도강도법으로 위험의 크기를 판단하는 자세한 방법은 <a onClick={() => goTab("method")} style={{ color: "#1e5fcf", fontWeight: 700, cursor: "pointer" }}>위험성평가 방법 탭</a>에서 볼 수 있습니다.</div>
