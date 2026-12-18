@@ -795,10 +795,17 @@ const SubmissionsView = ({ onNav, role, currentUser }) => {
 const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick }) => {
   const [mq, setMq] = React.useState("");
   const [onlyMissing, setOnlyMissing] = React.useState(false);
+  // 본부 표기 순서 = 상단 드롭다운(hqs 순서, CRM 먼저)과 동일하게 본문도 정렬(소유자 요청)
+  const hqRank = new Map((hqs || []).map((h, i) => [String(h.id), i]));
   const filteredSites = sites
     .filter(s => hqFilter === "전체" || String(s.hqId) === String(hqFilter))
     .filter(s => !mq.trim() || String(s.사업장명 || "").toLowerCase().includes(mq.trim().toLowerCase()))
-    .filter(s => !onlyMissing || COMPLIANCE_ITEMS.some(it => { const st = compliance[`${s.id}__${it.key}`]?.status || "missing"; return st !== "submitted" && st !== "na"; }));
+    .filter(s => !onlyMissing || COMPLIANCE_ITEMS.some(it => { const st = compliance[`${s.id}__${it.key}`]?.status || "missing"; return st !== "submitted" && st !== "na"; }))
+    .sort((a, b) => {
+      const ra = hqRank.has(String(a.hqId)) ? hqRank.get(String(a.hqId)) : 999;
+      const rb = hqRank.has(String(b.hqId)) ? hqRank.get(String(b.hqId)) : 999;
+      return ra - rb || String(a.사업장명 || "").localeCompare(String(b.사업장명 || ""), "ko");
+    });
   if (filteredSites.length === 0) {
     return (
       <div className="cmx-wrap">
