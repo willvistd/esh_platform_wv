@@ -1275,6 +1275,29 @@ async function initDB() {
     console.error('CJ 인천공항 중복 정리 실패:', e);
   }
 
+  // ── 사업장 1건 삭제(1회) — '한국인삼공사대형마트(광주)-롯데마트 전주' (사장님 요청, 화면 삭제 실패분) ──
+  //   띄어쓰기 무시, 구별되는 토큰 '롯데마트전주'로만 매칭(오삭제 방지). 삭제 전 담당 계정 siteIds에서도 해제.
+  try {
+    const done = await pool.query("SELECT value FROM app_settings WHERE key='site_delete_lotte_jeonju_v1'");
+    if (done.rowCount === 0) {
+      const nos = (v) => String(v == null ? '' : v).replace(/\s+/g, '');
+      const all = (await pool.query('SELECT id, name FROM sites')).rows;
+      const targets = all.filter(s => nos(s.name).includes('롯데마트전주'));
+      for (const t of targets) {
+        const us = (await pool.query(`SELECT id, "siteIds" FROM users WHERE "siteIds" ~ ('(^|,)' || $1 || '(,|$)')`, [String(t.id)])).rows;
+        for (const u of us) {
+          const next = String(u.siteIds || '').split(',').map(x => x.trim()).filter(Boolean).filter(x => x !== String(t.id)).join(',');
+          await pool.query('UPDATE users SET "siteIds"=$1 WHERE id=$2', [next, u.id]);
+        }
+        await pool.query('DELETE FROM sites WHERE id=$1', [t.id]);
+        console.log('[DB] 사업장 삭제:', t.id, t.name);
+      }
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('site_delete_lotte_jeonju_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) {
+    console.error('롯데마트 전주 사업장 삭제 실패:', e);
+  }
+
   // ── 접미사(CRM/HR 등) 중복 사업장 병합(1회) — 담당자·주소가 동일해 '같은 현장'이 확실한 쌍만 ──
   //   · (suffix) 붙은 중복을 접미사 없는 원본(사업개시번호 보유분)으로 합치고 삭제.
   //   · 완전 동일 이름 2회 입력분도 1건으로 정리.

@@ -420,10 +420,15 @@ const RiskGuideView = ({ onNav, currentUser, role, tab }) => {
 
           <div style={{ display: "flex", gap: 20, flexWrap: "wrap", marginBottom: 22 }}>
             <table style={{ borderCollapse: "collapse", fontSize: 13 }}>
-              <thead><tr>
-                <th style={{ border: "1px solid #e1e6ee", padding: "9px 12px", background: "#f4f6fa", fontSize: 11.5, fontWeight: 700 }}>가능성↓ \ 중대성→</th>
-                {["소(1)", "중(2)", "대(3)"].map(s => <th key={s} style={{ border: "1px solid #e1e6ee", padding: "9px 13px", background: "#f4f6fa", fontWeight: 700 }}>{s}</th>)}
-              </tr></thead>
+              <thead>
+                <tr>
+                  <th rowSpan={2} style={{ border: "1px solid #e1e6ee", padding: "9px 12px", background: "#eef2f8", fontSize: 12, fontWeight: 700, color: "#1e5fcf" }}>가능성<br />(빈도)</th>
+                  <th colSpan={3} style={{ border: "1px solid #e1e6ee", padding: "7px 12px", background: "#f6edec", fontSize: 12, fontWeight: 700, color: "#c0392b" }}>중대성(강도)</th>
+                </tr>
+                <tr>
+                  {["소(1)", "중(2)", "대(3)"].map(s => <th key={s} style={{ border: "1px solid #e1e6ee", padding: "9px 13px", background: "#f4f6fa", fontWeight: 700 }}>{s}</th>)}
+                </tr>
+              </thead>
               <tbody>
                 {RG_MATRIX.map((row, ri) => (
                   <tr key={ri}>
@@ -446,6 +451,25 @@ const RiskGuideView = ({ onNav, currentUser, role, tab }) => {
                 </div>
               ))}
             </div>
+          </div>
+
+          <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginBottom: 22 }}>
+            {[
+              { title: "빈도 (가능성)", color: "#1e5fcf", bg: "#eef2f8", rows: [["3", "빈번하게 발생하는 경우"], ["2", "가끔 발생하는 경우"], ["1", "거의 발생하지 않는 경우"]] },
+              { title: "강도 (중대성)", color: "#c0392b", bg: "#f6edec", rows: [["3", "사망이나 장애가 생기는 경우"], ["2", "휴업이 필요한 경우"], ["1", "치료가 불필요한 경우"]] },
+            ].map((g) => (
+              <div key={g.title} style={{ flex: "1 1 260px", minWidth: 0, border: "1px solid #e1e6ee", borderRadius: 12, overflow: "hidden" }}>
+                <div style={{ background: g.bg, color: g.color, fontWeight: 800, fontSize: 13.5, padding: "9px 14px" }}>{g.title}</div>
+                <div style={{ padding: "6px 12px 10px" }}>
+                  {g.rows.map(([n, d]) => (
+                    <div key={n} style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 0", fontSize: 13.5, color: RG_SUB }}>
+                      <b style={{ flex: "none", width: 26, height: 26, borderRadius: 7, background: g.color, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14 }}>{n}</b>
+                      <span>{d}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
 
           <div style={{ ...h2, fontSize: 19 }}>진행 3단계</div>
