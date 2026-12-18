@@ -262,18 +262,24 @@ const RiskGuideView = ({ onNav, currentUser, role, tab }) => {
     <div className="content" style={{ maxWidth: 860 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
         <div className="bcr" onClick={() => onNav({ name: "dashboard" })}><Icon name="arrow-left" size={14} /> 대시보드</div>
-        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-          {canEdit && canEmailHtml && <button className="btn btn-secondary btn-sm" onClick={() => setExporting(true)} title="이 내용을 메일에 붙여넣을 HTML로 복사">📧 이메일용 HTML</button>}
-          {canEdit && <button className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}><Icon name="edit" size={13} /> 수정</button>}
-          <button className="btn btn-primary btn-sm" onClick={() => onNav({ name: "risk-assessment" })}>위험성평가 서류 작성하기 →</button>
-        </div>
+        {canEdit && (
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            {canEmailHtml && <button className="btn btn-secondary btn-sm" onClick={() => setExporting(true)} title="이 내용을 메일에 붙여넣을 HTML로 복사">📧 이메일용 HTML</button>}
+            <button className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}><Icon name="edit" size={13} /> 수정</button>
+          </div>
+        )}
       </div>
       <div style={{ background: "#fff", border: "1px solid var(--line)", borderRadius: 14, overflow: "hidden", boxShadow: "var(--shadow)" }}>
         <div style={{ height: 5, background: RG_RED }} />
         <div style={{ padding: "36px clamp(18px, 6vw, 68px) 44px", wordBreak: "keep-all" }}>
 
-          <div style={{ fontWeight: 800, color: RG_RED, fontSize: 15 }}>{g.lawRef}</div>
-          <div style={{ marginTop: 10, fontSize: 34, fontWeight: 800, color: RG_INK, lineHeight: 1.25 }}>{g.title}</div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 800, color: RG_RED, fontSize: 15 }}>{g.lawRef}</div>
+              <div style={{ marginTop: 10, fontSize: 34, fontWeight: 800, color: RG_INK, lineHeight: 1.25 }}>{g.title}</div>
+            </div>
+            <button className="btn btn-primary" style={{ flex: "none", whiteSpace: "nowrap" }} onClick={() => onNav({ name: "risk-assessment" })}>위험성평가 서류 작성하기 →</button>
+          </div>
           {/* 정의는 탭과 무관하게 항상 표시(소유자 요청) */}
           <div style={{ marginTop: 14, fontSize: 16, color: RG_SUB, lineHeight: 1.7 }}>{rgBold(g.definition)}</div>
 
