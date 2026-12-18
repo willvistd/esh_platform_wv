@@ -2772,7 +2772,11 @@ const ManageUsersView = ({ currentUser }) => {
           border-bottom: 1px solid var(--line);
           margin-bottom: 14px;
         }
-        .filter-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+        .filter-group { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+        .filter-btn { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border: 1px solid var(--line); background: var(--bg-elev); border-radius: 999px; font-size: 12.5px; color: var(--fg-2); cursor: pointer; font-family: inherit; white-space: nowrap; }
+        .filter-btn:hover { background: var(--bg-sunk); }
+        .filter-btn.active { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); font-weight: 700; }
+        .filter-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; }
 
         .acct-hd, .acct-row {
           display: grid;
