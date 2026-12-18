@@ -206,6 +206,56 @@ const cloneEvaluation = (sourceEvalId, newCtx) => {
   });
 };
 
+// ── 최초평가 자동생성(과태료 대비, 2027-01-31까지 한시 기능) ──
+//   한번도 평가한 적 없는 사업장이 '표준 최초평가'를 복사해 임시저장으로 생성.
+//   작성일은 2026년 12월 28일로 고정(소유자 요청).
+const GEN_FIX_DATE = "2026-12-28";
+const GEN_DEADLINE_MS = new Date("2027-01-31T23:59:59+09:00").getTime();
+const genInitialAvailable = () => Date.now() <= GEN_DEADLINE_MS;
+
+// 평가를 '표준'으로 지정/해제 (관리자급)
+const setEvalTemplate = (evalId, on) => {
+  const list = getEvalList();
+  const e = list.find(x => x.evalId === evalId);
+  if (!e) return;
+  e.isTemplate = !!on;
+  saveEvalList(list);
+};
+
+// 생성된 최초평가의 날짜·사업장명을 고정값으로 맞춤
+const patchGenDates = (newEvalId, siteName) => {
+  const mk = `wv_risk_meeting_${newEvalId}`;
+  const m = riskLoad(mk);
+  if (m && m.form) { m.form.회의일자 = GEN_FIX_DATE; riskSave(mk, m); }
+  const ck = `wv_risk_cover_${newEvalId}`;
+  const c = riskLoad(ck);
+  if (c && c.form) {
+    if (siteName) c.form.사업장명 = siteName;
+    c.form.평가기간_시작 = GEN_FIX_DATE;
+    c.form.평가기간_종료 = GEN_FIX_DATE;
+    if (c.form.관리감독자_일자) c.form.관리감독자_일자 = GEN_FIX_DATE;
+    riskSave(ck, c);
+  }
+  const sk = `wv_risk_site_${newEvalId}`;
+  const s = riskLoad(sk);
+  if (s && s.form && siteName) { s.form.사업장명 = siteName; riskSave(sk, s); }
+};
+
+// 표준 최초평가를 복사해 사업장 최초평가(임시저장) 생성
+const createInitialFromTemplate = (template, siteName, siteId) => {
+  const company = template.company;
+  const year = 2026;
+  const date = GEN_FIX_DATE;
+  const evalId = generateEvalId("initial", company, year, date, siteName);
+  const newCtx = { evalId, type: "initial", company, year, date, 사유: "", 사업장명: siteName, siteId: siteId || "", genLocked: true, createdAt: new Date().toISOString() };
+  const list = getEvalList();
+  if (!list.find(e => e.evalId === evalId)) { list.push(newCtx); saveEvalList(list); }
+  cloneEvaluation(template.evalId, newCtx);
+  patchGenDates(evalId, siteName);
+  setEvalContext(newCtx);
+  return newCtx;
+};
+
 // 평가의 진행 상태 계산 (6단계 기준: 표지/사업장정보/회의록/위험성평가표/사진대지/결과교육)
 const getEvalProgress = (evalId) => {
   const ctx = getEvalList().find(e => e.evalId === evalId);
@@ -4743,6 +4793,10 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   );
   const [newSiteName, setNewSiteName] = React.useState("");
   const [cloneFromId, setCloneFromId] = React.useState("");
+  // 최초평가 자동생성(한시) 모달 상태
+  const [showGenModal, setShowGenModal] = React.useState(false);
+  const [genTemplateId, setGenTemplateId] = React.useState("");
+  const [genSiteName, setGenSiteName] = React.useState("");
   const [evalList, setEvalList] = React.useState(() => getEvalList());
   const [allHQs, setAllHQs] = React.useState([]);
   const [allSites, setAllSites] = React.useState([]);
@@ -4794,6 +4848,40 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   }, [accessibleCompanies, isCrossHQ, selectedCompany]);
 
   const refreshList = () => setEvalList(getEvalList());
+
+  // ── 최초평가 자동생성(한시, 2027-01-31까지) ──
+  const canTpl = ["admin", "ceo", "hs_chief", "safety"].includes(currentUser?.role);
+  const genAvailable = genInitialAvailable();
+  const initialTemplates = React.useMemo(() =>
+    evalList.filter(e => e.isTemplate && e.type === "initial")
+      .filter(e => canTpl || isCrossHQ || accessibleCompanies.includes(e.company))
+      .sort((a, b) => (accessibleCompanies.includes(a.company) ? 0 : 1) - (accessibleCompanies.includes(b.company) ? 0 : 1)),
+    [evalList, accessibleCompanies, canTpl, isCrossHQ]);
+  const mySiteName = React.useMemo(() => {
+    if (!isSiteRole) return "";
+    const s = allSites.find(x => accessibleSiteIds.has(String(x.id)));
+    return s ? (s.사업장명 || s.name || "") : "";
+  }, [isSiteRole, allSites, accessibleSiteIds]);
+  const toggleTemplate = (e) => {
+    setEvalTemplate(e.evalId, !e.isTemplate);
+    refreshList();
+  };
+  const openGenModal = () => {
+    setGenSiteName(mySiteName || "");
+    setGenTemplateId(initialTemplates.length === 1 ? initialTemplates[0].evalId : "");
+    setShowGenModal(true);
+  };
+  const handleGenCreate = () => {
+    const tpl = initialTemplates.find(e => e.evalId === genTemplateId);
+    if (!tpl) { alert("표준 최초평가를 먼저 선택해주세요."); return; }
+    const siteName = genSiteName.trim();
+    if (!siteName) { alert("사업장명을 입력해주세요."); return; }
+    const matched = allSites.find(s => normSite(s.사업장명 || s.name) === normSite(siteName));
+    const ctx = createInitialFromTemplate(tpl, siteName, matched ? String(matched.id) : "");
+    setShowGenModal(false);
+    refreshList();
+    startEvaluation(ctx);
+  };
 
   // 평가 시작 (컨텍스트 설정 + 단계 안내 화면으로 이동)
   const startEvaluation = (ctx) => {
@@ -4868,6 +4956,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   const filteredList = visibleEvals
     .filter(e => selectedType && e.type === selectedType.id)
     .filter(e => !selectedCompany || e.company === selectedCompany)
+    .filter(e => canTpl || !e.isTemplate)   // 표준은 관리자급만 목록에 보임(일반 사업장 목록에선 숨김)
     .sort((a, b) => (b.year || 0) - (a.year || 0) || (b.date || "").localeCompare(a.date || ""));
 
   // 복제 대상 후보 (같은 종류·본부의 이전 평가)
@@ -4904,6 +4993,20 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
             </div>
             <span style={{ fontSize: 15, fontWeight: 800, color: "#4f46e5", whiteSpace: "nowrap" }}>규정 작성 →</span>
           </div>
+          {/* 한시: 한번도 평가한 적 없는 사업장용 최초평가 자동생성 (2027-01-31까지) */}
+          {genAvailable && initialTemplates.length > 0 && (
+            <div onClick={openGenModal}
+              style={{ display: "flex", alignItems: "center", gap: 16, background: "linear-gradient(100deg,#fff7ed,#fef2f2)", border: "2px solid #fdba74", borderRadius: 16, padding: "18px 24px", cursor: "pointer", marginBottom: 18 }}>
+              <div style={{ width: 46, height: 46, borderRadius: 12, background: "#ea580c", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                <Icon name="alert" size={24} style={{ color: "#fff" }} />
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 18, fontWeight: 800, color: "#9a3412" }}>우리 사업장은 아직 한번도 평가한 적이 없어요 · 최초평가 자료 만들기</div>
+                <div style={{ fontSize: 13, color: "#b45309", marginTop: 3 }}>표준 최초평가를 우리 사업장으로 가져와 임시저장합니다. <b>2027년 1월 31일까지만</b> 제공되니 서둘러 작성하세요.</div>
+              </div>
+              <span style={{ fontSize: 15, fontWeight: 800, color: "#ea580c", whiteSpace: "nowrap" }}>자료 만들기 →</span>
+            </div>
+          )}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 18 }}>
             {RISK_EVAL_TYPES.map(t => {
               const typeCount = visibleEvals.filter(e => e.type === t.id).length;
@@ -5037,6 +5140,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
                                 ⚠ 사업장명 미입력
                               </span>
                             )}
+                            {e.isTemplate && <span style={{ fontWeight: 800, fontSize: 11, color: "#9a3412", background: "#ffedd5", border: "1px solid #fdba74", padding: "2px 8px", borderRadius: 6 }}>⭐ 표준</span>}
                           </div>
                           <div style={{ fontSize: 11, color: "var(--fg-3)" }}>{e.company} · 생성: {(e.createdAt || "").slice(0, 10)}</div>
                         </div>
@@ -5050,6 +5154,12 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
                           style={{ flex: 1, padding: "8px 12px", background: selectedType.color, color: "#fff", border: "none", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                           {prog.allDone ? "조회/수정" : "이어서 작성"} →
                         </button>
+                        {canTpl && selectedType.id === "initial" && (
+                          <button onClick={() => toggleTemplate(e)} title={e.isTemplate ? "표준 해제" : "표준으로 지정"}
+                            style={{ padding: "8px 10px", background: e.isTemplate ? "#ffedd5" : "#fff", color: "#9a3412", border: "1px solid #fdba74", borderRadius: 6, fontSize: 12, cursor: "pointer", fontWeight: 700, whiteSpace: "nowrap" }}>
+                            {e.isTemplate ? "⭐ 표준" : "표준 지정"}
+                          </button>
+                        )}
                         <button onClick={() => handleDelete(e.evalId, label)}
                           title="삭제"
                           style={{ padding: "8px 10px", background: "#fff", color: "#dc2626", border: "1px solid #fca5a5", borderRadius: 6, fontSize: 12, cursor: "pointer" }}>
@@ -5159,6 +5269,43 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
                 style={{ padding: "8px 18px", background: selectedType.color, color: "#fff", border: "none", borderRadius: 6, cursor: "pointer", fontSize: 13, fontWeight: 700 }}>
                 작성 시작 →
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── 최초평가 자동생성(한시) 모달 ── */}
+      {showGenModal && (
+        <div onClick={() => setShowGenModal(false)}
+          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "grid", placeItems: "center", zIndex: 1000, padding: 16 }}>
+          <div onClick={ev => ev.stopPropagation()}
+            style={{ background: "var(--card-bg)", borderRadius: 14, padding: 24, width: "min(560px, 100%)", maxHeight: "88vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.3)" }}>
+            <div style={{ fontSize: 18, fontWeight: 800, color: "#9a3412", marginBottom: 6 }}>최초평가 자료 만들기</div>
+            <div style={{ fontSize: 13, color: "var(--fg-2)", lineHeight: 1.6, marginBottom: 16 }}>
+              한번도 위험성평가를 한 적이 없는 사업장을 위한 자료입니다. 표준 최초평가를 골라 우리 사업장으로 가져오면 <b>임시저장</b>으로 생성됩니다. 작성일은 <b>2026년 12월 28일</b>로 고정되며, 내용을 확인한 뒤 제출하세요.
+            </div>
+            <label style={{ display: "block", fontSize: 12, fontWeight: 700, marginBottom: 6 }}>사업장명</label>
+            <input value={genSiteName} onChange={e => setGenSiteName(e.target.value)} placeholder="우리 사업장 이름"
+              style={{ width: "100%", padding: "9px 12px", border: "1px solid var(--line)", borderRadius: 8, fontSize: 14, marginBottom: 16, boxSizing: "border-box" }} />
+            <label style={{ display: "block", fontSize: 12, fontWeight: 700, marginBottom: 6 }}>표준 최초평가 선택</label>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 18 }}>
+              {initialTemplates.map(t => {
+                const sel = genTemplateId === t.evalId;
+                return (
+                  <div key={t.evalId} onClick={() => setGenTemplateId(t.evalId)}
+                    style={{ padding: "12px 14px", border: `2px solid ${sel ? "#ea580c" : "var(--line)"}`, background: sel ? "#fff7ed" : "var(--card-bg)", borderRadius: 10, cursor: "pointer" }}>
+                    <div style={{ fontWeight: 700, fontSize: 14 }}>{t.company}</div>
+                    <div style={{ fontSize: 12, color: "var(--fg-3)", marginTop: 2 }}>{t.사업장명 ? `표준본: ${t.사업장명}` : "표준 최초평가"}</div>
+                  </div>
+                );
+              })}
+              {initialTemplates.length === 0 && <div style={{ fontSize: 13, color: "var(--fg-3)" }}>아직 등록된 표준 최초평가가 없습니다. 본사에 문의하세요.</div>}
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button onClick={() => setShowGenModal(false)}
+                style={{ padding: "8px 16px", background: "none", border: "1px solid var(--line)", borderRadius: 6, cursor: "pointer", fontSize: 13 }}>취소</button>
+              <button onClick={handleGenCreate}
+                style={{ padding: "8px 18px", background: "#ea580c", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer", fontSize: 13, fontWeight: 700 }}>자료 만들기 →</button>
             </div>
           </div>
         </div>
