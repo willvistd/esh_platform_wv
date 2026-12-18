@@ -122,7 +122,7 @@ const RISK_COMPANY_KEY = "wv_risk_company";
 // ── 위험성평가 종류 ──
 const RISK_EVAL_TYPES = [
   { id: "initial",    label: "최초 위험성평가", icon: "file",       color: "#1e5fcf",
-    desc: "사업 개시 후 1개월 이내 착수",
+    desc: "해당 사업장에서 첫 작업 시작 전까지",
     bg: "#eff6ff", bgActive: "#dbeafe" },
   { id: "regular",    label: "정기 위험성평가", icon: "chart",      color: "#16a34a",
     desc: "매년 1회",
@@ -7014,6 +7014,23 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
               </div>
             ))}
           </div>
+          <div style={{ minWidth: 220 }}>
+            <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 8 }}>무엇을 고를까요? (근로자 안내)</div>
+            {[
+              ["가능성 (빈도)", "#1e5fcf", [["3", "빈번하게 발생"], ["2", "가끔 발생"], ["1", "거의 발생하지 않음"]]],
+              ["중대성 (강도)", "#dc2626", [["3", "사망이나 장애 발생"], ["2", "휴업이 필요한 경우"], ["1", "치료가 불필요한 경우"]]],
+            ].map(([t, c, rows]) => (
+              <div key={t} style={{ marginBottom: 8 }}>
+                <div style={{ fontWeight: 700, fontSize: 11.5, color: c, marginBottom: 3 }}>{t}</div>
+                {rows.map(([n, d]) => (
+                  <div key={n} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12, padding: "2px 0" }}>
+                    <b style={{ color: c, minWidth: 16, textAlign: "center" }}>{n}</b>
+                    <span style={{ color: "var(--fg-2)" }}>{d}</span>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -7523,12 +7540,12 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
                     {/* 현재 위험성 */}
                     <TD bg="#fef9f9">
                       <select value={row.가능성} onChange={e => updRow(i, "가능성", e.target.value)} style={{ ...inSel, fontSize: 9, padding: "2px 0" }}>
-                        {["상(3)","중(2)","하(1)"].map(o => <option key={o}>{o}</option>)}
+                        {[["상(3)","3 빈번"],["중(2)","2 가끔"],["하(1)","1 거의없음"]].map(([v,o]) => <option key={v} value={v}>{o}</option>)}
                       </select>
                     </TD>
                     <TD bg="#fef9f9">
                       <select value={row.중대성} onChange={e => updRow(i, "중대성", e.target.value)} style={{ ...inSel, fontSize: 9, padding: "2px 0" }}>
-                        {["대(3)","중(2)","소(1)"].map(o => <option key={o}>{o}</option>)}
+                        {[["대(3)","3 사망/장애"],["중(2)","2 휴업필요"],["소(1)","1 치료불필요"]].map(([v,o]) => <option key={v} value={v}>{o}</option>)}
                       </select>
                     </TD>
                     <TD bg="#fef9f9" center bold color={cur.color}>
@@ -7611,12 +7628,12 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
                     {/* 개선 후 위험성 */}
                     <TD bg="#f6fef9">
                       <select value={row.후가능성} onChange={e => updRow(i, "후가능성", e.target.value)} style={{ ...inSel, fontSize: 9, padding: "2px 0" }}>
-                        {["상(3)","중(2)","하(1)"].map(o => <option key={o}>{o}</option>)}
+                        {[["상(3)","3 빈번"],["중(2)","2 가끔"],["하(1)","1 거의없음"]].map(([v,o]) => <option key={v} value={v}>{o}</option>)}
                       </select>
                     </TD>
                     <TD bg="#f6fef9">
                       <select value={row.후중대성} onChange={e => updRow(i, "후중대성", e.target.value)} style={{ ...inSel, fontSize: 9, padding: "2px 0" }}>
-                        {["대(3)","중(2)","소(1)"].map(o => <option key={o}>{o}</option>)}
+                        {[["대(3)","3 사망/장애"],["중(2)","2 휴업필요"],["소(1)","1 치료불필요"]].map(([v,o]) => <option key={v} value={v}>{o}</option>)}
                       </select>
                     </TD>
                     <TD bg="#f6fef9" center bold color={aft.color}>
