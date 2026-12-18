@@ -2580,6 +2580,42 @@ async function initDB() {
     }
   } catch (e) { console.error('risk_guide 교정 실패:', e); }
 
+  // ── 위험성평가란? 저장된 실시 시기 카드(kinds)를 소유자 원본 박스로 교정(1회) ──
+  //   소유자 제공 「참고」 박스(최초·정기·수시) 기준으로 법 조항(①②③)·문구를 통일.
+  try {
+    const done = await pool.query("SELECT 1 FROM app_settings WHERE key='risk_guide_kinds_v2'");
+    if (done.rowCount === 0) {
+      const rg = await pool.query("SELECT value FROM app_settings WHERE key='risk_guide'");
+      if (rg.rowCount) {
+        try {
+          const obj = JSON.parse(rg.rows[0].value) || {};
+          if (Array.isArray(obj.kinds) && obj.kinds.length > 0) {
+            obj.kinds = [
+              { k: "① 최초평가", c: "blue",
+                when: "해당 사업장에서\n첫 작업 시작 전까지",
+                target: "사업장 전체",
+                core: "사업장의 유해·위험 요인을 처음으로 파악·개선 (신설 사업장)\n※ 예외적으로 노동자가 없으면 관리감독자 참여 후 노동자 작업 시작 전 의견수렴",
+                law: "시행규칙 제37조① · 고시 제13조" },
+              { k: "② 정기평가", c: "green",
+                when: "최초평가 다음 연도부터\n매년 1회 이상",
+                target: "사업장 전체",
+                core: "기존 결과가 여전히 유효한지, 새로운 위험은 없는지 확인 (설비 등의 노후화, 새로운 지식·경험, 기존 개선대책의 유효성 고려)",
+                law: "시행규칙 제37조② · 고시 제14조" },
+              { k: "③ 수시평가", c: "amber",
+                when: "관련 작업을\n시작하기 전까지",
+                target: "해당 작업 관련 부분",
+                core: "건설물 설치·이전·변경·해체, 설비·원재료 신규 도입·변경, 정비·보수, 작업방법·절차 변경, 중대산업사고·산업재해 발생 등으로 인해 노동자의 사망·부상 및 질병 야기 가능",
+                law: "시행규칙 제37조③ · 고시 제15조" },
+            ];
+            await pool.query("UPDATE app_settings SET value=$1 WHERE key='risk_guide'", [JSON.stringify(obj)]);
+            console.log('[DB] risk_guide.kinds 소유자 원본 박스로 교정');
+          }
+        } catch (e2) { console.error('risk_guide kinds 파싱 실패:', e2); }
+      }
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('risk_guide_kinds_v2', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) { console.error('risk_guide kinds 교정 실패:', e); }
+
   // ── 안전보건교육 하위메뉴에 '외국인 기초안전보건교육' 외부 링크 추가(1회) ──
   try {
     const done = await pool.query("SELECT 1 FROM app_settings WHERE key='submenu_training_foreign_v1'");
