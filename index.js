@@ -2559,6 +2559,27 @@ async function initDB() {
     }
   } catch (e) { console.error('IP 접속 기록 삭제 실패:', e); }
 
+  // ── 위험성평가란? 저장된 안내문의 평가방법 문구를 빈도강도법으로 교정(1회) ──
+  //   소유자 확인: 회사는 '위험성 수준 3단계 판단법'이 아니라 빈도강도법 사용.
+  //   이미 수정 모달로 저장된 risk_guide 설정의 methodText에 옛 문구가 남아 있으면 교체.
+  try {
+    const done = await pool.query("SELECT 1 FROM app_settings WHERE key='risk_guide_bindo_v1'");
+    if (done.rowCount === 0) {
+      const rg = await pool.query("SELECT value FROM app_settings WHERE key='risk_guide'");
+      if (rg.rowCount) {
+        try {
+          const obj = JSON.parse(rg.rows[0].value) || {};
+          if (typeof obj.methodText === 'string' && obj.methodText.includes('3단계')) {
+            obj.methodText = "우리 회사는 재해발생 **가능성(빈도)과 중대성(강도)을 곱해** 위험의 크기를 판단하는 **빈도강도법**을 씁니다. 가능성과 중대성을 각각 3, 2, 1로 매겨 곱한 값으로 위험성 수준을 정합니다.";
+            await pool.query("UPDATE app_settings SET value=$1 WHERE key='risk_guide'", [JSON.stringify(obj)]);
+            console.log('[DB] risk_guide.methodText 빈도강도법으로 교정');
+          }
+        } catch (e2) { console.error('risk_guide 파싱 실패:', e2); }
+      }
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('risk_guide_bindo_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) { console.error('risk_guide 교정 실패:', e); }
+
   // ── 안전보건교육 하위메뉴에 '외국인 기초안전보건교육' 외부 링크 추가(1회) ──
   try {
     const done = await pool.query("SELECT 1 FROM app_settings WHERE key='submenu_training_foreign_v1'");

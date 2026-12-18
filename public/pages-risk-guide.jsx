@@ -96,7 +96,7 @@ const RG_DEFAULT = {
   ],
   // 시작 전 준비 / 평가 방법
   prepText: "이미 가지고 있는 자료를 모으면 쉽습니다. **물질안전보건자료(MSDS) · 작업환경측정 결과 · 건강진단 결과 · 비슷한 현장의 재해사례**를 참고하세요.",
-  methodText: "사무·서비스 업무가 많은 우리 회사는 **위험성 수준 3단계 판단법(상·중·하)**을 씁니다. 찾아낸 위험요인이 지금 상태로 괜찮은지 아래처럼 판단합니다.",
+  methodText: "우리 회사는 재해발생 **가능성(빈도)과 중대성(강도)을 곱해** 위험의 크기를 판단하는 **빈도강도법**을 씁니다. 가능성과 중대성을 각각 3, 2, 1로 매겨 곱한 값으로 위험성 수준을 정합니다.",
   levels: [
     { k: "상", t: "사고 시 사망·장애 / 매일 노출되는 경우", y: "허용 불가", lvl: "hi" },
     { k: "중", t: "사고 시 요양 필요 / 가끔 노출·아차사고가 있는 경우", y: "허용 불가", lvl: "mi" },
@@ -260,14 +260,13 @@ const RiskGuideView = ({ onNav, currentUser, role, tab }) => {
 
   return (
     <div className="content" style={{ maxWidth: 860 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
         <div className="bcr" onClick={() => onNav({ name: "dashboard" })}><Icon name="arrow-left" size={14} /> 대시보드</div>
-        {canEdit && (
-          <div style={{ display: "flex", gap: 6 }}>
-            {canEmailHtml && <button className="btn btn-secondary btn-sm" onClick={() => setExporting(true)} title="이 내용을 메일에 붙여넣을 HTML로 복사">📧 이메일용 HTML</button>}
-            <button className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}><Icon name="edit" size={13} /> 수정</button>
-          </div>
-        )}
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          {canEdit && canEmailHtml && <button className="btn btn-secondary btn-sm" onClick={() => setExporting(true)} title="이 내용을 메일에 붙여넣을 HTML로 복사">📧 이메일용 HTML</button>}
+          {canEdit && <button className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}><Icon name="edit" size={13} /> 수정</button>}
+          <button className="btn btn-primary btn-sm" onClick={() => onNav({ name: "risk-assessment" })}>위험성평가 서류 작성하기 →</button>
+        </div>
       </div>
       <div style={{ background: "#fff", border: "1px solid var(--line)", borderRadius: 14, overflow: "hidden", boxShadow: "var(--shadow)" }}>
         <div style={{ height: 5, background: RG_RED }} />
@@ -298,6 +297,52 @@ const RiskGuideView = ({ onNav, currentUser, role, tab }) => {
           {g.warning && g.warning.trim() && (
             <div style={{ marginTop: 22, padding: "16px 18px", background: "#fff5f4", border: "1px solid #f6c9c4", borderRadius: 10, fontSize: 16, color: RG_INK, lineHeight: 1.6 }}>{rgBold(g.warning)}</div>
           )}
+
+          <div style={{ ...h2, marginTop: 28 }}>위험성평가, 이렇게 해요</div>
+
+          {/* 누가 하나요? */}
+          <div style={{ border: "1px solid #eef1f6", background: "#f7f9fc", borderRadius: 12, padding: "16px 16px 10px", marginBottom: 16 }}>
+            <div style={{ fontSize: 15, fontWeight: 800, color: RG_INK, marginBottom: 6 }}>누가 하나요?</div>
+            <div style={{ fontSize: 14, color: RG_SUB, lineHeight: 1.6, marginBottom: Array.isArray(g.roles) && g.roles.length ? 10 : 0 }}>{rgBold(g.whoIntro)}</div>
+            {Array.isArray(g.roles) && g.roles.length > 0 && (
+              <div style={{ background: "#fff", border: "1px solid #eef1f6", borderRadius: 10, padding: "4px 14px" }}>
+                {g.roles.map((x, j) => (
+                  <div key={j} style={{ display: "flex", flexWrap: "wrap", gap: 14, padding: "9px 0", borderBottom: j < g.roles.length - 1 ? "1px solid #eceff4" : "none", alignItems: "baseline" }}>
+                    <div style={{ flex: "0 0 140px", fontSize: 13, fontWeight: 700, color: RG_INK, lineHeight: 1.5 }}>{x.role}</div>
+                    <div style={{ flex: "1 1 220px", minWidth: 0, fontSize: 13, color: RG_SUB, lineHeight: 1.55 }}>{x.duty}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 시작 전 */}
+          <div style={{ ...prepBox, marginBottom: 8 }}>
+            <span style={chipLab}>시작 전</span>
+            <span style={{ fontSize: 14.5, color: RG_SUB, lineHeight: 1.6 }}>{rgBold(g.prepText)}</span>
+          </div>
+
+          {/* 평가 방법 */}
+          <div style={prepBox}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+                <span style={chipLab}>평가 방법</span>
+                <span style={{ fontSize: 14.5, color: RG_SUB, lineHeight: 1.6 }}>{rgBold(g.methodText)}</span>
+              </div>
+              {Array.isArray(g.levels) && g.levels.length > 0 && (
+                <div style={{ marginTop: 10, border: "1px solid #e4e9f0", borderRadius: 10, overflow: "hidden", background: "#fff" }}>
+                  {g.levels.map((lv, j) => (
+                    <div key={j} style={{ display: "flex", alignItems: "stretch", borderBottom: j < g.levels.length - 1 ? "1px solid #eef1f6" : "none", fontSize: 13.5 }}>
+                      <div style={{ flex: "0 0 60px", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, padding: "10px 6px", ...lvColor(lv.lvl) }}>{lv.k}</div>
+                      <div style={{ flex: 1, minWidth: 0, padding: "10px 12px", color: RG_SUB, lineHeight: 1.5, display: "flex", alignItems: "center" }}>{lv.t}</div>
+                      <div style={{ flex: "0 0 78px", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 12.5, padding: "10px 6px", color: lv.lvl === "lo" ? "#2e7d46" : "#c0392b" }}>{lv.y}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          <div style={{ marginTop: 14, fontSize: 13.5, color: RG_GRAY }}>· 빈도강도법으로 위험의 크기를 판단하는 자세한 방법은 <a onClick={() => goTab("method")} style={{ color: "#1e5fcf", fontWeight: 700, cursor: "pointer" }}>위험성평가 방법 탭</a>에서 볼 수 있습니다.</div>
 
           {Array.isArray(g.kinds) && g.kinds.length > 0 && (<>
           <div style={h2}>위험성평가 실시 시기 한눈에 보기</div>
@@ -359,56 +404,6 @@ const RiskGuideView = ({ onNav, currentUser, role, tab }) => {
             ※ <b style={{ color: RG_SUB }}>중대재해 발생 시</b> · 원인이 된 유해·위험요인에 대해 수시평가를 하고, 사업장 전체에 대한 기존 위험성평가 결과가 여전히 유효한지 노동자와 함께 다시 점검·확인해야 합니다. (고시 제15조제3항)
           </div>
           </>)}
-
-          <div style={h2}>위험성평가, 이렇게 해요</div>
-
-          {/* 누가 하나요? */}
-          <div style={{ border: "1px solid #eef1f6", background: "#f7f9fc", borderRadius: 12, padding: "16px 16px 10px", marginBottom: 16 }}>
-            <div style={{ fontSize: 15, fontWeight: 800, color: RG_INK, marginBottom: 6 }}>누가 하나요?</div>
-            <div style={{ fontSize: 14, color: RG_SUB, lineHeight: 1.6, marginBottom: Array.isArray(g.roles) && g.roles.length ? 10 : 0 }}>{rgBold(g.whoIntro)}</div>
-            {Array.isArray(g.roles) && g.roles.length > 0 && (
-              <div style={{ background: "#fff", border: "1px solid #eef1f6", borderRadius: 10, padding: "4px 14px" }}>
-                {g.roles.map((x, j) => (
-                  <div key={j} style={{ display: "flex", flexWrap: "wrap", gap: 14, padding: "9px 0", borderBottom: j < g.roles.length - 1 ? "1px solid #eceff4" : "none", alignItems: "baseline" }}>
-                    <div style={{ flex: "0 0 140px", fontSize: 13, fontWeight: 700, color: RG_INK, lineHeight: 1.5 }}>{x.role}</div>
-                    <div style={{ flex: "1 1 220px", minWidth: 0, fontSize: 13, color: RG_SUB, lineHeight: 1.55 }}>{x.duty}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* 시작 전 */}
-          <div style={{ ...prepBox, marginBottom: 8 }}>
-            <span style={chipLab}>시작 전</span>
-            <span style={{ fontSize: 14.5, color: RG_SUB, lineHeight: 1.6 }}>{rgBold(g.prepText)}</span>
-          </div>
-
-          {/* 평가 방법 */}
-          <div style={prepBox}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-                <span style={chipLab}>평가 방법</span>
-                <span style={{ fontSize: 14.5, color: RG_SUB, lineHeight: 1.6 }}>{rgBold(g.methodText)}</span>
-              </div>
-              {Array.isArray(g.levels) && g.levels.length > 0 && (
-                <div style={{ marginTop: 10, border: "1px solid #e4e9f0", borderRadius: 10, overflow: "hidden", background: "#fff" }}>
-                  {g.levels.map((lv, j) => (
-                    <div key={j} style={{ display: "flex", alignItems: "stretch", borderBottom: j < g.levels.length - 1 ? "1px solid #eef1f6" : "none", fontSize: 13.5 }}>
-                      <div style={{ flex: "0 0 60px", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, padding: "10px 6px", ...lvColor(lv.lvl) }}>{lv.k}</div>
-                      <div style={{ flex: 1, minWidth: 0, padding: "10px 12px", color: RG_SUB, lineHeight: 1.5, display: "flex", alignItems: "center" }}>{lv.t}</div>
-                      <div style={{ flex: "0 0 78px", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 12.5, padding: "10px 6px", color: lv.lvl === "lo" ? "#2e7d46" : "#c0392b" }}>{lv.y}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-          <div style={{ marginTop: 14, fontSize: 13.5, color: RG_GRAY }}>· 빈도강도법으로 위험의 크기를 판단하는 자세한 방법은 <a onClick={() => goTab("method")} style={{ color: "#1e5fcf", fontWeight: 700, cursor: "pointer" }}>위험성평가 방법 탭</a>에서 볼 수 있습니다.</div>
-
-          <div style={h2}>위험성평가서 작성하기</div>
-          <div style={{ fontSize: 16, color: RG_SUB, lineHeight: 1.7 }}>{rgBold(g.platformText)}</div>
-          <button className="btn btn-primary" style={{ marginTop: 14 }} onClick={() => onNav({ name: "risk-assessment" })}>위험성평가 서류 작성하러 가기 →</button>
           </>)}
 
           {/* ── 위험성평가 방법 탭 ── */}
