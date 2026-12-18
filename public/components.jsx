@@ -953,13 +953,34 @@ const KSelect = ({ options = [], value, onChange, placeholder = "선택", style 
   const opts = options.map(o => (o && typeof o === "object") ? o : { value: o, label: String(o) });
   const [open, setOpen] = React.useState(false);
   const [q, setQ] = React.useState("");
+  const [pos, setPos] = React.useState(null);   // 포털 메뉴 위치(카드 overflow:hidden에 잘리지 않도록 body로 띄움)
   const wrapRef = React.useRef(null);
+  const menuRef = React.useRef(null);
+  const computePos = React.useCallback(() => {
+    const el = wrapRef.current; if (!el) return;
+    const r = el.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - r.bottom;
+    const up = spaceBelow < 300 && r.top > spaceBelow;   // 아래 공간이 좁고 위가 더 넓으면 위로 열기
+    setPos({ left: r.left, top: r.bottom + 2, bottom: window.innerHeight - r.top + 2, width: r.width, up });
+  }, []);
   React.useEffect(() => {
     if (!open) return;
-    const h = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) { setOpen(false); setQ(""); } };
+    computePos();
+    const h = (e) => {
+      if (wrapRef.current && wrapRef.current.contains(e.target)) return;
+      if (menuRef.current && menuRef.current.contains(e.target)) return;
+      setOpen(false); setQ("");
+    };
+    const onMove = () => computePos();
     document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, [open]);
+    window.addEventListener("scroll", onMove, true);
+    window.addEventListener("resize", onMove);
+    return () => {
+      document.removeEventListener("mousedown", h);
+      window.removeEventListener("scroll", onMove, true);
+      window.removeEventListener("resize", onMove);
+    };
+  }, [open, computePos]);
   const sel = opts.find(o => String(o.value) === String(value) && !o.sep);
   const qt = q.trim(); const kw = qt.toLowerCase();
   const cho = searchable && typeof isChosungQuery === "function" && isChosungQuery(qt);
@@ -978,8 +999,8 @@ const KSelect = ({ options = [], value, onChange, placeholder = "선택", style 
         ? <input autoFocus type="text" value={q} onChange={e => setQ(e.target.value)} placeholder={sel ? sel.label : placeholder} style={{ ...box, color: "var(--fg, #111)", cursor: "text" }} />
         : <button type="button" disabled={disabled} onClick={() => !disabled && setOpen(o => !o)} style={box}>{sel ? sel.label : placeholder}</button>}
       <span aria-hidden="true" style={{ position: "absolute", right: 11, top: "50%", transform: "translateY(-50%)", pointerEvents: "none", color: "#999", fontSize: 10 }}>▼</span>
-      {open && (
-        <div style={{ position: "absolute", top: "calc(100% + 2px)", left: 0, right: 0, zIndex: 1300, maxHeight: 280, overflowY: "auto", background: "var(--bg-elev, #fff)", border: "1px solid var(--line, #d5dce6)", borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,.16)", ...menuStyle }}>
+      {open && pos && ReactDOM.createPortal(
+        <div ref={menuRef} style={{ position: "fixed", left: pos.left, width: pos.width, ...(pos.up ? { bottom: pos.bottom } : { top: pos.top }), zIndex: 3000, maxHeight: 280, overflowY: "auto", background: "var(--bg-elev, #fff)", border: "1px solid var(--line, #d5dce6)", borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,.16)", ...menuStyle }}>
           {list.length === 0 ? (
             <div style={{ padding: "10px 12px", fontSize: 12.5, color: "var(--fg-3, #888)" }}>결과 없음</div>
           ) : list.map((o, i) => {
@@ -994,7 +1015,8 @@ const KSelect = ({ options = [], value, onChange, placeholder = "선택", style 
               </div>
             );
           })}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
