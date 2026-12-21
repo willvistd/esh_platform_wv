@@ -1251,6 +1251,8 @@ function App() {
     return [];
   });
   const [catRefreshKey, setCatRefreshKey] = React.useState(0);
+  // 좌측 날개(현재 메뉴 하위 목록) — TopNav가 계산해 올려줌
+  const [navModel, setNavModel] = React.useState(null);
   // 서버 조회가 재시도 끝에도 실패하면 화면 아래에 안내(목록이 '비어 보일' 수 있는 상황을 알려줌)
   const [netErr, setNetErr] = React.useState(false);
   React.useEffect(() => {
@@ -1624,7 +1626,7 @@ function App() {
           <button onClick={() => window.location.reload()} style={{ flex: "none", background: "#fff", color: "#111827", border: 0, borderRadius: 8, padding: "6px 12px", fontWeight: 700, cursor: "pointer" }}>다시 불러오기</button>
         </div>
       )}
-      <TopNav route={route} onNav={onNav} role={role} currentUser={displayUser} onLogout={logout} onUpdateProfile={(updated) => setCurrentUserData(updated)} categories={liveCategories} menuOrder={menuOrder} menuHidden={menuHidden} menuLabels={menuLabels} promotedCats={promotedCats} menuMoves={menuMoves} />
+      <TopNav route={route} onNav={onNav} role={role} currentUser={displayUser} onLogout={logout} onUpdateProfile={(updated) => setCurrentUserData(updated)} categories={liveCategories} menuOrder={menuOrder} menuHidden={menuHidden} menuLabels={menuLabels} promotedCats={promotedCats} menuMoves={menuMoves} onNavModel={setNavModel} />
       <main className="main">
         {previewing && (
           <div className="preview-banner">
@@ -1705,6 +1707,9 @@ function App() {
             </button>
           </div>
         )}
+        <div className={"wv-shell" + (navModel && Array.isArray(navModel.items) && navModel.items.length >= 2 ? " has-rail" : "")}>
+        {navModel && Array.isArray(navModel.items) && navModel.items.length >= 2 && <WV_LeftNav model={navModel} />}
+        <div className="wv-view">
         {!jsx.ready ? (
           <JsxLoading error={jsx.error} onRetry={jsx.retry} />
         ) : composing ? (
@@ -1845,6 +1850,8 @@ function App() {
         ) : (
           <div className="content"><h1>준비 중</h1></div>
         )}
+        </div>
+        </div>
         <footer style={{ padding: "18px 24px", marginTop: 24, borderTop: "1px solid var(--line)", display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center", justifyContent: "center", fontSize: 12.5, color: "var(--fg-3)" }}>
           <a href="docs/privacy-policy.pdf" target="_blank" rel="noopener noreferrer"
             style={{ color: "var(--fg-2)", fontWeight: 700, textDecoration: "none" }}>개인정보처리방침</a>

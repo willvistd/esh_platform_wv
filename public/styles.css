@@ -420,6 +420,29 @@ a { color: inherit; text-decoration: none; }
 /* Content */
 .content { padding: 32px 40px 80px; max-width: 1000px; width: 100%; align-self: center; }
 [data-mood="technical"] .content { padding: 24px 32px 80px; }
+
+/* ── 좌측 날개(현재 들어간 상단 메뉴의 하위 항목 목록) ── */
+/* 레일이 없을 땐 래퍼를 투명화(display:contents)해 기존 중앙 정렬 그대로 유지 */
+.wv-shell { display: contents; }
+.wv-view { display: contents; }
+.wv-shell.has-rail { display: flex; align-items: flex-start; gap: 28px; width: 100%; max-width: 1280px; margin: 0 auto; padding: 32px 24px 0; }
+.wv-shell.has-rail .wv-view { display: block; flex: 1 1 auto; min-width: 0; }
+.wv-shell.has-rail .wv-view .content { padding: 0 0 80px; max-width: none; align-self: stretch; }
+.wv-leftnav { flex: 0 0 236px; position: sticky; top: 72px; background: var(--bg-elev); border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 10px; }
+.wv-leftnav-h { font-size: 15px; font-weight: 800; color: var(--fg); padding: 12px 14px 10px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.wv-leftnav-list, .wv-leftnav-sub { list-style: none; margin: 0; padding: 0; }
+.wv-leftnav-list > li > a { display: block; padding: 10px 14px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--fg-2); cursor: pointer; text-decoration: none; }
+.wv-leftnav-list > li > a:hover { background: color-mix(in oklab, var(--fg) 7%, transparent); color: var(--fg); }
+.wv-leftnav-list > li > a.on { background: color-mix(in oklab, var(--primary) 14%, transparent); color: var(--primary); font-weight: 800; }
+.wv-leftnav-sub { margin: 1px 0 6px; }
+.wv-leftnav-sub > li > a { display: block; padding: 7px 14px 7px 28px; border-radius: 8px; font-size: 13px; color: var(--fg-3); cursor: pointer; text-decoration: none; }
+.wv-leftnav-sub > li > a:hover { color: var(--fg); }
+.wv-leftnav-sub > li > a.on { color: var(--primary); font-weight: 700; }
+@media (max-width: 1024px){
+  .wv-shell.has-rail { display: block; padding: 0; max-width: none; margin: 0; }
+  .wv-shell.has-rail .wv-view .content { padding: 32px 40px 80px; max-width: 1000px; align-self: center; }
+  .wv-leftnav { display: none; }
+}
 .content-hd { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 22px; flex-wrap: wrap; }
 .content-title { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; margin: 0; }
 [data-mood="warm"] .content-title { font-weight: 600; }

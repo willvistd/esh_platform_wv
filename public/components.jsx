@@ -383,7 +383,7 @@ const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCa
 };
 
 // ─── 상단 가로 네비게이션 (사이드바 대체) — 그룹 클릭 시 아래로 펼침 ───
-const TopNav = ({ route, onNav, role, currentUser, onLogout, onUpdateProfile, categories: propCategories, menuOrder, menuHidden, menuLabels, promotedCats, menuMoves }) => {
+const TopNav = ({ route, onNav, role, currentUser, onLogout, onUpdateProfile, categories: propCategories, menuOrder, menuHidden, menuLabels, promotedCats, menuMoves, onNavModel }) => {
   const myUser = currentUser || D.users.find((u) => u.role === role);
   // 내 정보 모달(예전 검색줄의 로그인 배지 → 최상단 사용자 영역 클릭으로 이동)
   const [profileOpen, setProfileOpen] = React.useState(false);
@@ -523,6 +523,28 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, onUpdateProfile, ca
   //   섹션이 없는 메뉴(이행·법령 등)는 오른쪽 제목+항목 격자만 표시.
   //   cfg: { sections:[{id,label,on,go,direct,items:[{label,go,on}]}] } 또는 { items:[...], headGo }
   const [megaSel, setMegaSel] = React.useState({});   // { 메뉴key: 선택된 섹션 id }
+  // ── 좌측 날개(현재 메뉴의 하위 항목 목록)용 수집기 ──
+  //   각 상단 메뉴(Mega)가 렌더될 때 자기 섹션 목록을 여기에 담는다. 렌더 중 같은 배열에 push되므로
+  //   effect 시점(커밋 후)엔 채워져 있음. 현재 '활성' 메뉴를 찾아 부모(app)에 올려 좌측 레일로 그림.
+  const navCollect = [];
+  const navRef = React.useRef(navCollect);
+  navRef.current = navCollect;
+  const navSigRef = React.useRef("");
+  React.useEffect(() => {
+    if (typeof onNavModel !== "function") return;
+    const list = navRef.current || [];
+    const act = list.find((m) => m.active);
+    let model = null;
+    if (act && act.cfg) {
+      const secs = act.cfg.sections;
+      const rows = secs
+        ? secs.filter((s) => !s.sep).map((s) => ({ label: s.label, on: !!s.on, go: s.go, sub: (s.items || []).map((it) => ({ label: it.label, on: !!it.on, go: it.go })) }))
+        : (act.cfg.items || []).map((it) => ({ label: it.label, on: !!it.on, go: it.go, sub: [] }));
+      if (rows.length) model = { id: act.key, title: act.title, items: rows };
+    }
+    const sig = model ? model.id + "|" + model.items.map((r) => r.label + (r.on ? "*" : "") + ":" + r.sub.map((x) => x.label + (x.on ? "*" : "")).join(",")).join("|") : "";
+    if (sig !== navSigRef.current) { navSigRef.current = sig; onNavModel(model); }
+  });
   // 자료실 분류(부서 > 교육종류) — 서버가 자료 개수와 함께 집계해서 알려줌. 실패하면 기존 값 유지.
   const [tax, setTax] = React.useState({});
   React.useEffect(() => {
@@ -562,6 +584,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, onUpdateProfile, ca
     const head = cur ? cur.label : title;
     const headGo = cur ? cur.go : cfg.headGo;
     const go = (fn) => { fn(); closeMenu(); };
+    navCollect.push({ key, title, cfg, active });
     return (
       <div className={"tn-grp" + (isOpen ? " open" : "") + (active ? " on" : "")}>
         <a className="tn-item" onClick={() => (isOpen ? closeMenu() : pinMenu(key))}>{title} <span className="tn-car">▾</span></a>
@@ -800,6 +823,34 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, onUpdateProfile, ca
     </>
   );
 };
+
+// ─── 좌측 날개(현재 들어간 상단 메뉴의 하위 항목 목록) ───
+//   TopNav가 onNavModel로 올려준 현재 메뉴 모델을 받아 왼쪽 세로 목록으로 그림.
+//   현재 항목은 파란 강조, 활성 항목에 하위(탭 등)가 있으면 그 아래 들여쓰기로 펼침.
+const WV_LeftNav = ({ model }) => {
+  if (!model || !Array.isArray(model.items) || model.items.length < 2) return null;
+  const click = (go) => { if (typeof go === "function") go(); };
+  return (
+    <aside className="wv-leftnav no-print">
+      <div className="wv-leftnav-h">{model.title}</div>
+      <ul className="wv-leftnav-list">
+        {model.items.map((it, i) => (
+          <li key={i}>
+            <a className={it.on ? "on" : ""} onClick={() => click(it.go)}>{it.label}</a>
+            {it.on && Array.isArray(it.sub) && it.sub.length > 0 && (
+              <ul className="wv-leftnav-sub">
+                {it.sub.map((s, j) => (
+                  <li key={j}><a className={s.on ? "on" : ""} onClick={() => click(s.go)}>{s.label}</a></li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+    </aside>
+  );
+};
+window.WV_LeftNav = WV_LeftNav;
 
 const NavLink = ({ active, icon, onClick, children, style }) =>
 <div className={"sb-link" + (active ? " active" : "")} onClick={onClick} style={style}>
