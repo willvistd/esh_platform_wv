@@ -93,6 +93,69 @@ const iaReportCompliance = (acc) => {
   return { key: "in", label: "기한 내", required: true, deadline };
 };
 
+// ── 재해 대장: 색 태그 공용 상수(표 태그와 범례가 '같은 값'을 쓰도록 한 곳에서 관리) ──
+//   재해정도(심각도)별 색. [글자색, 배경색].
+const IA_SEV_COLORS = {
+  "사망": ["#b91c1c", "#fee2e2"],
+  "3일 이상 휴업": ["#b45309", "#fef3c7"],
+  "3일 미만 휴업": ["#4b5563", "#eef2f7"],
+  "응급처치": ["#4b5563", "#eef2f7"],
+  "업무상 질병": ["#6d28d9", "#ede9fe"],
+};
+const iaSevColors = (v) => IA_SEV_COLORS[v] || ["#374151", "#eef2f7"];
+// 산재 진행상태 색(요양 중/종결 등) — 범례와 표가 공유
+const iaStatusColors = (v) => {
+  const bad = /불승인/.test(v || ""), good = /승인|치료종결/.test(v || ""), warn = /심사중|요양중/.test(v || "");
+  return bad ? ["#b91c1c", "#fee2e2"] : good ? ["#166534", "#dcfce7"] : warn ? ["#92400e", "#fef3c7"] : ["#374151", "#eef2f7"];
+};
+
+// ── 재해 대장: 필터·정렬(클라이언트 처리, 데이터 많아지면 서버 쿼리로 옮길 수 있게 함수로 분리) ──
+const iaYearStr = (a) => iaDatePart(a.occurredAt).slice(0, 4);
+const iaFilterRows = (rows, f, ctx) => (rows || []).filter(a => {
+  if (f.year && iaYearStr(a) !== f.year) return false;
+  if (f.type && f.type !== "전체" && a.accidentType !== f.type) return false;
+  if (f.sev && f.sev !== "전체" && a.severity !== f.sev) return false;
+  if (f.comp && f.comp !== "전체" && iaReportCompliance(a).label.replace(/\(.*\)/, "") !== f.comp) return false;
+  if (f.hq && f.hq !== "전체" && ctx.hqNameOf(a) !== f.hq) return false;
+  return true;
+});
+const iaSortRows = (rows, sortBy, nameOf) => {
+  const arr = [...(rows || [])];
+  const d = (a) => iaDatePart(a.occurredAt);
+  if (sortBy === "date_asc") arr.sort((a, b) => d(a).localeCompare(d(b)));
+  else if (sortBy === "lost_desc") arr.sort((a, b) => (b.lostDays || 0) - (a.lostDays || 0) || d(b).localeCompare(d(a)));
+  else if (sortBy === "site") arr.sort((a, b) => String(nameOf(a) || "").localeCompare(String(nameOf(b) || ""), "ko") || d(b).localeCompare(d(a)));
+  else arr.sort((a, b) => d(b).localeCompare(d(a)));   // date_desc(기본)
+  return arr;
+};
+const IA_SORTS = [
+  { value: "date_desc", label: "재해일자 최신순" },
+  { value: "date_asc", label: "재해일자 과거순" },
+  { value: "lost_desc", label: "요양기간 긴 순" },
+  { value: "site", label: "사업장명순" },
+];
+
+// ── 전사 연도 재해율(고용노동부 방식): 그해 운영한 사업장의 재해자수 합 ÷ 근로자수 합 × 100 ──
+//   basis "off"=공식(산재 승인·요양중·치료종결만), "all"=전체. 출퇴근재해 제외.
+const iaCompanyYearRate = (year, rows, sites, headcounts, basis) => {
+  if (!year) return null;
+  const y = String(year);
+  const hc = {}; (headcounts || []).forEach(r => { hc[r.siteId + ":" + r.year] = r.workerCount; });
+  const getHc = (sid) => { const v = hc[sid + ":" + y]; return (v === undefined || v === null || v === "") ? null : Number(v); };
+  const inStat = (a) => !/출퇴근/.test(a.category || "") && iaYearStr(a) === y && (basis === "all" ? true : iaIsApproved(a.compensationStatus));
+  let workers = 0, n = 0;
+  (sites || []).forEach(s => {
+    const st = iaDatePart(s.startAt || s.openDate || ""), en = iaDatePart(s.expiresAt);
+    const operated = (st.length !== 10 || st <= y + "-12-31") && (en.length !== 10 || en >= y + "-01-01");
+    if (!operated) return;
+    const h = getHc(s.id); if (!h) return;
+    workers += h; n += (rows || []).filter(a => a.siteId === s.id && inStat(a)).length;
+  });
+  return workers ? n / workers * 100 : null;
+};
+// 재해자 수(연도·출퇴근 제외)
+const iaVictimCount = (rows, year) => (rows || []).filter(a => !/출퇴근/.test(a.category || "") && (!year || iaYearStr(a) === String(year))).length;
+
 const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
   const [list, setList] = React.useState([]);
   const [canWrite, setCanWrite] = React.useState(false);
@@ -110,10 +173,19 @@ const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
   const [fType, setFType] = React.useState("전체");
   const [fSev, setFSev] = React.useState("전체");
   const [fComp, setFComp] = React.useState("전체");
+  // 연도 필터(URL 쿼리 iay에 저장 → 새로고침 유지). null=아직 미정(최신 연도 자동), ""=전체(iay=all), "2026"=해당 연도
+  const iaUrlY = () => { try { return new URLSearchParams(window.location.search).get("iay"); } catch (e) { return null; } };
+  const [fYear, setFYearRaw] = React.useState(() => { const y = iaUrlY(); return y == null ? null : (y === "all" ? "" : y); });
+  const setFYear = (y) => {
+    setFYearRaw(y);
+    try { const sp = new URLSearchParams(window.location.search); sp.set("iay", y === "" ? "all" : y);
+      const qs = sp.toString(); window.history.replaceState(null, "", window.location.pathname + (qs ? "?" + qs : "") + window.location.hash); } catch (e) {}
+  };
+  const [sortBy, setSortBy] = React.useState("date_desc");
   const [tab, setTab] = React.useState(initTab || "list");   // list | dash | rate
   React.useEffect(() => { if (initTab) setTab(initTab); }, [initTab]);
   // 대시보드에서 재해 클릭 → 대장 탭으로 이동 + 해당 건 펼침
-  const openDetail = (id) => { setFHq("전체"); setFType("전체"); setFSev("전체"); setFComp("전체"); setTab("list"); setExpandedId(id);
+  const openDetail = (id) => { setFHq("전체"); setFType("전체"); setFSev("전체"); setFComp("전체"); setFYear(""); setTab("list"); setExpandedId(id);
     setTimeout(() => { const el = document.getElementById("acc-row-" + id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60); };
 
   const reload = React.useCallback(() => {
@@ -162,13 +234,34 @@ const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
     return [...set].sort((a, b) => a.localeCompare(b, "ko"));
   }, [hqs, list]);
 
-  const filtered = React.useMemo(() => list.filter(a => {
-    if (fType !== "전체" && a.accidentType !== fType) return false;
-    if (fSev !== "전체" && a.severity !== fSev) return false;
-    if (fComp !== "전체" && iaReportCompliance(a).label.replace(/\(.*\)/, "") !== fComp) return false;
-    if (fHq !== "전체" && hqNameOf(a) !== fHq) return false;
-    return true;
-  }), [list, fType, fSev, fComp, fHq, siteMap, hqMap]);
+  // 연도 목록(재해일자에서 추출, 최신순) — 탭 건수용
+  const yearList = React.useMemo(() => {
+    const s = new Set();
+    list.forEach(a => { const y = iaYearStr(a); if (/^\d{4}$/.test(y)) s.add(y); });
+    return [...s].sort().reverse();
+  }, [list]);
+  // 기본값: URL에 연도 지정이 없으면 최신 연도 자동 선택
+  React.useEffect(() => {
+    if (fYear !== null) return;
+    if (iaUrlY() != null) return;
+    if (yearList.length) setFYearRaw(yearList[0]);
+  }, [yearList, fYear]);
+  const curYear = fYear || "";   // "" = 전체
+  // 연도별 건수(탭 배지) — 다른 필터와 무관하게 연도 전체 건수
+  const yearCount = React.useMemo(() => {
+    const m = {}; list.forEach(a => { const y = iaYearStr(a); if (y) m[y] = (m[y] || 0) + 1; }); return m;
+  }, [list]);
+
+  // 필터 → 정렬 (클라이언트 처리, 함수로 분리: 데이터 많아지면 서버 쿼리로 교체 가능)
+  const filtered = React.useMemo(
+    () => iaFilterRows(list, { year: curYear, type: fType, sev: fSev, comp: fComp, hq: fHq }, { hqNameOf }),
+    [list, curYear, fType, fSev, fComp, fHq, siteMap, hqMap]);
+  const sorted = React.useMemo(() => iaSortRows(filtered, sortBy, placeOf), [filtered, sortBy, siteMap]);
+  // 상단 요약: 선택 연도 범위(다른 필터와 무관, 연도만 반영)
+  const yearScope = React.useMemo(() => iaFilterRows(list, { year: curYear }, { hqNameOf }), [list, curYear]);
+  const yearRate = React.useMemo(
+    () => (curYear ? iaCompanyYearRate(curYear, list, sites, headcounts, "off") : null),
+    [curYear, list, sites, headcounts]);
 
   const del = async (a) => {
     if (!window.confirm(`이 재해 기록을 삭제할까요?\n(${hqNameOf(a) || placeOf(a) || "재해"} · ${iaDatePart(a.occurredAt)})\n되돌릴 수 없습니다.`)) return;
@@ -242,8 +335,7 @@ const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
   };
   const compStatusChip = (v) => {
     if (!v) return <span style={{ color: "var(--fg-4)" }}>-</span>;
-    const good = /승인|치료종결/.test(v), warn = /심사중|요양중/.test(v), bad = /불승인/.test(v);
-    const [fg, bg] = bad ? ["#b91c1c", "#fee2e2"] : good ? ["#166534", "#dcfce7"] : warn ? ["#92400e", "#fef3c7"] : ["#374151", "#eef2f7"];
+    const [fg, bg] = iaStatusColors(v);
     return <span style={{ fontSize: 11, fontWeight: 600, color: fg, background: bg, padding: "2px 8px", borderRadius: 99, whiteSpace: "nowrap" }}>{v}</span>;
   };
   const typeTag = (v) => v ? <span style={{ fontSize: 11, fontWeight: 600, color: "var(--primary)", background: "var(--primary-soft)", padding: "2px 8px", borderRadius: 99, whiteSpace: "nowrap" }}>{v}</span> : <span style={{ color: "var(--fg-4)" }}>-</span>;
@@ -291,14 +383,31 @@ const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
         <AccidentRateView list={list} sites={sites} siteMap={siteMap} hqMap={hqMap} headcounts={headcounts} canWrite={canWrite} onReload={reload} />
       )}
 
-      {/* 통계 요약 (재해 대장 탭) */}
+      {/* 연도 필터 탭 (재해일자 기준, 최신 연도 순) */}
+      {tab === "list" && !loading && yearList.length > 0 && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
+          {[["", "전체", list.length], ...yearList.map(y => [y, y + "년", yearCount[y] || 0])].map(([val, lbl, n]) => {
+            const on = curYear === val;
+            return (
+              <button key={val || "all"} onClick={() => setFYear(val)}
+                style={{ padding: "7px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", borderRadius: 8,
+                  border: "1px solid " + (on ? "var(--primary)" : "var(--line)"),
+                  background: on ? "var(--primary)" : "var(--bg-elev)", color: on ? "#fff" : "var(--fg-2)" }}>
+                {lbl} <span style={{ fontWeight: 600, opacity: 0.85 }}>({n})</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 통계 요약 (선택 연도 반영) */}
       {tab === "list" && !loading && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 12, margin: "0 0 18px" }}>
           {[
-            { label: "전체 재해", value: list.length, color: "var(--primary)" },
-            { label: "중대재해", value: list.filter(a => a.isSerious).length, color: "#dc2626" },
-            { label: "조사표 기한초과", value: list.filter(a => iaReportCompliance(a).key === "over").length, color: "#b91c1c" },
-            { label: "조사표 미입력", value: list.filter(a => iaReportCompliance(a).key === "missing").length, color: "#d97706" },
+            { label: (curYear ? curYear + "년 " : "전체 ") + "재해 건수", value: yearScope.length, color: "var(--primary)" },
+            { label: "중대재해", value: yearScope.filter(a => a.isSerious).length, color: "#dc2626" },
+            { label: "재해자 수(출퇴근 제외)", value: iaVictimCount(yearScope), color: "#0369a1" },
+            { label: "재해율" + (curYear ? "(" + curYear + ")" : ""), value: curYear ? iaRateFmt(yearRate) : "—", color: "#b45309" },
           ].map(c => (
             <div key={c.label} className="card" style={{ padding: "14px 16px" }}>
               <div style={{ fontSize: 24, fontWeight: 800, color: c.color }}>{c.value}</div>
@@ -321,8 +430,29 @@ const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
           options={[{ value: "전체", label: "전체" }, ...IA_SEVERITIES]} /></div>
         <div style={{ width: 130 }}><span style={flbl}>조사표</span><KSelect value={fComp} onChange={setFComp}
           options={["전체", "해당없음", "기한 내", "기한 초과", "미입력"]} /></div>
+        <div style={{ width: 170, marginLeft: "auto" }}><span style={flbl}>정렬</span><KSelect value={sortBy} onChange={setSortBy}
+          options={IA_SORTS} /></div>
       </div>
       ); })()}
+
+      {/* 범례 (표 태그 색과 같은 상수 IA_SEV_COLORS / iaStatusColors 사용) */}
+      {!loading && filtered.length > 0 && (() => {
+        const tag = (lbl, cols) => (
+          <span style={{ display: "inline-flex", alignItems: "center", fontSize: 11, fontWeight: 700, color: cols[0], background: cols[1], padding: "2px 9px", borderRadius: 99, whiteSpace: "nowrap" }}>{lbl}</span>
+        );
+        return (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "0 0 12px", fontSize: 12, color: "var(--fg-3)" }}>
+            <b style={{ color: "var(--fg-2)", fontWeight: 700 }}>재해정도</b>
+            {["사망", "3일 이상 휴업", "3일 미만 휴업", "응급처치", "업무상 질병"].map(s => <React.Fragment key={s}>{tag(s, iaSevColors(s))}</React.Fragment>)}
+            <span style={{ width: 1, height: 14, background: "var(--line)", margin: "0 2px" }} />
+            <b style={{ color: "var(--fg-2)", fontWeight: 700 }}>상태</b>
+            {tag("요양 중", iaStatusColors("요양중"))}
+            {tag("종결", iaStatusColors("치료종결"))}
+            <span style={{ width: 1, height: 14, background: "var(--line)", margin: "0 2px" }} />
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontWeight: 700, color: "#dc2626" }}>● 중대재해</span>
+          </div>
+        );
+      })()}
 
       {loading ? (
         <div style={{ textAlign: "center", padding: 60, color: "var(--fg-3)" }}><span className="login-spinner" style={{ width: 32, height: 32 }} /> 불러오는 중...</div>
@@ -346,7 +476,7 @@ const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
               </tr>
             </thead>
             <tbody>
-              {filtered.map(a => {
+              {sorted.map(a => {
                 const open = expandedId === a.id;
                 return (
                   <React.Fragment key={a.id}>
@@ -360,7 +490,9 @@ const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
                       <td style={{ ...TD, whiteSpace: "nowrap" }}>{iaDatePart(a.occurredAt) || "-"}</td>
                       <td style={{ ...TD, whiteSpace: "nowrap" }}>{a.victimName || "-"}</td>
                       <td style={TD}>{typeTag(a.accidentType)}</td>
-                      <td style={{ ...TD, whiteSpace: "nowrap", fontWeight: 600 }}>{a.severity || "-"}</td>
+                      <td style={{ ...TD, whiteSpace: "nowrap" }}>{a.severity
+                        ? (() => { const [fg, bg] = iaSevColors(a.severity); return <span style={{ fontSize: 11, fontWeight: 700, color: fg, background: bg, padding: "2px 8px", borderRadius: 99, whiteSpace: "nowrap" }}>{a.severity}</span>; })()
+                        : <span style={{ color: "var(--fg-4)" }}>-</span>}</td>
                       <td style={TD}>{compChip(a)}</td>
                       <td style={TD}>{compStatusChip(a.compensationStatus)}</td>
                       <td style={{ ...TD, textAlign: "right", color: "var(--fg-4)", whiteSpace: "nowrap" }}>{open ? "▲" : "▼"}</td>
