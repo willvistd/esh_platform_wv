@@ -243,7 +243,7 @@ window.WV_menusFor = (user, role) => {
 //   nav: 클릭 시 이동 라우트 / actNames·actPrefix: 활성(하이라이트) 판단
 //   ⚠ 각 항목은 전용 페이지가 있어야 작동 — 임의 추가 불가(이름/순서/표시여부만 관리)
 window.WV_SUBMENUS = [
-  { key: "risk-doc",      catId: "risk-assessment", defaultLabel: "위험성평가 서류 작성", nav: { name: "risk-assessment" }, actNames: ["risk-assessment"], actPrefix: "risk-" },
+  { key: "risk-doc",      catId: "risk-assessment", defaultLabel: "위험성평가 서류 작성", nav: { name: "risk-assessment" }, actNames: ["risk-assessment"], actPrefix: "risk-", actExclude: ["risk-rule", "risk-guide", "risk-library"] },
   { key: "risk-rule",     catId: "risk-assessment", defaultLabel: "위험성평가 규정 작성·출력", nav: { name: "risk-rule" }, actNames: ["risk-rule"] },
   { key: "worker-survey", catId: "risk-assessment", defaultLabel: "근무환경 조사표 출력", nav: { name: "tool-worker-survey" }, actNames: ["tool-worker-survey"] },
   { key: "edu-log",       catId: "training",        defaultLabel: "교육일지 작성/조회",    nav: { name: "education-log" }, actNames: ["education-log", "education-log-new", "education-log-list"] },
@@ -300,7 +300,7 @@ window.WV_SUB = {
       return {
         label: item.label || t.defaultLabel,
         nav: t.nav,
-        act: (r) => (t.actNames || []).includes(r.name) || (t.actPrefix && r.name.startsWith(t.actPrefix)),
+        act: (r) => (t.actNames || []).includes(r.name) || (t.actPrefix && r.name.startsWith(t.actPrefix) && !(t.actExclude || []).includes(r.name)),
       };
     }
     const cid = item.targetCat || c.id; // board
