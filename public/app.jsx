@@ -77,7 +77,9 @@ const api = {
     // ⚡ 콜드스타트(서버 재초기화) 중엔 일시적으로 실패하거나 빈 목록이 올 수 있음.
     //   관리자 계정은 항상 1개 이상 존재하므로, 빈/실패면 잠깐 기다렸다 재시도(최대 ~5초)해서
     //   계정 목록이 '0명'으로 잘못 보이는 것을 막는다.
-    for (let i = 0; i < 4; i++) {
+    //   서버가 깨어나는 데 20초 넘게 걸릴 수 있어 넉넉히 기다린다(총 약 30초).
+    const waits = [500, 1000, 1500, 2000, 3000, 4000, 5000, 6000, 7000];
+    for (let i = 0; i < waits.length; i++) {
       try {
         const res = await fetch(ENDPOINTS.users);
         if (res.ok) {
@@ -86,10 +88,15 @@ const api = {
           if (list.length > 0) return list;
         }
       } catch (e) { /* 재시도 */ }
-      await new Promise(r => setTimeout(r, 500 * (i + 1)));
+      await new Promise(r => setTimeout(r, waits[i]));
     }
-    try { const res = await fetch(ENDPOINTS.users); const data = await res.json(); return (data && data.users) || []; }
-    catch { return []; }
+    // 끝내 못 받으면 '0명'으로 보여주지 않고 오류로 알린다(화면이 안내문을 띄움)
+    const res = await fetch(ENDPOINTS.users);
+    if (!res.ok) throw new Error("계정 목록을 불러오지 못했습니다 (서버 " + res.status + ")");
+    const data = await res.json();
+    const list = (data && data.users) || [];
+    if (!list.length) throw new Error("계정 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    return list;
   },
   async getLoginLog({ userId, anomaly, limit } = {}) {
     const p = new URLSearchParams();
@@ -331,10 +338,11 @@ const api = {
       //   단, 빈 목록은 현장 계정엔 정상이므로 재시도 안 함(정상 응답이면 그대로 사용).
       this._sitesCache = (async () => {
         let lastErr;
-        for (let i = 0; i < 3; i++) {
+        const waits = [500, 1000, 1500, 2000, 3000, 4000, 5000];
+        for (let i = 0; i < waits.length; i++) {
           try { const r = await fetch(ENDPOINTS.sites); if (r.ok) return await r.json(); lastErr = new Error("HTTP " + r.status); }
           catch (e) { lastErr = e; }
-          await new Promise(res => setTimeout(res, 500 * (i + 1)));
+          await new Promise(res => setTimeout(res, waits[i]));
         }
         throw lastErr;
       })().catch(e => { this._sitesCache = null; throw e; });
