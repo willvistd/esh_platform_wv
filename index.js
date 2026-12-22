@@ -963,6 +963,22 @@ async function initDB() {
     }
   } catch (e) { console.error('겸임 임원 자동 지정 실패:', e); }
 
+  // ── IT 계정 부서글자 정리(1회) — 부서(dept)에 'IT'와 '공항'이 함께 든 계정의 '공항' 흔적 제거 ──
+  //   화면이 부서 글자를 그대로 보여주므로, 잘못 섞인 '공항사업본부'를 떼고 'IT사업본부'로 정리.
+  //   진짜 공항사업본부 직원(dept에 IT 없음)은 건드리지 않음.
+  try {
+    const mk = (await pool.query("SELECT 1 FROM app_settings WHERE key='it_dept_clean_v1'")).rows[0];
+    if (!mk) {
+      const itHq = (await pool.query("SELECT id FROM hq WHERE REPLACE(name,' ','') LIKE '%IT사업본부%' ORDER BY id LIMIT 1")).rows[0];
+      const r = await pool.query(
+        `UPDATE users SET dept='IT사업본부'${itHq ? ', "hqId"=' + Number(itHq.id) : ''}
+         WHERE dept LIKE '%IT%' AND dept LIKE '%공항%' RETURNING id`
+      );
+      console.log('[DB] IT 계정 부서글자 정리:', r.rowCount, '건');
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('it_dept_clean_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) { console.error('IT 계정 부서글자 정리 실패:', e); }
+
   // ── 본부 드롭다운 정렬 정돈(매 부팅·멱등) ──
   //   · '윌앤비전 ○○사업본부'는 모두 위쪽에 함께 묶이도록, 물류는 광주 바로 아래로.
   //   · 그 외 조직(KBCI·동부캐리어·윌비모터스·위드윌 등)은 아래쪽에 가나다 순.

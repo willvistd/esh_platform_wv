@@ -2379,15 +2379,6 @@ const ManageUsersView = ({ currentUser }) => {
               ))}
             </div>
             <div style={{flex: 1}} />
-            <div className="filter-group">
-              {[
-                { id: "all", label: "모든 유형" },
-                { id: "internal", label: "사내 직원" },
-              ].map(f => (
-                <button key={f.id} className={"filter-btn" + (typeFilter === f.id ? " active" : "")}
-                  onClick={() => setTypeFilter(f.id)}>{f.label}</button>
-              ))}
-            </div>
             <div className="tb-search" style={{maxWidth: 240}}>
               <Icon name="search" size={14} />
               <input placeholder="이름, 부서, 아이디" value={search} onChange={e => setSearch(e.target.value)} />
