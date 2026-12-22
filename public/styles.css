@@ -425,9 +425,10 @@ a { color: inherit; text-decoration: none; }
 /* 레일이 없을 땐 래퍼를 투명화(display:contents)해 기존 중앙 정렬 그대로 유지 */
 .wv-shell { display: contents; }
 .wv-view { display: contents; }
-.wv-shell.has-rail { display: flex; align-items: flex-start; gap: 28px; width: 100%; max-width: 1280px; margin: 0 auto; padding: 32px 24px 0; }
+.wv-shell.has-rail { display: flex; align-items: flex-start; gap: 28px; width: 100%; max-width: 1560px; margin: 0 auto; padding: 32px 24px 0; }
 .wv-shell.has-rail .wv-view { display: block; flex: 1 1 auto; min-width: 0; }
-.wv-shell.has-rail .wv-view .content { padding: 0 0 80px; max-width: none; align-self: stretch; }
+/* 본문은 각 화면이 정한 원래 폭을 그대로 쓰되 가운데 정렬(위험성평가표처럼 넓은 화면이 좁아지지 않게) */
+.wv-shell.has-rail .wv-view .content { padding-top: 0; margin-left: auto; margin-right: auto; align-self: stretch; }
 .wv-leftnav { flex: 0 0 236px; position: sticky; top: 72px; background: var(--bg-elev); border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 10px; }
 .wv-leftnav-h { font-size: 15px; font-weight: 800; color: var(--fg); padding: 12px 14px 10px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
 .wv-leftnav-list, .wv-leftnav-sub { list-style: none; margin: 0; padding: 0; }
