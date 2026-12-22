@@ -938,6 +938,31 @@ async function initDB() {
     }
   } catch (e) { console.error('IT본부 계정 바로잡기 실패:', e); }
 
+  // ── 겸임(두 본부) 임원 자동 지정(1회) — 손치성(대구·부산)·최영준(대전·광주) ──
+  //   역할 '열람 전용(viewer)' + 주 본부(hqId) + 겸임 본부(extraHqIds)로, 두 본부만 보기전용으로 열람.
+  try {
+    const mk = (await pool.query("SELECT 1 FROM app_settings WHERE key='exec_dual_hq_v1'")).rows[0];
+    if (!mk) {
+      const hqId = async (kw) => {
+        const r = await pool.query("SELECT id FROM hq WHERE REPLACE(name,' ','') LIKE $1 ORDER BY id LIMIT 1", ['%' + kw + '%']);
+        return r.rows[0] ? r.rows[0].id : null;
+      };
+      const daegu = await hqId('대구사업본부'), busan = await hqId('부산사업본부');
+      const daejeon = await hqId('대전사업본부'), gwangju = await hqId('광주사업본부');
+      const setDual = async (nm, primary, secondary) => {
+        if (!primary || !secondary) { console.log(`[DB] 겸임 임원 ${nm}: 본부 못 찾음(건너뜀)`); return; }
+        const r = await pool.query(
+          `UPDATE users SET role='viewer', "hqId"=$1, "extraHqIds"=$2 WHERE TRIM(name)=$3 AND role <> 'admin' RETURNING id`,
+          [primary, String(secondary), nm]
+        );
+        console.log(`[DB] 겸임 임원 ${nm}: 주=${primary} 겸임=${secondary} → ${r.rowCount}건`);
+      };
+      await setDual('손치성', daegu, busan);
+      await setDual('최영준', daejeon, gwangju);
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('exec_dual_hq_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) { console.error('겸임 임원 자동 지정 실패:', e); }
+
   // ── 본부 드롭다운 정렬 정돈(매 부팅·멱등) ──
   //   · '윌앤비전 ○○사업본부'는 모두 위쪽에 함께 묶이도록, 물류는 광주 바로 아래로.
   //   · 그 외 조직(KBCI·동부캐리어·윌비모터스·위드윌 등)은 아래쪽에 가나다 순.
