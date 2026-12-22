@@ -281,12 +281,13 @@ const Dashboard = ({ role, currentUser, onNav }) => {
             tone="primary"
             onClick={() => onNav({ name: "submissions" })}
           />
-          <Stat
+          {/* 담당 사업장이 없는 지원부서 팀원에게는 '사업장 0개' 숫자를 띄우지 않음 */}
+          {!(isSupportRole && kpiSites.length === 0) && <Stat
             label={siteKPILabel}
             value={kpiSites.length} sub="개"
             tone="success"
             onClick={() => onNav({ name: "manage-sites" })}
-          />
+          />}
         </div>
       </section>
 
@@ -398,8 +399,10 @@ const Dashboard = ({ role, currentUser, onNav }) => {
         </>
       )}
 
-      {/* staff/현장대리인: 내 담당 사업장 카드 (각각 진행률) */}
-      {(isStaff || isSiteAgent) && (
+      {/* staff/현장대리인: 내 담당 사업장 카드 (각각 진행률)
+          담당 사업장이 없는 지원부서(IT·마케팅 등) 팀원에게는 '담당 사업장을 요청하세요' 안내가
+          맞지 않으므로 카드를 아예 표시하지 않음(소유자 요청) */}
+      {((isStaff && kpiSites.length > 0) || isSiteAgent) && (
         <>
           <SectionHd
             title="⭐ 내 사업장 현황"
