@@ -374,11 +374,14 @@ const Dashboard = ({ role, currentUser, onNav }) => {
           <div className="dash-hq-grid">
             {accessibleHQs.filter(h => !/IT/i.test(String(h.name || ""))).map((h, idx) => {
               const hqSites = accessibleSites.filter(s => String(s.hqId) === String(h.id));
+              // 팀장은 '우리 팀 사업장'만 받지만, 본부 박스에는 본부 전체 숫자를 보여준다(서버가 id만 따로 내려줌)
+              const hqAllIds = (window.WV_hqSiteIds && window.WV_hqSiteIds[String(h.id)]) || null;
+              const hqCount = hqAllIds ? hqAllIds.length : hqSites.length;
               const HQ_COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4"];
               const color = HQ_COLORS[idx % HQ_COLORS.length];
               // 실제 이행률 = 본부 소속 사업장들의 (완료 건수 합 ÷ 대상 건수 합)
-              const agg = hqSites.reduce((acc, s) => {
-                const r = siteRate(s.id);
+              const agg = (hqAllIds || hqSites.map(s => s.id)).reduce((acc, sid) => {
+                const r = siteRate(sid);
                 return { done: acc.done + r.done, total: acc.total + r.total };
               }, { done: 0, total: 0 });
               const rate = agg.total > 0 ? Math.round((agg.done / agg.total) * 100) : 0;
@@ -387,7 +390,7 @@ const Dashboard = ({ role, currentUser, onNav }) => {
                   <div className="dash-hq-hd">
                     <span className="dash-hq-code" style={{ color, borderColor: color, background: `color-mix(in oklab, ${color} 8%, transparent)` }}>{h.code || "HQ"}</span>
                     <span className="dash-hq-name">{h.name}</span>
-                    <span className="dash-hq-count">사업장 {hqSites.length}</span>
+                    <span className="dash-hq-count">사업장 {hqCount}</span>
                   </div>
                   <div className="dash-hq-progress">
                     <div className="dash-hq-bar"><div style={{ width: `${rate}%`, background: color }} /></div>
@@ -399,6 +402,8 @@ const Dashboard = ({ role, currentUser, onNav }) => {
                         <span key={s.id} className="dash-hq-site-chip">{s.사업장명 || s.name}</span>
                       ))}
                       {hqSites.length > 4 && <span className="dash-hq-site-chip more">+{hqSites.length - 4}</span>}
+                      {hqAllIds && hqAllIds.length > hqSites.length &&
+                        <span className="dash-hq-site-chip" style={{ opacity: .7 }}>우리 팀 {hqSites.length}곳 표시</span>}
                     </div>
                   )}
                 </div>
