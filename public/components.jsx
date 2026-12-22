@@ -1256,10 +1256,9 @@ const KOSHORTDATE = (s) => {
   return `${d.getMonth() + 1}.${String(d.getDate()).padStart(2, "0")}`;
 };
 
-// ─── 내 정보 모달 (본인 셀프 수정: 연락처, 부서만 가능)
+// ─── 내 정보 모달 (본인 셀프 수정: 부서만 가능)
 const MyProfileModal = ({ currentUser, roleInfo, onClose, onUpdate, onActorSaved }) => {
   const [form, setForm] = React.useState({
-    phone: currentUser?.phone || "",
     dept: currentUser?.dept || "",
   });
   // 현재 작성자(실명) — localStorage에 즉시 저장(서버 저장 아님)
@@ -1342,11 +1341,6 @@ const MyProfileModal = ({ currentUser, roleInfo, onClose, onUpdate, onActorSaved
             <label className="field-label">부서</label>
             <input className="field-input" value={form.dept} onChange={e => upd("dept", e.target.value)}
               placeholder="예: 안전팀, 현장1팀" />
-          </div>
-          <div className="field">
-            <label className="field-label">연락처</label>
-            <input className="field-input" value={form.phone} onChange={e => upd("phone", e.target.value)}
-              placeholder="010-0000-0000" />
           </div>
 
           {error && (

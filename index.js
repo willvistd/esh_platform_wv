@@ -979,6 +979,18 @@ async function initDB() {
     }
   } catch (e) { console.error('IT 계정 부서글자 정리 실패:', e); }
 
+  // ── 직원 개인 연락처 일괄 삭제(1회, 개인정보 보호) — 소유자 요청 ──
+  //   계정의 개인 전화번호는 플랫폼에 저장하지 않음. 기존에 들어가 있던 값 전부 비움.
+  //   (사업장 전화·기관 연락처 등은 users.phone이 아니라 다른 테이블이라 영향 없음)
+  try {
+    const mk = (await pool.query("SELECT 1 FROM app_settings WHERE key='user_phone_clear_v1'")).rows[0];
+    if (!mk) {
+      const r = await pool.query("UPDATE users SET phone='' WHERE phone IS NOT NULL AND phone <> '' RETURNING id");
+      console.log('[DB] 직원 개인 연락처 일괄 삭제:', r.rowCount, '건');
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('user_phone_clear_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) { console.error('직원 연락처 일괄 삭제 실패:', e); }
+
   // ── 본부 드롭다운 정렬 정돈(매 부팅·멱등) ──
   //   · '윌앤비전 ○○사업본부'는 모두 위쪽에 함께 묶이도록, 물류는 광주 바로 아래로.
   //   · 그 외 조직(KBCI·동부캐리어·윌비모터스·위드윌 등)은 아래쪽에 가나다 순.
@@ -2820,7 +2832,7 @@ app.post('/api/users/bulk', async (req, res) => {
       await pool.query(
         `INSERT INTO users (name, email, password, dept, role, status, "hqId", "siteIds", phone, position, "joinedAt", "pwChangedAt", "mustChangePw")
          VALUES ($1,$2,$3,$4,$5,'active',$9,'',$6,$7,$8,$8,true)`,
-        [name, loginId, hash, String(u.dept || '').slice(0, 100), role, String(u.phone || '').slice(0, 30), String(u.position || '').slice(0, 30), nowIso, hqIds.has(Number(u.hqId)) ? Number(u.hqId) : null]
+        [name, loginId, hash, String(u.dept || '').slice(0, 100), role, '', String(u.position || '').slice(0, 30), nowIso, hqIds.has(Number(u.hqId)) ? Number(u.hqId) : null]
       );
       created++;
     }
@@ -2846,7 +2858,7 @@ app.post('/api/users', async (req, res) => {
     const result = await pool.query(
       `INSERT INTO users (name, email, password, dept, role, status, "hqId", "siteIds", phone, position, "joinedAt", "pwChangedAt", "mustChangePw")
        VALUES ($1,$2,$3,$4,$5,'active',$6,$7,$8,$9,$10,$11,true) RETURNING *`,
-      [name, email, hashPw(password), dept, role, hqId||null, siteIds||'', phone||'', position||'', nowIso, nowIso]
+      [name, email, hashPw(password), dept, role, hqId||null, siteIds||'', '', position||'', nowIso, nowIso]
     );
     const { password: _pw, ...safeUser } = result.rows[0];
     res.json({ user: safeUser });
@@ -2883,7 +2895,7 @@ app.put('/api/users/:id', async (req, res) => {
                           phone=$7, position=$8, "hqId"=$9, "siteIds"=$10, "extraHqIds"=$11, "pwChangedAt"=$12
          WHERE id=$13 RETURNING *`,
         [name||'', email||'', hashPw(password), dept||'', role||'staff', status||'active',
-         phone||'', position||'', hqId||null, siteIds||'', extraHqIds, new Date().toISOString(), req.params.id]
+         '', position||'', hqId||null, siteIds||'', extraHqIds, new Date().toISOString(), req.params.id]
       );
       const { password: _p, ...safe } = result.rows[0];
       res.json({ user: safe });
@@ -2893,7 +2905,7 @@ app.put('/api/users/:id', async (req, res) => {
                           phone=$6, position=$7, "hqId"=$8, "siteIds"=$9, "extraHqIds"=$10
          WHERE id=$11 RETURNING *`,
         [name||'', email||'', dept||'', role||'staff', status||'active',
-         phone||'', position||'', hqId||null, siteIds||'', extraHqIds, req.params.id]
+         '', position||'', hqId||null, siteIds||'', extraHqIds, req.params.id]
       );
       const { password: _p, ...safe } = result.rows[0];
       res.json({ user: safe });
@@ -3038,7 +3050,7 @@ app.post('/api/register', async (req, res) => {
        VALUES ($1,$2,$3,$4,$5,'pending',$6,$7,$8,$9,$10,$11,$12) RETURNING id, name, email, dept, status`,
       [
         name, email, hashPw(password), dept||'', role||'staff',
-        phone||'', hqId||null, siteIds||'', position||'',
+        '', hqId||null, siteIds||'', position||'',
         nowIso, nowIso, nowIso
       ]
     );
@@ -3090,9 +3102,10 @@ app.put('/api/users/:id/self', async (req, res) => {
     if (String(currentUserId) !== String(req.params.id)) {
       return res.status(403).json({ error: '본인 계정만 수정할 수 있습니다.' });
     }
+    // 연락처는 저장하지 않음(직원 개인정보 보호) — 부서만 갱신
     const result = await pool.query(
-      `UPDATE users SET phone=$1, dept=$2 WHERE id=$3 RETURNING id, name, email, dept, phone`,
-      [phone||'', dept||'', req.params.id]
+      `UPDATE users SET phone='', dept=$1 WHERE id=$2 RETURNING id, name, email, dept, phone`,
+      [dept||'', req.params.id]
     );
     if (result.rowCount === 0) return res.status(404).json({ error: '사용자를 찾을 수 없습니다.' });
     res.json({ success: true, user: result.rows[0] });

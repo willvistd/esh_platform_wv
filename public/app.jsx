@@ -327,7 +327,17 @@ const api = {
     const now = Date.now();
     if (!this._sitesCache || now - this._sitesAt > 20000) {
       this._sitesAt = now;
-      this._sitesCache = fetch(ENDPOINTS.sites).then(r => r.json()).catch(e => { this._sitesCache = null; throw e; });
+      // ⚡ 콜드스타트(서버 재초기화) 중 실패(500 등)면 잠깐 기다렸다 재시도(최대 3회).
+      //   단, 빈 목록은 현장 계정엔 정상이므로 재시도 안 함(정상 응답이면 그대로 사용).
+      this._sitesCache = (async () => {
+        let lastErr;
+        for (let i = 0; i < 3; i++) {
+          try { const r = await fetch(ENDPOINTS.sites); if (r.ok) return await r.json(); lastErr = new Error("HTTP " + r.status); }
+          catch (e) { lastErr = e; }
+          await new Promise(res => setTimeout(res, 500 * (i + 1)));
+        }
+        throw lastErr;
+      })().catch(e => { this._sitesCache = null; throw e; });
     }
     let data;
     try { data = await this._sitesCache; } catch (e) { this._sitesCache = null; throw e; }
