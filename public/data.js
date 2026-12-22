@@ -216,7 +216,9 @@ window.WV_SUPPORT_RISK_RE = /노무지원|인사/;
 window.WV_siteScope = (user, roleOverride) => {
   if (!user) return "none";
   const r = roleOverride || user.role;
-  if (["admin", "safety", "ceo", "hs_chief", "exec", "edu"].includes(r)) return "all";
+  // 대표자(ceo)는 '자기 회사(본부/계열사)만' 봄. 단 윌앤비전 대표이사 이화택님만 전사·계열사 전부 열람.
+  if (r === "ceo") return /이화택/.test(String(user.name || "")) ? "all" : "hq";
+  if (["admin", "safety", "hs_chief", "exec", "edu"].includes(r)) return "all";
   if (r === "biz_manager" || r === "site_manager" || r === "site_staff") return "assigned";
   if (r === "staff") {
     if (window.WV_SUPPORT_SITE_RE.test(String(user.dept || ""))) return "all";
