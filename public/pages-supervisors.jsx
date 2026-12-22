@@ -71,7 +71,7 @@ function SupervisorsView({ onNav, currentUser }) {
           <div className="content-sub">중대재해처벌법 시행령 제4조 제5호 · 사업장마다 선임된 관리감독자와 권한 부여·평가를 관리합니다.</div>
         </div>
         <div style={{ display: "flex", gap: 6 }}>
-          {canBulk && <button className="btn btn-secondary" onClick={() => setBulk(true)}><Icon name="upload" size={14} /> 엑셀로 일괄 등록</button>}
+          {canBulk && <button className="btn btn-secondary" onClick={() => setBulk(true)}><Icon name="upload" size={14} /> 엑셀 일괄 등록</button>}
           {canWrite && <button className="btn btn-primary" onClick={() => setEdit("new")}><Icon name="user-plus" size={14} /> 관리감독자 추가</button>}
         </div>
       </div>
@@ -88,7 +88,7 @@ function SupervisorsView({ onNav, currentUser }) {
 
       <div className="card" style={{ padding: 0, overflow: "auto" }}>
         {loading ? <div style={{ padding: 40, textAlign: "center", color: "var(--fg-3)" }}>불러오는 중...</div>
-          : filtered.length === 0 ? <div style={{ padding: 40, textAlign: "center", color: "var(--fg-3)" }}>{rows.length === 0 ? "등록된 관리감독자가 없습니다. 「관리감독자 추가」 또는 「엑셀로 일괄 등록」으로 채워 주세요." : "조건에 맞는 사람이 없습니다."}</div>
+          : filtered.length === 0 ? <div style={{ padding: 40, textAlign: "center", color: "var(--fg-3)" }}>{rows.length === 0 ? "등록된 관리감독자가 없습니다. 「관리감독자 추가」 또는 「엑셀 일괄 등록」으로 채워 주세요." : "조건에 맞는 사람이 없습니다."}</div>
           : (
             <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 920 }}>
               <thead><tr style={{ background: "var(--bg-sunk)" }}>

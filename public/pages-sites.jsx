@@ -244,13 +244,8 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
         상태: statusText(s.상태),
         주소: s.주소 || "",
       }));
-      const ws = XLSX.utils.json_to_sheet(rowsOut);
-      ws["!cols"] = [{ wch: 6 }, { wch: 6 }, { wch: 18 }, { wch: 28 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 8 }, { wch: 16 }, { wch: 16 }, { wch: 12 }, { wch: 8 }, { wch: 15 }, { wch: 8 }, { wch: 40 }];
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "사업장담당자매칭");
-      const d = new Date();
-      const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-      XLSX.writeFile(wb, `사업장_담당자_매칭_${ymd}.xlsx`);
+      window.WV_xlsx(rowsOut, "사업장 담당자", "사업장_담당자",
+        [{ wch: 6 }, { wch: 6 }, { wch: 18 }, { wch: 28 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 8 }, { wch: 16 }, { wch: 16 }, { wch: 12 }, { wch: 8 }, { wch: 15 }, { wch: 8 }, { wch: 40 }]);
     } catch (e) {
       alert("내보내기 중 오류: " + (e.message || ""));
     }
@@ -311,7 +306,7 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
           )}
           {!userIsSiteAgent && (
             <button className="btn btn-secondary" onClick={handleExportXlsx} title="현재 사업장 목록 + 담당자를 엑셀 파일로 내려받기">
-              <Icon name="download" size={14} /> 엑셀 내보내기
+              <Icon name="download" size={14} /> 엑셀 내려받기
             </button>
           )}
           {!userIsSiteAgent && canManageHQ(role) && (

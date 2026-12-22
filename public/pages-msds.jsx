@@ -139,19 +139,28 @@ const MsdsJudgePanel = ({ components, setComponents, judgeRes, judging, runJudge
   const badge = (r) => { const s = RES[r] || RES.NOT_LISTED; return (
     <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 6, background: s.bg, color: s.fg, border: `1px solid ${s.bd}`, whiteSpace: 'nowrap' }}>{s.label}</span>); };
 
-  const exportCsv = () => {
+  const exportLedgerXlsx = () => {
     if (!judgeRes) return;
-    const H = ['연번','제품명','성분명','CAS No.','함유량','취급부서','취급장소','월 취급량','작업환경측정 대상','특수건강진단 대상','특별관리물질','허가대상','판정근거','판정일','데이터 기준일'];
-    const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-    const lines = [H.map(q).join(',')];
     const compName = c => { const ko = (c.name_ko || '').trim(); const sub = ((c.name_en || c.name) || '').trim(); return ko ? (sub && sub !== ko ? `${ko} (${sub})` : ko) : c.name; };
-    judgeRes.components.forEach((c, i) => lines.push([i + 1, judgeRes.product_name || (product && product.name) || '', compName(c), c.cas || c.cas_raw || '', c.content_raw, '', '', '',
-      (RES[c.wem.result] || {}).label || c.wem.result, c.she.result === 'TARGET' ? '대상' : '',
-      c.flags.includes('특별관리물질') ? '○' : '', c.flags.includes('허가대상물질') ? '○' : '', c.wem.reason, judgeRes.judged_at, judgeRes.data_baseline].map(q).join(',')));
-    const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = `화학물질판정대장_${((product && product.name) || 'MSDS').replace(/[^\w가-힣]+/g, '')}_${judgeRes.judged_at}.csv`;
-    a.click(); URL.revokeObjectURL(a.href);
+    const rows = judgeRes.components.map((c, i) => ({
+      '연번': i + 1,
+      '제품명': judgeRes.product_name || (product && product.name) || '',
+      '성분명': compName(c),
+      'CAS No.': c.cas || c.cas_raw || '',
+      '함유량': c.content_raw,
+      '취급부서': '',
+      '취급장소': '',
+      '월 취급량': '',
+      '작업환경측정 대상': (RES[c.wem.result] || {}).label || c.wem.result,
+      '특수건강진단 대상': c.she.result === 'TARGET' ? '대상' : '',
+      '특별관리물질': c.flags.includes('특별관리물질') ? '○' : '',
+      '허가대상': c.flags.includes('허가대상물질') ? '○' : '',
+      '판정근거': c.wem.reason,
+      '판정일': judgeRes.judged_at,
+      '데이터 기준일': judgeRes.data_baseline,
+    }));
+    const base = `화학물질판정대장_${((product && product.name) || 'MSDS').replace(/[^\w가-힣]+/g, '')}`;
+    window.WV_xlsx(rows, '판정 대장', base);
   };
 
   const inp = { padding: '6px 8px', border: '1px solid #d5dce6', borderRadius: 6, fontSize: 13, width: '100%', boxSizing: 'border-box' };
@@ -252,7 +261,7 @@ const MsdsJudgePanel = ({ components, setComponents, judgeRes, judging, runJudge
       <div style={{ display: 'flex', gap: 8, margin: '10px 0', flexWrap: 'wrap' }}>
         <button className="btn btn-ghost btn-sm" onClick={addRow}>+ 성분 추가</button>
         <button className="btn btn-primary" onClick={() => runJudge()} disabled={judging || !components.length}>{judging ? '판정 중…' : '판정하기'}</button>
-        {judgeRes && <button className="btn btn-ghost btn-sm" onClick={exportCsv}>📥 판정 대장 CSV</button>}
+        {judgeRes && <button className="btn btn-ghost btn-sm" onClick={exportLedgerXlsx}><Icon name="download" size={13} /> 판정 대장 엑셀 내려받기</button>}
       </div>
     </div>
   );
