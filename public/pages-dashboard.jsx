@@ -399,11 +399,15 @@ const Dashboard = ({ role, currentUser, onNav }) => {
                   {hqSites.length > 0 && (
                     <div className="dash-hq-sites">
                       {hqSites.slice(0, 4).map(s => (
-                        <span key={s.id} className="dash-hq-site-chip">{s.사업장명 || s.name}</span>
+                        <button key={s.id} className="dash-hq-site-chip" title="이행사항 제출현황 보기"
+                          onClick={() => onNav({ name: "submissions", site: s.사업장명 || s.name })}>
+                          {s.사업장명 || s.name}
+                        </button>
                       ))}
-                      {hqSites.length > 4 && <span className="dash-hq-site-chip more">+{hqSites.length - 4}</span>}
-                      {hqAllIds && hqAllIds.length > hqSites.length &&
-                        <span className="dash-hq-site-chip" style={{ opacity: .7 }}>우리 팀 {hqSites.length}곳 표시</span>}
+                      <button className="dash-hq-site-chip more" title="이행사항 제출현황 전체 보기"
+                        onClick={() => onNav({ name: "submissions" })}>
+                        전체 보기{hqCount > 4 ? ` (${hqCount}곳)` : ""} →
+                      </button>
                     </div>
                   )}
                 </div>
@@ -412,40 +416,6 @@ const Dashboard = ({ role, currentUser, onNav }) => {
           </div>
         </>
       )}
-
-      {/* 팀장: 우리 팀 사업장 이행률 — 본부 박스 아래에 한 줄씩 간단히 */}
-      {isManager && accessibleSites.length > 0 && (() => {
-        const list = accessibleSites;
-        const shown = allTeamSites ? list : list.slice(0, 8);
-        return (
-          <>
-            <SectionHd
-              title="📋 우리 팀 사업장 이행률"
-              sub={`내 담당과 팀원 담당 사업장 ${list.length}곳 · 사업장을 누르면 제출현황으로 갑니다`}
-            />
-            <div className="card dash-ts">
-              {shown.map(s2 => {
-                const r = siteRate(s2.id);
-                const rate = r.total > 0 ? Math.round((r.done / r.total) * 100) : 0;
-                const color = rate >= 80 ? "#10b981" : rate >= 40 ? "#f59e0b" : "#ef4444";
-                return (
-                  <button key={s2.id} className="dash-ts-row"
-                    onClick={() => onNav({ name: "submissions", site: s2.사업장명 || s2.name })}>
-                    <span className="dash-ts-nm">{s2.사업장명 || s2.name}</span>
-                    <span className="dash-ts-bar"><i style={{ width: `${rate}%`, background: color }} /></span>
-                    <span className="dash-ts-pct" style={{ color }}>{rate}%</span>
-                  </button>
-                );
-              })}
-              {list.length > 8 && (
-                <button className="dash-ts-more" onClick={() => setAllTeamSites(v => !v)}>
-                  {allTeamSites ? "접기" : `나머지 ${list.length - 8}곳 더 보기`}
-                </button>
-              )}
-            </div>
-          </>
-        );
-      })()}
 
       {/* staff/현장대리인: 내 담당 사업장 카드 (각각 진행률)
           담당 사업장이 없는 지원부서(IT·마케팅 등) 팀원에게는 '담당 사업장을 요청하세요' 안내가
@@ -674,6 +644,7 @@ const Dashboard = ({ role, currentUser, onNav }) => {
         .dash-ts-more { width: 100%; padding: 9px; background: none; border: 0; border-top: 1px solid var(--line);
           color: var(--primary); font-size: 12.5px; font-weight: 700; cursor: pointer; }
         @media (max-width: 620px) { .dash-ts-row { grid-template-columns: minmax(0,1fr) 70px 40px; gap: 8px; } }
+        .dash-hq-site-chip { cursor: pointer; font-family: inherit; }
         .dash-hq-site-chip {
           font-size: 10.5px; padding: 2px 7px; border-radius: 4px;
           background: var(--bg-sunk); color: var(--fg-2); border: 1px solid var(--line-2);
