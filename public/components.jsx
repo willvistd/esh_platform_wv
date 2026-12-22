@@ -91,6 +91,7 @@ window.WV_TOPNAV_CHILDREN = {
     { id: "industrial-accident", label: "산업재해현황" },
     { id: "tool-org-chart", label: "안전보건 조직도" },
     { id: "supervisors", label: "관리감독자 선임현황" },
+    { id: "team-sites", label: "우리 팀 담당 사업장 지정" },
     { id: "manage-sites", label: "사업장 정보 관리" },
   ],
   "grp-sd": [
@@ -477,6 +478,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, onUpdateProfile, ca
     "legal-search": (allowNew("legal-search", allow("legal-checker")) && vis("legal-search")) && { id: "legal-search", label: lbl("legal-search", "법령 검색"), go: () => onNav({ name: "legal-checker", tab: "search" }), on: route.name === "legal-checker" && route.tab === "search" },
     "legal-ai": (allowNew("legal-ai", allow("legal-checker")) && vis("legal-ai")) && { id: "legal-ai", label: lbl("legal-ai", "AI에게 질문하기"), go: () => onNav({ name: "legal-checker", tab: "ai" }), on: route.name === "legal-checker" && route.tab === "ai" },
     "legal-qa": (role === "admin" && allowNew("legal-qa", allow("legal-checker")) && vis("legal-qa")) && { id: "legal-qa", label: lbl("legal-qa", "질의회시 DB"), go: () => onNav({ name: "legal-checker", tab: "qa" }), on: route.name === "legal-checker" && route.tab === "qa" },
+    "team-sites": (["admin", "safety", "ceo", "hs_chief", "manager", "team"].includes(role) && allowNew("team-sites", true) && vis("team-sites")) && { id: "team-sites", label: lbl("team-sites", "우리 팀 담당 사업장 지정"), go: () => onNav({ name: "team-sites" }), on: on("team-sites") },
     "tool-org-chart": (allow("tool-org-chart") && vis("tool-org-chart")) && { id: "tool-org-chart", label: lbl("tool-org-chart", "안전보건 조직도"), go: () => onNav({ name: "tool-org-chart" }), on: on("tool-org-chart") },
     "supervisors": (allowNew("supervisors", true) && vis("supervisors")) && { id: "supervisors", label: lbl("supervisors", "관리감독자 선임현황"), go: () => onNav({ name: "supervisors" }), on: on("supervisors") },
     "industrial-accident": (allowNew("industrial-accident", ["admin", "ceo", "hs_chief", "safety"].includes(role)) && vis("industrial-accident")) && { id: "industrial-accident", label: lbl("industrial-accident", "산업재해현황"), go: () => onNav({ name: "industrial-accident" }), on: on("industrial-accident") },

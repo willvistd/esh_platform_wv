@@ -1155,6 +1155,7 @@ const ROUTE_JSX = (() => {
   add("pages-inspection", ["field-inspection"]);
   add("pages-worker-survey", ["tool-worker-survey"]);
   add("pages-supervisors", ["supervisors"]);
+  add("pages-team-sites", ["team-sites"]);
   add("pages-site-budget", ["site-budget"]);
   add("pages-law-check", ["law-check"]);
   add("pages-drill-report", ["drill-report"]);
@@ -1853,6 +1854,8 @@ function App() {
           <SdIntroView onNav={onNav} />
         ) : route.name === "sd-hazard" ? (
           <SdHazardGuideView onNav={onNav} />
+        ) : route.name === "team-sites" ? (
+          <TeamSitesView onNav={onNav} currentUser={currentUser} />
         ) : route.name === "supervisors" ? (
           <SupervisorsView onNav={onNav} currentUser={currentUser} />
         ) : route.name === "site-budget" ? (

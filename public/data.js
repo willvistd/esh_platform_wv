@@ -59,6 +59,7 @@ window.WV_DATA = (() => {
     { id: "industrial-accident", name: "산업재해현황",       group: "사업장관리" },
     { id: "tool-org-chart",      name: "안전보건 조직도",    group: "사업장관리" },
     { id: "supervisors",         name: "관리감독자 선임현황", group: "사업장관리" },
+    { id: "team-sites",          name: "우리 팀 담당 사업장 지정", group: "사업장관리" },
     { id: "manage-sites",        name: "사업장 정보 관리",   group: "사업장관리" },
     { id: "sd-intro",            name: "중대재해처벌법이란?", group: "중대재해처벌법 대응" },
     { id: "serious-disaster",    name: "중대재해처벌법 대응 서류", group: "중대재해처벌법 대응" },
