@@ -285,12 +285,19 @@ window.WV_SUB = {
   // 저장된 설정(배열) 있으면 그것, 없으면 기본 목록.
   //   단, 저장된 설정에 아직 없는 '신규 고정 기능'(코드에 추가된 카탈로그)은 뒤에 자동 추가 →
   //   새 기능 배포 후에도 하위메뉴에서 사라지지 않도록 함.
+  //   ⚠ 단, **사용자가 손으로 지운 기능은 다시 붙이지 않는다**(설정의 예약 키 __removedTools 에 기록).
+  //     예전에는 지워도 다음 로드에 되살아나서, 소유자가 "지운 게 자꾸 다시 생긴다"고 하신 원인 중 하나였다.
+  removedToolsFor: (cfg, catId) => {
+    const r = cfg && cfg.__removedTools;
+    return new Set(Array.isArray(r && r[catId]) ? r[catId] : []);
+  },
   listFor: (c, cfg) => {
     const stored = Array.isArray(cfg && cfg[c.id]) ? cfg[c.id] : null;
     if (!stored) return window.WV_SUB.defaultList(c);
     const haveKeys = new Set(stored.filter((x) => x.kind === "tool").map((x) => x.toolKey));
+    const removed = window.WV_SUB.removedToolsFor(cfg, c.id);
     const missing = window.WV_SUB.toolsForCat(c)
-      .filter((t) => !haveKeys.has(t.key))
+      .filter((t) => !haveKeys.has(t.key) && !removed.has(t.key))
       .map((t) => ({ uid: t.key, kind: "tool", toolKey: t.key, label: t.defaultLabel, enabled: true }));
     return missing.length ? [...stored, ...missing] : stored;
   },

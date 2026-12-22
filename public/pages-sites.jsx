@@ -300,7 +300,7 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
             </button>
           )}
           {!userIsSiteAgent && canManageHQ(role) && (
-            <button className="btn btn-secondary" onClick={() => setBulkOpen(true)} title="엑셀/CSV 파일로 여러 사업장을 한 번에 등록">
+            <button className="btn btn-secondary" onClick={() => setBulkOpen(true)} title="엑셀 파일로 여러 사업장을 한 번에 등록">
               <Icon name="upload" size={14} /> 엑셀 일괄 등록
             </button>
           )}
@@ -1462,7 +1462,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
           {!result && (
             <>
               <div style={{ fontSize: 13, color: "var(--fg-2)", marginBottom: 10, lineHeight: 1.6 }}>
-                <b>.xlsx</b> 또는 <b>.csv</b> 파일을 올리면 첫 시트를 읽어 미리보기 후 등록합니다.<br />
+                <b>엑셀 파일</b>을 올리면 첫 시트를 읽어 미리보기 후 등록합니다.<br />
                 인식 컬럼: <span className="mono" style={{ fontSize: 11 }}>ID · 사업장명 · 담당자 · 본부 · 구분 · 계약형태 · 업무내용 · 주소 · 관리번호 · 개시번호 · 개시일자 · 시작일 · 상태</span><br />
                 <span style={{ color: "var(--fg-3)" }}>※ 맨 위 제목 줄이나 '사업장명(지점명)'처럼 괄호가 붙은 머리글도 자동 인식합니다. <b>ID가 있으면 그 사업장을 정확히 갱신</b>(중복·삭제 없음). 이미 있는 사업장명은 자동으로 건너뜁니다.</span>
               </div>

@@ -48,6 +48,9 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
   const [compliance, setCompliance] = React.useState(COMPLIANCE_MOCK);   // 매트릭스 데이터
   const [showSubmitModal, setShowSubmitModal] = React.useState(false);
   const [matrixHQFilter, setMatrixHQFilter] = React.useState("전체");
+  // 매트릭스 검색·필터를 여기서 들고 있어야 「엑셀 내려받기」가 화면과 같은 조건으로 받는다(소유자 요청)
+  const [matrixQ, setMatrixQ] = React.useState("");
+  const [matrixOnlyMissing, setMatrixOnlyMissing] = React.useState(false);
   const [autoMap, setAutoMap] = React.useState({});   // 위험성평가 · 교육일지 · MSDS 자동 연동 결과
   React.useEffect(() => {
     const qp = quarterParts(period); if (!qp) return;
@@ -237,8 +240,17 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
 
   // 이행사항 제출현황 엑셀 내려받기 — 지금 보고 있는 분기의 사업장 × 이행항목 표를 그대로 받는다
   const exportMatrix = () => {
-    const list = accessibleSites.filter(st =>
-      matrixHQFilter === "전체" || String(st.hqId) === String(matrixHQFilter));
+    // 화면에 보이는 것과 똑같이 거른다: 분기 · 본부 · 사업장 검색 · 미제출 있는 곳만
+    const hqF = isCrossHQ ? matrixHQFilter : "전체";
+    const q = matrixQ.trim().toLowerCase();
+    const list = accessibleSites
+      .filter(st => hqF === "전체" || String(st.hqId) === String(hqF))
+      .filter(st => !q || String(st.사업장명 || "").toLowerCase().includes(q))
+      .filter(st => !matrixOnlyMissing || COMPLIANCE_ITEMS.some(it => {
+        const c = complianceAll[`${st.id}__${it.key}`];
+        const stt = (c && c.status) || "missing";
+        return stt !== "submitted" && stt !== "na";
+      }));
     const rows = list.map(site => {
       const hq = hqs.find(h => String(h.id) === String(site.hqId));
       const row = { "사업장": site.사업장명 || "", "본부": (hq && (hq.name || hq.code)) || "" };
@@ -269,7 +281,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <div style={{ width: 150 }} title="조회할 분기 선택"><KSelect value={period} onChange={setPeriod} options={periodOptions()} /></div>
           <button className="btn btn-secondary" onClick={exportMatrix}
-            title="지금 보고 계신 분기의 사업장별 이행 현황을 엑셀 파일로 받습니다">
+            title="화면에 보이는 그대로 받습니다(분기, 본부, 사업장 검색, 미제출 있는 곳만 반영)">
             <Icon name="download" size={14} /> 엑셀 내려받기
           </button>
           {/* 핵심 액션: 새 제출하기 (직접 올리는 항목이 있을 때만) */}
@@ -349,6 +361,8 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
         hqs={accessibleHQs}
         compliance={complianceAll}
         hqFilter={isCrossHQ ? matrixHQFilter : "전체"}
+        mq={matrixQ} setMq={setMatrixQ}
+        onlyMissing={matrixOnlyMissing} setOnlyMissing={setMatrixOnlyMissing}
         onCellClick={(site, item, cellData) => {
           // 자동 연동 항목(위험성평가·교육일지·MSDS·반기 대응훈련 보고서)은 해당 화면에서 작성·확인
           if (item.auto) { onNav({ ...(item.go || { name: "drill-report" }), back: { name: "submissions" }, backLabel: "이행사항 제출현황" }); return; }
@@ -787,9 +801,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
 };
 
 // ─── 사업장 × 이행항목 매트릭스
-const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick }) => {
-  const [mq, setMq] = React.useState("");
-  const [onlyMissing, setOnlyMissing] = React.useState(false);
+const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick, mq, setMq, onlyMissing, setOnlyMissing }) => {
   // 본부 표기 순서 = 상단 드롭다운(hqs 순서, CRM 먼저)과 동일하게 본문도 정렬(소유자 요청)
   const hqRank = new Map((hqs || []).map((h, i) => [String(h.id), i]));
   const filteredSites = sites
@@ -1304,7 +1316,21 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   // 관리자 카테고리 편집 화면에도 신규 고정 기능이 항상 보이게 함 (사이드바 listFor와 동일 규칙)
   const subListFor = (c) => window.WV_SUB.listFor(c, subCfg);
   const subDirty = React.useRef(false);
-  const setSubList = (catId, newList) => { setSubMsg(""); subDirty.current = true; setSubCfg((p) => ({ ...p, [catId]: newList })); };
+  const setSubList = (catId, newList) => {
+    setSubMsg(""); subDirty.current = true;
+    setSubCfg((p) => {
+      // 지운 고정 기능은 '지움 표시'에 적어 둔다 → 다음에 화면을 열 때 자동으로 다시 붙지 않음.
+      //   카테고리 이름까지 넘겨야 이름으로 매칭되는 기능(안전보건표지 등)도 제대로 비교된다
+      const catObjForCmp = (cats || []).find(x => x.id === catId) || { id: catId, name: "" };
+      const before = window.WV_SUB.listFor(catObjForCmp, p);
+      const keyOf = (arr) => new Set((arr || []).filter(x => x.kind === "tool").map(x => x.toolKey));
+      const was = keyOf(before), now = keyOf(newList);
+      const rm = new Set(Array.isArray(p.__removedTools && p.__removedTools[catId]) ? p.__removedTools[catId] : []);
+      was.forEach(k => { if (!now.has(k)) rm.add(k); });   // 지운 것 기록
+      now.forEach(k => rm.delete(k));                       // 다시 넣은 것은 기록에서 뺌
+      return { ...p, [catId]: newList, __removedTools: { ...(p.__removedTools || {}), [catId]: [...rm] } };
+    });
+  };
   const saveSubs = async () => {
     setSubSaving(true); setSubMsg("");
     try {
@@ -2279,6 +2305,8 @@ const ManageUsersView = ({ currentUser }) => {
   const markDirty = (id) => setDirty(d => ({ ...d, [id]: true }));
   const setRole = (id, role) => { setUsers(us => us.map(u => u.id === id ? { ...u, role } : u)); markDirty(id); };
   const setStatus = (id, status) => { setUsers(us => us.map(u => u.id === id ? { ...u, status } : u)); markDirty(id); };
+  // 팀 칸: 목록에서 바로 고치고 「변경사항 저장」으로 한꺼번에 올린다(한 명씩 편집 창을 열지 않아도 됨)
+  const setTeam = (id, team) => { setUsers(us => us.map(u => u.id === id ? { ...u, team } : u)); markDirty(id); };
   const dirtyIds = Object.keys(dirty);
   const saveAll = async () => {
     setSavingAll(true);
@@ -2290,6 +2318,9 @@ const ManageUsersView = ({ currentUser }) => {
         const r = await window.WV_API.updateUser(u.id, {
           name: u.name, email: u.email, dept: u.dept, team: u.team || "", role: u.role, status: u.status,
           position: u.position, hqId: u.hqId, siteIds: u.siteIds,
+          // ⚠ extraHqIds(겸임 본부 · 전사 열람 '*')를 빼면 서버가 빈 값으로 덮어써서
+          //   소유자가 확정한 임원 열람 범위가 저장 한 번에 지워진다. 반드시 함께 보낼 것.
+          extraHqIds: u.extraHqIds || "",
         });
         if (!r || r.error) fails.push((u.name || u.email) + ": " + ((r && r.error) || "저장 실패"));
       } catch (e) { fails.push((u.name || u.email) + ": 서버 연결 실패"); }
@@ -2438,7 +2469,7 @@ const ManageUsersView = ({ currentUser }) => {
               <div>부서 / 소속</div>
               <div>아이디</div>
               <div>최근 접속</div>
-              <div>유효기간</div>
+              <div>팀</div>
               <div>상태</div>
               <div>권한</div>
               <div></div>
@@ -2467,7 +2498,11 @@ const ManageUsersView = ({ currentUser }) => {
                   </div>
                   <div className="mono" style={{ fontSize: 11.5, color: "var(--fg-3)" }}>{u.email}</div>
                   <div className="meta">{fmtDateTime(u.lastLoginAt)}{u.lastLoginIp && <div className="mono" style={{ fontSize: 10.5, color: "var(--fg-4)", marginTop: 1 }}>IP {u.lastLoginIp}</div>}</div>
-                  <div><span className="meta">-</span></div>
+                  <div onClick={e => e.stopPropagation()}>
+                    <input className="field-input" style={{ padding: "6px 8px", fontSize: 13 }}
+                      value={u.team || ""} placeholder="예: 운영3팀"
+                      onChange={e => setTeam(u.id, e.target.value)} />
+                  </div>
                   <div>
                     {u.status === "active"   && <span className="chip chip-success"><span className="chip-dot" /> 활성</span>}
                     {u.status === "dormant"  && <span className="chip chip-warning"><span className="chip-dot" /> 휴면</span>}
@@ -2817,10 +2852,9 @@ const ManageUsersView = ({ currentUser }) => {
           font-size: 13px;
         }
         @media (max-width: 1400px) {
-          /* 좁은 화면: 아이디(3)·유효기간(5)만 숨기고 '최근 접속'(4)은 유지 */
-          .acct-hd, .acct-row { grid-template-columns: 160px 1fr 130px 84px 100px 44px; }
-          .acct-row > div:nth-child(3), .acct-hd > div:nth-child(3),
-          .acct-row > div:nth-child(5), .acct-hd > div:nth-child(5) { display: none; }
+          /* 좁은 화면: 아이디(3)만 숨긴다. 팀(5)은 팀장 권한을 좌우하므로 노트북에서도 입력할 수 있어야 함 */
+          .acct-hd, .acct-row { grid-template-columns: 150px 1fr 84px 96px 92px 100px 44px; }
+          .acct-row > div:nth-child(3), .acct-hd > div:nth-child(3) { display: none; }
         }
         .acct-hd {
           background: var(--bg-sunk); color: var(--fg-4);

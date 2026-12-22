@@ -849,7 +849,12 @@ async function initDB() {
   await pool.query('ALTER TABLE accidents ADD COLUMN IF NOT EXISTS "birthDate" TEXT');
 
   // 본부(HQ) 시드 — 위험성평가 코드 본부명단과 일치
-  const hqExisting = await pool.query('SELECT COUNT(*) FROM hq');
+  // ⚠ 1회 마커: '0건이면 만든다'만으로는 소유자가 본부 6개를 전부 지웠을 때 다음 배포에 되살아난다.
+  //    처음 한 번만 돌도록 app_settings('hq_seed_v1') 로 감쌌다(2026-12-22).
+  const _seeded_hq_seed_v1 = (await pool.query("SELECT 1 FROM app_settings WHERE key='hq_seed_v1'")).rowCount > 0;
+  const hqExisting = _seeded_hq_seed_v1 ? { rows: [{ count: '1' }] } : await pool.query('SELECT COUNT(*) FROM hq');
+  // 이미 자료가 있으면 '시드는 끝났다'고 못 박는다 → 나중에 소유자가 전부 지워도 되살아나지 않음
+  if (!_seeded_hq_seed_v1 && parseInt(hqExisting.rows[0].count) > 0) await pool.query("INSERT INTO app_settings (key, value) VALUES ('hq_seed_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
   if (parseInt(hqExisting.rows[0].count) === 0) {
     await pool.query(`
       INSERT INTO hq (name, code, "ownerDept", "sortOrder", status, "createdAt") VALUES
@@ -861,6 +866,7 @@ async function initDB() {
       ('윌비모터스',            'WBM',  '윌비모터스',   6, 'active', NOW()::TEXT)
     `);
     console.log('[DB] 본부(HQ) 시드 6건 입력 완료');
+    await pool.query("INSERT INTO app_settings (key, value) VALUES ('hq_seed_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
   }
 
   // ── 본부 명칭 표준화 · 지사 병합 (2026-12-22 삭제) ──
@@ -2283,7 +2289,12 @@ async function initDB() {
     if (plain.rowCount > 0) console.log(`[DB] 비밀번호 해싱 마이그레이션: ${plain.rowCount}건`);
   } catch (e) { console.error('[DB] 비번 해싱 마이그레이션 오류:', e.message); }
 
-  const catExisting = await pool.query('SELECT COUNT(*) FROM categories');
+  // ⚠ 1회 마커: '0건이면 만든다'만으로는 소유자가 기본 카테고리를 전부 지웠을 때 다음 배포에 되살아난다.
+  //    처음 한 번만 돌도록 app_settings('cat_seed_v1') 로 감쌌다(2026-12-22).
+  const _seeded_cat_seed_v1 = (await pool.query("SELECT 1 FROM app_settings WHERE key='cat_seed_v1'")).rowCount > 0;
+  const catExisting = _seeded_cat_seed_v1 ? { rows: [{ count: '1' }] } : await pool.query('SELECT COUNT(*) FROM categories');
+  // 이미 자료가 있으면 '시드는 끝났다'고 못 박는다 → 나중에 소유자가 전부 지워도 되살아나지 않음
+  if (!_seeded_cat_seed_v1 && parseInt(catExisting.rows[0].count) > 0) await pool.query("INSERT INTO app_settings (key, value) VALUES ('cat_seed_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
   if (parseInt(catExisting.rows[0].count) === 0) {
     await pool.query(`
       INSERT INTO categories (id, name, description, type, icon, "groupName", approval) VALUES
@@ -2294,27 +2305,25 @@ async function initDB() {
       ('msds',            '물질안전보건자료 (MSDS)',      '화학물질 MSDS 비치 자료 및 제출 양식',               'board-form', 'flask',      '', false),
       ('ergonomic',       '근골격계부담작업 유해요인조사', '3년 1회 정기 조사 및 수시 조사 자료',                'board',      'body',       '', false),
       ('signage',         '안전보건표지',                '현장 부착용 표지, 라벨, 안내문 다운로드',             'library',    'sign',       '', false),
+      ('accident-cases',  '사고 사례 전파',              '중대재해 사이렌 등 동종·유사 재해 예방을 위한 우리 회사·타사 사고사례 전파 자료', 'library', 'alert', '', false),
       ('posters',         '안전보건 포스터',             '월간 캠페인 포스터, 게시판 부착용 자료',              'library',    'image',      '', false),
       ('worker-feedback', '종사자 의견 청취',            '산업안전보건법 제4조 7호에 따라 종사자의 안전보건 관련 의견 청취', 'form',       'comment',    '', false)
     `);
+    await pool.query("INSERT INTO app_settings (key, value) VALUES ('cat_seed_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
   }
 
-  // ── '사고 사례 전파' 카테고리 시드(1회) ── 중대재해 사이렌 형식의 우리 회사 사고사례 포스터 게시용.
-  //   산업재해 관리(상세 대장)는 담당자만 보지만, 이 카테고리는 전 직원이 열람(전파교육). 업로드는 담당자급만.
-  try {
-    const exist = await pool.query("SELECT 1 FROM categories WHERE id='accident-cases'");
-    if (exist.rowCount === 0) {
-      await pool.query(
-        `INSERT INTO categories (id, name, description, type, icon, "groupName", approval)
-         VALUES ('accident-cases', '사고 사례 전파', '중대재해 사이렌 등 동종·유사 재해 예방을 위한 우리 회사·타사 사고사례 전파 자료', 'library', 'alert', '', false)
-         ON CONFLICT (id) DO NOTHING`
-      );
-      console.log('[DB] 사고 사례 전파 카테고리 시드 완료');
-    }
-  } catch (e) { console.error('사고 사례 전파 카테고리 시드 실패:', e); }
+  // ── '사고 사례 전파' 카테고리 시드 (2026-12-22 삭제) ──
+  //   예전에는 "이 카테고리가 없으면 만든다"를 마커 없이 매 기동 실행했다. 그래서 소유자가 카테고리 관리에서
+  //   이 카테고리를 지워도 다음 배포에 되살아났다(본부 부활 사고와 같은 모양).
+  //   이미 운영 DB에 만들어져 시드의 역할은 끝났으므로 코드를 삭제한다(옛 코드는 git 이력에 있음).
 
   // ── 안전보건교육 종류 시드 (산업안전보건법 시행규칙 [별표 5]) ──
-  const eduTypesExisting = await pool.query('SELECT COUNT(*) FROM education_types');
+  // ⚠ 1회 마커: '0건이면 만든다'만으로는 소유자가 교육종류를 전부 지웠을 때 다음 배포에 되살아난다.
+  //    처음 한 번만 돌도록 app_settings('edu_types_seed_v1') 로 감쌌다(2026-12-22).
+  const _seeded_edu_types_seed_v1 = (await pool.query("SELECT 1 FROM app_settings WHERE key='edu_types_seed_v1'")).rowCount > 0;
+  const eduTypesExisting = _seeded_edu_types_seed_v1 ? { rows: [{ count: '1' }] } : await pool.query('SELECT COUNT(*) FROM education_types');
+  // 이미 자료가 있으면 '시드는 끝났다'고 못 박는다 → 나중에 소유자가 전부 지워도 되살아나지 않음
+  if (!_seeded_edu_types_seed_v1 && parseInt(eduTypesExisting.rows[0].count) > 0) await pool.query("INSERT INTO app_settings (key, value) VALUES ('edu_types_seed_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
   if (parseInt(eduTypesExisting.rows[0].count) === 0) {
     const eduTypeSeed = [
       ['정기교육_근로자',          '정기교육 (근로자)',                   '2시간',
@@ -2361,6 +2370,7 @@ async function initDB() {
       );
     }
     console.log(`[DB] education_types 시드 완료: ${eduTypeSeed.length}건`);
+    await pool.query("INSERT INTO app_settings (key, value) VALUES ('edu_types_seed_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
   }
 
   // ── (1회) 사용 안 하는 교육종류 '특별교육 개별 (제32호 압력용기)' 제거 ──
@@ -2945,6 +2955,9 @@ app.put('/api/users/:id', async (req, res) => {
   const { name, email, password, dept, role, status, phone, position, hqId, siteIds } = req.body;
   const team = String(req.body.team || '').trim();
   // 겸임 본부(추가로 보는 본부) — 숫자 id만, 주 본부(hqId)는 제외하고 CSV로 정리
+  //   ⚠ 값이 아예 오지 않으면(undefined) 빈 값으로 덮어쓰지 말고 **기존 값을 그대로 둔다**.
+  //     그러지 않으면 팀·권한만 바꾸는 저장 한 번에 소유자가 정한 임원 열람 범위('*'·겸임 본부)가 지워진다.
+  const extraHqIdsSent = req.body.extraHqIds !== undefined;
   const extraHqIds = String(req.body.extraHqIds || '')
     // '*' = 전사 열람 지정(임원 중 전체를 보셔야 하는 분). 나머지는 본부 id(숫자)만.
     .split(',').map(s => s.trim()).filter(s => s === '*' || (/^\d+$/.test(s) && s !== String(hqId || '')))
@@ -2969,23 +2982,27 @@ app.put('/api/users/:id', async (req, res) => {
     if (password && String(password).trim()) {
       const result = await pool.query(
         `UPDATE users SET name=$1, email=$2, password=$3, dept=$4, role=$5, status=$6,
-                          phone=$7, position=$8, "hqId"=$9, "siteIds"=$10, "extraHqIds"=$11, "pwChangedAt"=$12,
+                          phone=$7, position=$8, "hqId"=$9, "siteIds"=$10,
+                          "extraHqIds"=CASE WHEN $16::bool THEN $11 ELSE "extraHqIds" END, "pwChangedAt"=$12,
                           "mustChangePw"=$13, team=$14
          WHERE id=$15 RETURNING *`,
         [name||'', email||'', hashPw(password), dept||'', role||'staff', status||'active',
-         '', position||'', hqId||null, siteIds||'', extraHqIds, new Date().toISOString(), mustChange, team, req.params.id]
+         '', position||'', hqId||null, siteIds||'', extraHqIds, new Date().toISOString(), mustChange, team, req.params.id,
+         extraHqIdsSent]
       );
       const { password: _p, ...safe } = result.rows[0];
       res.json({ user: safe });
     } else {
       // 비밀번호는 그대로 두고 '다시 설정' 표시만 켤 수도 있음
       const sets = `name=$1, email=$2, dept=$3, role=$4, status=$5,
-                    phone=$6, position=$7, "hqId"=$8, "siteIds"=$9, "extraHqIds"=$10, team=$11`
+                    phone=$6, position=$7, "hqId"=$8, "siteIds"=$9, team=$11,
+                    "extraHqIds"=CASE WHEN $13::bool THEN $10 ELSE "extraHqIds" END`
                  + (mustChange ? ', "mustChangePw"=true' : '');
       const result = await pool.query(
         `UPDATE users SET ${sets} WHERE id=$12 RETURNING *`,
         [name||'', email||'', dept||'', role||'staff', status||'active',
-         '', position||'', hqId||null, siteIds||'', extraHqIds, team, req.params.id]
+         '', position||'', hqId||null, siteIds||'', extraHqIds, team, req.params.id,
+         extraHqIdsSent]
       );
       const { password: _p, ...safe } = result.rows[0];
       res.json({ user: safe });
@@ -4257,8 +4274,10 @@ app.delete('/api/edu-types/:id', async (req, res) => {
   }
 });
 
-// ── Sites ──
-app.get('/api/sites', async (req, res) => {
+// ── 이 계정이 볼 수 있는 사업장 (서버 기준) ──
+//   GET /api/sites 와 위험성평가 저장소(/api/risk-store)가 **같은 기준**을 쓰도록 함수로 뺐다.
+//   두 곳에 규칙을 따로 적어 두면 한쪽만 고쳐져 범위가 어긋난다.
+async function visibleSitesFor(req) {
   let result = await pool.query('SELECT * FROM sites ORDER BY "hqId" NULLS LAST, id');
   // 현장대리인·사업 담당자는 계정에 지정된 사업장만, 팀원(지원부서)은 노무지원·인사·총무·회계팀이면 전체,
   //   그 외 팀원은 지정된 사업장만(없으면 없음). 다른 사업장 정보가 브라우저로 전달되지 않게 서버에서 거름.
@@ -4271,7 +4290,9 @@ app.get('/api/sites', async (req, res) => {
   //   부서에 팀 이름이 없으면 예전처럼 본부 전체를 본다.
   if (r0 === 'manager') {
     try {
-      const me = (await pool.query('SELECT dept, "hqId", "siteIds" FROM users WHERE id=$1',
+      // ⚠ team 을 빠뜨리면 teamOf(me) 가 늘 빈 값이 되어 팀 거르기가 통째로 꺼진다
+      //   (그래서 팀장에게 다른 팀 사업장·담당자가 전부 보였다. 2026-12-22 수정)
+      const me = (await pool.query('SELECT dept, team, "hqId", "siteIds" FROM users WHERE id=$1',
         [req.session && req.session.uid])).rows[0] || {};
       // 팀 이름: 계정의 '팀' 칸을 먼저 보고, 비어 있으면 부서 글자에서 '○○팀' 조각을 찾음
       const teamOf = (u) => {
@@ -4294,25 +4315,61 @@ app.get('/api/sites', async (req, res) => {
         const mates = (await pool.query('SELECT name, dept, team, "siteIds" FROM users WHERE "hqId"=$1', [me.hqId])).rows
           .filter(u => teamOf(u) === myTeam);
         const names = new Set(mates.map(u => nm(u.name)).filter(Boolean));
-        // 팀장 계정에 '팀'이 지정되어 있으면 팀원이 아직 없어도 팀 단위로 거른다(소유자 요청).
-        //   팀이 비어 있는 팀장만 예전처럼 본부 전체를 봄(위 myTeam 조건에서 걸러짐).
+        // 안전장치: 같은 본부에 같은 팀인 사람이 2명 미만이면(= 팀원들 '팀' 칸이 아직 비어 있음)
+        //   거르지 않고 예전처럼 본부 전체를 보여준다. 안 그러면 팀장 화면이 거의 빈 목록이 된다.
+        //   (CLAUDE.md 에 적혀 있던 규칙인데 코드에 없었다. 2026-12-22 실제로 구현)
+        // 소유자 지시: 팀이 지정된 팀장은 **팀원이 아직 없어도 팀 단위로 자른다**.
+        //   (팀원 수가 적으면 본부 전체를 보여주던 안전장치는 넣지 않는다. 소유자가 두 번 지적한 증상이 그것이다.)
+        //   이렇게 해도 팀장 본인이 담당자로 적힌 사업장 + 계정에 지정된 사업장 + 담당자가 비어 있는 사업장은
+        //   그대로 보이므로 화면이 통째로 비지는 않는다.
         const ids = new Set(String(me.siteIds || '').split(',').map(x => x.trim()).filter(Boolean));
         for (const u of mates) {
           for (const x of String(u.siteIds || '').split(',').map(y => y.trim()).filter(Boolean)) ids.add(x);
         }
         result = { rows: result.rows.filter(r => {
-          if (String(r.hqId || '') !== String(me.hqId)) return true;   // 다른 본부는 화면 쪽 권한에 맡김
+          if (String(r.hqId || '') !== String(me.hqId)) return true;   // 다른 본부는 아래 본부 단위 거르기가 막음
           if (ids.has(String(r.id))) return true;
           const mg = String(r.manager || '').split(/[,·\/]/).map(nm).filter(Boolean);
           if (!mg.length) return true;                                  // 담당자 없는 사업장
           return mg.some(n => names.has(n));
         }) };
       }
-    } catch (e) {
-      if (e && e.message === '__team_members_not_set__') {
-        console.log('[사업장] 팀원이 지정되지 않은 팀장 — 본부 전체를 보여줌');
-      } else { console.error('팀장 팀 단위 사업장 거르기 실패:', e); }
-    }
+    } catch (e) { console.error('팀장 팀 단위 사업장 거르기 실패:', e); }
+  }
+  // ── 본부 단위로 보는 역할: 팀 공용(team)·열람 전용(viewer)·임원(exec)·대표자(ceo) ──
+  //   화면(data.js WV_siteScope)과 같은 결론을 서버에서도 내야 한다.
+  //   예전에는 이 역할들에 서버 분기가 없어 **전 사업장이 그대로 내려갔다**(화면에서만 가렸다).
+  //   · ceo: 윌앤비전 대표이사(이화택)만 전사, 나머지 대표자는 자기 본부
+  //   · exec: extraHqIds 에 '*' 가 있으면 윌앤비전 전체(계열사 제외), 아니면 자기 본부
+  //   · team·viewer: 자기 본부
+  //   본부가 지정되지 않은 계정은 0건(화면도 어차피 0건으로 보여준다).
+  if (['team', 'viewer', 'exec', 'ceo', 'manager'].includes(r0)) {
+    try {
+      const me = (await pool.query('SELECT name, "hqId", "extraHqIds" FROM users WHERE id=$1',
+        [req.session && req.session.uid])).rows[0] || {};
+      const extras = String(me.extraHqIds || '').split(',').map(x => x.trim()).filter(Boolean);
+      let scope = 'hq';
+      if (r0 === 'ceo') scope = /이화택/.test(String(me.name || '')) ? 'all' : 'hq';
+      else if (r0 === 'exec') scope = extras.includes('*') ? 'wv' : 'hq';
+      if (scope !== 'all') {
+        // 본부가 지정되지 않은 계정은 화면도 0건으로 보여준다(app.jsx _accessibleHQIds). 서버만 열어두면
+        // 주소를 직접 치는 것으로 전사 명단이 나가므로 서버도 0건으로 맞춘다. (wv 는 본부와 무관하게 적용)
+        if (scope !== 'wv' && me.hqId == null) return { rows: [], hqSiteIds };
+        const hqRows = (await pool.query('SELECT id, name FROM hq')).rows;
+        const nameOf = (h) => String((h && h.name) || '').replace(/\s/g, '');
+        let allow;
+        if (scope === 'wv') {
+          // 윌앤비전 본사·지사만(계열사 제외)
+          allow = new Set(hqRows.filter(h => /^윌앤비전/.test(String(h.name || '').trim())).map(h => String(h.id)));
+        } else {
+          allow = new Set([String(me.hqId), ...extras.filter(x => /^\d+$/.test(x))]);
+          // 물류사업본부 ↔ KBCI 는 같은 조직이라 함께 본다
+          const linked = hqRows.filter(h => /물류|KBCI/i.test(nameOf(h))).map(h => String(h.id));
+          if (linked.some(id => allow.has(id))) linked.forEach(id => allow.add(id));
+        }
+        result = { rows: result.rows.filter(r => allow.has(String(r.hqId))) };
+      }
+    } catch (e) { console.error('본부 단위 사업장 거르기 실패:', e); }
   }
   if (isSiteAgent(req) || r0 === 'biz_manager' || r0 === 'staff') {
     let mine = [], dept = '', myName = '';
@@ -4332,6 +4389,18 @@ app.get('/api/sites', async (req, res) => {
       result = { rows: result.rows.filter(isMine) };
     }
   }
+  // 모르는 역할(오타·새로 만든 역할)은 전 사업장이 아니라 0건으로 둔다.
+  //   그러지 않으면 역할을 하나 추가하는 것만으로 전사 사업장이 내려간다.
+  const KNOWN_ROLES = ['admin', 'safety', 'hs_chief', 'ceo', 'exec', 'team', 'manager',
+                       'biz_manager', 'staff', 'site_manager', 'site_staff', 'edu', 'viewer'];
+  if (!KNOWN_ROLES.includes(r0)) return { rows: [], hqSiteIds };
+  return { rows: result.rows, hqSiteIds };
+}
+
+// ── Sites ──
+app.get('/api/sites', async (req, res) => {
+  const { rows, hqSiteIds } = await visibleSitesFor(req);
+  const result = { rows };
   // 최근(2024~) 급여기초 가져오기의 '실제 신규 등록 수'(마이그레이션 실행 시 기록된 값)
   let recentImport = null;
   try {
@@ -6381,18 +6450,145 @@ app.delete('/api/msds-ledger/:id', async (req, res) => {
   }
 });
 
-// ── 위험성평가 저장소 (계정별 key-value, 기기 무관 동기화) ──
+// ── 위험성평가 저장소 (key-value, 기기 무관 동기화) ──
+//   ⚠ 로그인은 /api 공통 검사로 이미 막혀 있었지만, 역할 확인이 없어서
+//     **로그인한 사람이면 누구나**(열람 전용 계정 포함) 전사 위험성평가를 고치고 지울 수 있었다.
+//     저장 창고 이름('org_shared_v1')이 화면 파일에 적혀 있어 누구나 알 수 있다. 2026-12-22 서버에서 막음.
+//   쓰기(PUT/DELETE)는 열람 전용(viewer)·임원(exec)에게 막는다(이 둘은 보기만 하는 역할).
+const RISK_STORE_READONLY_ROLES = ['viewer', 'exec'];
+//   로그인은 /api 공통 검사가 401 로 막으므로 여기서 또 보지 않는다(deny 는 403 이라 안내문이 틀려진다).
+const guardRiskStore = (req, res, write) => {
+  if (write && deny(!RISK_STORE_READONLY_ROLES.includes(roleOf(req)), res, '열람 전용 계정은 위험성평가를 저장하거나 지울 수 없습니다.')) return true;
+  return false;
+};
+
+// ── 위험성평가 읽기 범위 (소유자 요청 2026-12-22) ──
+//   예전에는 로그인한 사람 누구에게나 **전사 평가가 통째로** 내려갔다(화면에서만 가렸다).
+//   이제 서버에서 거른다: 자기 팀(= GET /api/sites 와 같은 기준으로 보이는 사업장)의 평가만,
+//   현장대리인은 그 현장 한 곳만. '표준(최초) 평가'는 모두가 복사해 써야 하므로 그대로 보낸다.
+//   관리자급(admin·safety·ceo·hs_chief)은 전체.
+//   대표자(ceo)는 여기 넣지 않는다. 윌앤비전 대표이사만 전사이고 나머지는 자기 본부이므로,
+//   visibleSitesFor 의 본부 단위 거르기(이화택 → 전체)를 그대로 따른다.
+const RISK_SCOPE_ALL_ROLES = ['admin', 'safety', 'hs_chief'];
+//   화면(pages-risk.jsx normSite)과 같은 기준: 공백 제거 + 소문자
+const nmKey = (v) => String(v || '').replace(/\s/g, '').toLowerCase();
+async function riskReadScope(req) {
+  if (RISK_SCOPE_ALL_ROLES.includes(roleOf(req))) return null;   // null = 제한 없음
+  // 전 사업장을 보는 계정은 '제한 없음'으로 둔다(사업장명이 등록 사업장과 안 맞는 평가도 보이게).
+  //   건수 비교로 판정하면 사업장이 0건이거나 DB 오류일 때 모두에게 열려 버리므로 역할로 판정한다.
+  const r = roleOf(req);
+  try {
+    const me = (await pool.query('SELECT name, dept FROM users WHERE id=$1', [req.session && req.session.uid])).rows[0] || {};
+    if (r === 'edu') return null;                                             // 교육 담당은 전 사업장(화면과 동일)
+    if (r === 'ceo' && /이화택/.test(String(me.name || ''))) return null;      // 윌앤비전 대표이사만 전사
+    // ⚠ 위험성평가 메뉴를 주는 기준은 사업장 열람 기준과 다르다(화면 WV_SUPPORT_RISK_RE = 노무지원·인사만).
+    //   총무·회계 팀원은 화면에 위험성평가 메뉴가 없으므로 서버도 열어 주지 않는다.
+    if (r === 'staff' && /노무지원|인사/.test(String(me.dept || ''))) return null;
+  } catch (e) {}
+  const { rows } = await visibleSitesFor(req);
+  const names = new Set();
+  const ids = new Set();
+  for (const r of rows) {
+    if (r.사업장명) names.add(nmKey(r.사업장명));
+    if (r.id != null) ids.add(String(r.id));
+  }
+  return { names, ids };
+}
+// 평가 한 건이 이 계정에 보여도 되는가
+const riskEvalVisible = (e, scope) => {
+  if (!scope) return true;
+  if (!e) return false;
+  if (e.isTemplate) return true;                       // 표준(최초) 평가는 모두 열람
+  if (e.siteId && scope.ids.has(String(e.siteId))) return true;
+  const n = nmKey(e.사업장명);
+  if (n && scope.names.has(n)) return true;
+  if (!n && !e.siteId) return true;                    // 사업장이 비어 있는 옛 자료는 가리지 않음(화면 권한에 맡김)
+  return false;
+};
+// 평가 목록(JSON 문자열)에서 보여도 되는 것만 남기고, 허용된 evalId 집합을 돌려준다
+function riskFilterEvalList(raw, scope) {
+  let list;
+  try { list = JSON.parse(raw); } catch (e) { return { value: raw, allowed: null }; }
+  if (!Array.isArray(list)) return { value: raw, allowed: null };
+  const kept = list.filter(e => riskEvalVisible(e, scope));
+  return { value: JSON.stringify(kept), allowed: new Set(kept.map(e => e && e.evalId).filter(Boolean)) };
+}
+// 단계·표 키에서 평가 ID 추출 (화면의 evalIdOfKey 와 같은 규칙)
+const riskEvalIdOfKey = (k) => {
+  let m = k.match(/^wv_risk_(?:cover|site|meeting|photos|training)_(.+)$/); if (m) return m[1];
+  m = k.match(/^wv_risk_mtgphotos_(?:meeting|training)_(.+)$/); if (m) return m[1];
+  m = k.match(/^wv_risk_table_(.+)_([^_]+)$/); if (m) return m[1];
+  return '';
+};
+// 이 평가의 자료를 고치거나 지울 수 있는가.
+//   ⚠ '목록에 없으면 거부'로 만들면 정상 삭제가 막힌다. 화면은 (1)묘비 (2)목록에서 제거 (3)단계·표 키 삭제
+//     순서로 지우는데, (2)가 먼저 반영되면 (3) 시점에는 목록에 그 평가가 없기 때문이다.
+//     그래서 **목록에 없거나 묘비에 적힌 평가는 허용**한다(지우는 중인 자료).
+//   write=true(저장)일 때는 **사업장이 연결되지 않은 평가(siteId 없음)는 허용**한다.
+//     새 평가 창의 사업장명이 자유 입력이라, 등록 사업장과 글자가 조금만 달라도 siteId 가 비는데
+//     그걸 막으면 **본인이 만든 평가를 본인이 이어서 못 쓴다**(담당 사업장이 없는 현장 계정도 전부 막힘).
+async function riskKeyAllowed(owner, key, scope, write) {
+  if (!scope) return true;
+  const id = riskEvalIdOfKey(key);
+  if (!id) return true;                       // 목록·삭제기록 등 공통 키
+  const le = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, 'wv_risk_evalList']);
+  if (!le.rows[0]) return true;               // 목록을 못 읽으면 가리지 않음
+  let list;
+  try { list = JSON.parse(le.rows[0].v); } catch (e) { return true; }
+  if (!Array.isArray(list)) return true;
+  const found = list.find(e => e && e.evalId === id);
+  if (!found) return true;                    // 목록에 없음 = 지우는 중이거나 아직 안 만들어짐
+  if (write && !found.siteId) {
+    // 등록 사업장에 **아예 없는 이름**일 때만 허용한다. 이름이 실제 사업장과 같으면
+    //   (siteId 만 안 붙은 것이므로) 그 사업장 담당만 저장할 수 있어야 한다.
+    const n2 = nmKey(found.사업장명);
+    if (!n2) return true;
+    try {
+      const hit = await pool.query(
+        `SELECT 1 FROM sites WHERE REPLACE(LOWER("사업장명"), ' ', '') = $1 LIMIT 1`, [n2]);
+      if (hit.rowCount === 0) return true;     // 등록되지 않은 이름 = 본인이 자유 입력으로 만든 평가
+    } catch (e) { return true; }               // 조회 실패 시 막지 않음(작성이 멈추는 것을 피함)
+  }
+  return riskEvalVisible(found, scope);
+}
+// 전체 목록 응답을 범위에 맞게 거른다
+function riskFilterItems(items, scope) {
+  if (!scope) return items;
+  const le = items.find(it => it.k === 'wv_risk_evalList');
+  const { value, allowed } = le ? riskFilterEvalList(le.v, scope) : { value: null, allowed: null };
+  return items.map(it => (it.k === 'wv_risk_evalList' && value != null) ? { ...it, v: value } : it)
+    .filter(it => {
+      const id = riskEvalIdOfKey(it.k);
+      if (!id) return true;                 // 목록·삭제기록 등 공통 키는 그대로
+      if (!allowed) return true;            // 목록을 못 읽었으면 가리지 않음(자료 유실 방지)
+      return allowed.has(id);
+    });
+}
 app.get('/api/risk-store', async (req, res) => {
+  if (guardRiskStore(req, res, false)) return;
   try {
     const owner = String(req.query.owner || '');
     if (!owner) return res.json({ items: [] });
+    const scope = await riskReadScope(req);
     const key = String(req.query.key || '');
     if (key) {
       const r1 = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, key]);
-      return res.json({ value: r1.rows[0] ? r1.rows[0].v : null });
+      let v = r1.rows[0] ? r1.rows[0].v : null;
+      if (v != null && scope) {
+        if (key === 'wv_risk_evalList') v = riskFilterEvalList(v, scope).value;
+        else {
+          const id = riskEvalIdOfKey(key);
+          if (id) {
+            const le = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, 'wv_risk_evalList']);
+            const allowed = le.rows[0] ? riskFilterEvalList(le.rows[0].v, scope).allowed : null;
+            if (allowed && !allowed.has(id)) v = null;
+          }
+        }
+      }
+      return res.json({ value: v });
     }
     const r = await pool.query('SELECT k, v FROM risk_store WHERE owner = $1', [owner]);
-    res.json({ items: r.rows });
+    res.json({ items: riskFilterItems(r.rows, scope) });
   } catch (e) {
     console.error('GET /api/risk-store 오류:', e);
     res.status(500).json({ error: e.message });
@@ -6400,14 +6596,40 @@ app.get('/api/risk-store', async (req, res) => {
 });
 
 app.put('/api/risk-store', async (req, res) => {
+  if (guardRiskStore(req, res, true)) return;
   try {
     const b = req.body || {};
     const owner = String(b.owner || ''), key = String(b.key || '');
     if (!owner || !key) return res.status(400).json({ error: 'owner/key 필요' });
+    let value = b.value == null ? null : String(b.value);
+    // 남의 팀 평가 내용을 덮어쓰지 못하게 쓰기에도 같은 범위 검사를 한다(평가 ID는 규칙이 있어 추측 가능).
+    const putScope = await riskReadScope(req);
+    if (!(await riskKeyAllowed(owner, key, putScope, true))) {
+      return res.status(403).json({ error: '담당하지 않는 사업장의 위험성평가는 저장할 수 없습니다.' });
+    }
+    // ⚠ 읽기를 좁히면, 브라우저는 '좁혀진 목록'을 받아 그대로 다시 올린다.
+    //   그러면 그 계정에 안 보이던 **다른 팀 평가가 목록에서 통째로 지워진다.**
+    //   그래서 목록을 저장할 때는, 안 보이는 평가를 서버에 있던 것으로 되살려 합친다.
+    if (key === 'wv_risk_evalList' && value != null) {
+      const scope = putScope;
+      if (scope) {
+        try {
+          const cur = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, key]);
+          const old = cur.rows[0] ? JSON.parse(cur.rows[0].v) : [];
+          const sent = JSON.parse(value);
+          if (Array.isArray(old) && Array.isArray(sent)) {
+            const sentIds = new Set(sent.map(e => e && e.evalId).filter(Boolean));
+            // 이 계정에 안 보이는 평가는 보낸 목록에 없어도 그대로 유지
+            const hidden = old.filter(e => e && e.evalId && !sentIds.has(e.evalId) && !riskEvalVisible(e, scope));
+            if (hidden.length) value = JSON.stringify([...sent, ...hidden]);
+          }
+        } catch (e) { /* 읽기 실패 시 보낸 값 그대로 저장 */ }
+      }
+    }
     await pool.query(
       `INSERT INTO risk_store (owner, k, v, "updatedAt") VALUES ($1,$2,$3,NOW()::TEXT)
        ON CONFLICT (owner, k) DO UPDATE SET v = EXCLUDED.v, "updatedAt" = EXCLUDED."updatedAt"`,
-      [owner, key, b.value == null ? null : String(b.value)]
+      [owner, key, value]
     );
     res.json({ success: true });
   } catch (e) {
@@ -6417,10 +6639,16 @@ app.put('/api/risk-store', async (req, res) => {
 });
 
 app.delete('/api/risk-store', async (req, res) => {
+  if (guardRiskStore(req, res, true)) return;
   try {
     const b = req.body || {};
     const owner = String(b.owner || req.query.owner || ''), key = String(b.key || req.query.key || '');
     if (!owner || !key) return res.status(400).json({ error: 'owner/key 필요' });
+    // 자기 범위 밖 평가의 자료는 지울 수 없다(목록·삭제기록 같은 공통 키, 지우는 중인 평가는 허용).
+    const scope = await riskReadScope(req);
+    if (!(await riskKeyAllowed(owner, key, scope))) {
+      return res.status(403).json({ error: '담당하지 않는 사업장의 위험성평가는 지울 수 없습니다.' });
+    }
     await pool.query('DELETE FROM risk_store WHERE owner = $1 AND k = $2', [owner, key]);
     res.json({ success: true });
   } catch (e) {

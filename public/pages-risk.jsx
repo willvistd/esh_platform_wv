@@ -151,9 +151,41 @@ const getEvalList = () => riskLoad(RISK_EVAL_LIST_KEY) || [];
 const saveEvalList = (list) => riskSave(RISK_EVAL_LIST_KEY, list);
 
 // 삭제 묘비(tombstone): 삭제한 평가 ID를 기록 → 복구/동기화에서 영구 제외(삭제한 건 다시 안 뜨게)
+// ── 삭제 기록(묘비)과 되살림 기록 ──
+//   ⚠ 예전에는 묘비가 '지운 평가 ID 목록'이라, 여러 기기가 합쳐질 때 **합집합**이 되어
+//     한 기기에서 다시 만든 평가를, 옛 묘비가 남아 있는 다른 기기가 로그인하는 순간 **또 통째로 지웠다**.
+//     그래서 지운 시각·되살린 시각을 함께 적고, **더 나중 것이 이긴다**.
+//   저장 형태: { "<evalId>": "<ISO 시각>" } (옛 배열 형태도 읽을 수 있게 변환)
 const RISK_DELETED_KEY = "wv_risk_deletedEvals";
-const getDeletedEvals = () => { const a = riskLoad(RISK_DELETED_KEY); return Array.isArray(a) ? a : []; };
-const addDeletedEval = (evalId) => { const a = getDeletedEvals(); if (!a.includes(evalId)) { a.push(evalId); riskSave(RISK_DELETED_KEY, a); } };
+const RISK_UNDELETED_KEY = "wv_risk_undeletedEvals";
+const asStampMap = (v) => {
+  if (Array.isArray(v)) { const m = {}; v.forEach(id => { if (id) m[String(id)] = "1970-01-01T00:00:00.000Z"; }); return m; }
+  return (v && typeof v === "object") ? v : {};
+};
+// 시각 → 숫자. 값이 없거나 읽히지 않으면 '아주 먼 과거'로 본다.
+//   ⚠ Date.parse(0) 은 1970년이 아니라 **2000-01-01** 로 읽힌다("0" 을 연도로 해석).
+//     그래서 Date.parse(x || 0) 로 쓰면 옛 기록(1970)이 빈 값(2000)에게 져서 삭제 기록이 통째로 무효가 된다.
+const stampMs = (v) => { const t = Date.parse(v); return Number.isNaN(t) ? -Infinity : t; };
+const getDeletedMap = () => asStampMap(riskLoad(RISK_DELETED_KEY));
+const getUndeletedMap = () => asStampMap(riskLoad(RISK_UNDELETED_KEY));
+// 실제로 '지워진 것'으로 볼 평가 = 지운 시각이 되살린 시각보다 나중인 것
+const getDeletedEvals = () => {
+  const del = getDeletedMap(), und = getUndeletedMap();
+  return Object.keys(del).filter(id => stampMs(del[id]) > stampMs(und[id]));
+};
+const addDeletedEval = (evalId) => {
+  const m = getDeletedMap();
+  m[evalId] = new Date().toISOString();
+  riskSave(RISK_DELETED_KEY, m);
+};
+// 같은 사업장·같은 해 평가를 다시 만들면 묘비를 풀어야 한다.
+//   평가 ID가 종류+본부+사업장명+연도로 만들어져 **지웠던 것과 똑같은 ID** 가 나오기 때문.
+//   풀지 않으면 새로 작성한 내용이 새로고침 때 묘비에 걸려 통째로 지워진다(소유자가 겪은 '작성한 게 사라짐').
+const undeleteEval = (evalId) => {
+  const m = getUndeletedMap();
+  m[evalId] = new Date().toISOString();
+  riskSave(RISK_UNDELETED_KEY, m);
+};
 
 // 평가 ID 생성: initial/regular는 본부(+사업장)+연도, occasional은 본부(+사업장)+날짜
 // 사업장명이 있으면 충돌 방지를 위해 ID에 포함
@@ -167,6 +199,7 @@ const generateEvalId = (type, company, year, date, 사업장명) => {
 // 새 평가 등록 + 컨텍스트 설정
 const addEvaluation = ({ type, company, year, date, 사유, 사업장명, siteId }) => {
   const evalId = generateEvalId(type, company, year, date, 사업장명);
+  undeleteEval(evalId);   // 지웠던 것과 같은 ID면 묘비에서 빼야 새 내용이 안 지워짐
   const ctx = { evalId, type, company, year, date, 사유: 사유 || "", 사업장명: 사업장명 || "", siteId: siteId || "", createdAt: new Date().toISOString() };
   const list = getEvalList();
   if (!list.find(e => e.evalId === evalId)) list.push(ctx);
@@ -184,7 +217,15 @@ const getEvalSiteName = (evalContext) => {
 };
 
 // 평가 삭제 + 관련 모든 STEP 데이터 삭제
+//   ⚠ 순서가 중요하다. 예전에는 (1)목록에서 제거 → (2)단계자료 삭제 → (3)묘비 등록 순이었는데,
+//     (1)이 'wv-risk-changed' 이벤트를 쏘고 목록 화면이 그때 reconstructOrphanEvals() 를 돌려
+//     "목록에 없는데 단계자료는 남아 있는 평가"로 보고 **방금 지운 평가를 즉시 되살렸다**(묘비는 아직 없음).
+//     그래서 묘비를 맨 먼저 찍고, 삭제가 끝날 때까지 복구를 멈춘다.
+let RISK_DELETING = 0;   // 0보다 크면 복구 로직이 돌지 않음
 const deleteEvaluation = (evalId) => {
+  RISK_DELETING++;
+  try {
+  addDeletedEval(evalId);               // (0) 묘비 먼저
   const list = getEvalList().filter(e => e.evalId !== evalId);
   saveEvalList(list);
   // 관련 키 모두 제거 (서버 동기화 포함)
@@ -199,8 +240,11 @@ const deleteEvaluation = (evalId) => {
   Object.values(RISK_COMPANIES).flat().forEach(tt => {
     riskRemove(`wv_risk_table_${evalId}_${tt}`);
   });
-  // 삭제 묘비 등록: 복구/동기화에서 이 평가를 다시 만들지 않도록
-  addDeletedEval(evalId);
+  } finally {
+    RISK_DELETING--;
+    // 삭제가 완전히 끝난 뒤에 한 번만 화면을 갱신시킨다
+    try { window.dispatchEvent(new CustomEvent("wv-risk-changed", { detail: "deleted:" + evalId })); } catch (e) {}
+  }
 };
 
 // 평가 복제 (작년 데이터 → 새 평가로 복사)
@@ -258,6 +302,7 @@ const createInitialFromTemplate = (template, siteName, siteId) => {
   const year = 2026;
   const date = GEN_FIX_DATE;
   const evalId = generateEvalId("initial", company, year, date, siteName);
+  undeleteEval(evalId);   // 지웠던 것과 같은 ID면 묘비에서 빼기
   const newCtx = { evalId, type: "initial", company, year, date, 사유: "", 사업장명: siteName, siteId: siteId || "", genLocked: true, createdAt: new Date().toISOString() };
   const list = getEvalList();
   if (!list.find(e => e.evalId === evalId)) { list.push(newCtx); saveEvalList(list); }
@@ -308,6 +353,7 @@ const parseEvalId = (evalId) => {
 };
 // 목록에 없는 '고아' 평가를 재구성해 목록에 추가(추가된 개수 반환)
 const reconstructOrphanEvals = () => {
+  if (RISK_DELETING > 0) return 0;   // 삭제가 진행 중이면 되살리지 않는다
   try {
     const list = getEvalList();
     const have = new Set(list.map(e => e.evalId));
@@ -4308,16 +4354,43 @@ try { const _u = JSON.parse(localStorage.getItem("wv_user") || "null"); RISK_USE
 window.__setRiskOwner = (id) => { RISK_USER_ID = id != null ? String(id) : ""; };  // 공유 오너 고정, 레거시 id만 기록
 // 서버 동기화 대상 키 판별 (evalContext=현재 선택 상태는 기기별 로컬 유지 → 공유 제외)
 const isSyncedRiskKey = (k) => !!k && (
-  k === "wv_risk_evalList" || k === "wv_risk_pending_approvals" || k === "wv_risk_deletedEvals" ||
+  k === "wv_risk_evalList" || k === "wv_risk_pending_approvals" ||
+  k === "wv_risk_deletedEvals" || k === "wv_risk_undeletedEvals" ||
   /^wv_risk_(cover|site|meeting|photos|training|mtgphotos)_/.test(k) || /^wv_risk_table_/.test(k)
 );
+// 저장이 실패했는데 아무 말도 안 하면, 사용자는 '저장됐겠지' 하고 떠났다가 자료가 없어진 줄 안다.
+//   그래서 실패하면 화면 아래에 한국어로 알린다(같은 말이 반복해서 쌓이지 않게 한 번만).
+let RISK_SAVE_WARNED = 0;
+const riskWarnSaveFailed = (why) => {
+  const now = Date.now();
+  // '열람 전용'은 계속 알려야 한다(연달아 저장하면 두 번째부터 경고가 사라지면 안 됨)
+  if (why !== "readonly" && now - RISK_SAVE_WARNED < 20000) return;   // 그 밖 사유는 20초에 한 번만
+  RISK_SAVE_WARNED = now;
+  try { window.dispatchEvent(new CustomEvent("wv-risk-save-failed", { detail: why || "" })); } catch (e) {}
+};
 const riskPushServer = (key, value) => {
   if (!RISK_OWNER || !isSyncedRiskKey(key)) return;
-  try { fetch("/api/risk-store", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: RISK_OWNER, key, value }) }).catch(() => {}); } catch (e) {}
+  try {
+    fetch("/api/risk-store", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: RISK_OWNER, key, value }) })
+      .then(r => { if (!r.ok) riskWarnSaveFailed(r.status === 401 ? "login" : r.status === 403 ? "readonly" : "server"); })
+      .catch(() => riskWarnSaveFailed("network"));
+  } catch (e) { riskWarnSaveFailed("network"); }
+};
+// 보기 전용 계정(열람 전용·임원)은 서버 저장이 막혀 있다.
+//   ⚠ 로컬에만 저장되면 그 브라우저에서는 저장된 것처럼 보이지만 아무도 못 본다.
+//     그래서 저장을 **아예 하지 않고 중단**한다. 중단해야 뒤따르는 '저장 완료' 표시도 뜨지 않는다.
+const RISK_READONLY_ROLES = ["viewer", "exec"];
+const riskIsReadOnly = () => {
+  try { const u = JSON.parse(localStorage.getItem("wv_user") || "null"); return !!u && RISK_READONLY_ROLES.includes(u.role); }
+  catch (e) { return false; }
 };
 const riskSave = (key, data) => {
+  if (riskIsReadOnly()) {
+    try { window.alert("이 계정은 보기 전용입니다. 위험성평가는 저장할 수 없습니다.\n작성 권한이 있는 계정으로 로그인해 주세요."); } catch (e) {}
+    throw new Error("보기 전용 계정이라 저장하지 않았습니다.");
+  }
   const json = JSON.stringify(data);
-  try { localStorage.setItem(key, json); } catch(e) {}
+  try { localStorage.setItem(key, json); } catch (e) { riskWarnSaveFailed("full"); }
   riskPushServer(key, json);
   try { window.dispatchEvent(new CustomEvent("wv-risk-changed", { detail: key })); } catch (e) {}
 };
@@ -4404,7 +4477,10 @@ window.__hydrateRiskStore = async (userId) => {
     // ⚠️ 자료 유실 방지(안전장치): 로컬을 '지우고 서버로 교체'하지 않는다.
     //    서버(merged)와 로컬을 합쳐, 어느 한쪽에만 있어도 보존한다.
     //    - evalList: evalId 합집합(양쪽 모두 보존, 중복은 필드 병합)
-    //    - 그 외 단계/표: 저장시각(_savedAt)이 더 최신인 쪽 우선, 판단 불가면 서버 우선
+    //    - 그 외 단계/표: 서버 우선.
+    //      (아래 savedAtOf 는 _savedAt 이 "오후 2:55" 같은 현지 시각 글자라 Date.parse 가 늘 실패해
+    //       양쪽 0 이 되므로, 사실상 '서버 우선'으로만 동작한다. 시각 비교를 살리려면 _savedAt 을
+    //       ISO 형식으로 바꾸는 작업이 먼저다. 지금 고치면 승자가 통째로 바뀌어 위험해 그대로 둔다.)
     //    로컬에만 있는 자료는 서버로 올려 다른 기기에서도 보이게 한다.
     const savedAtOf = (v) => { try { const o = JSON.parse(v); return (o && o._savedAt) ? (Date.parse(o._savedAt) || 0) : 0; } catch { return 0; } };
     const localMap = {};
@@ -4419,15 +4495,22 @@ window.__hydrateRiskStore = async (userId) => {
         const m = new Map();
         [...parseList(lv), ...parseList(sv)].forEach(e => { if (e && e.evalId) m.set(e.evalId, { ...(m.get(e.evalId) || {}), ...e }); });
         finalMap[k] = JSON.stringify([...m.values()]);
-      } else if (k === "wv_risk_deletedEvals") {
-        // 삭제목록은 양쪽을 합집합(한 곳에서 지운 건 모든 곳에서 유지)
-        finalMap[k] = JSON.stringify([...new Set([...parseList(lv), ...parseList(sv)])]);
+      } else if (k === "wv_risk_deletedEvals" || k === "wv_risk_undeletedEvals") {
+        // 삭제·되살림 기록은 ID별로 **더 나중 시각**을 남긴다(옛 배열 형태도 변환).
+        //   단순 합집합으로 합치면, 옛 기기의 오래된 삭제 기록이 새로 만든 평가를 다시 지워 버린다.
+        const toMap = (raw) => { try { const o = JSON.parse(raw); return Array.isArray(o) ? Object.fromEntries(o.filter(Boolean).map(id => [String(id), "1970-01-01T00:00:00.000Z"])) : (o && typeof o === "object" ? o : {}); } catch { return {}; } };
+        const a = toMap(lv), b = toMap(sv), out = { ...a };
+        Object.keys(b).forEach(id => { if (!out[id] || stampMs(b[id]) > stampMs(out[id])) out[id] = b[id]; });
+        finalMap[k] = JSON.stringify(out);
       } else {
         finalMap[k] = (savedAtOf(lv) > savedAtOf(sv)) ? lv : sv;
       }
     });
     // 삭제 묘비 적용: 삭제된 평가는 목록에서 빼고, 그 단계/표 키도 정리(삭제한 건 새로고침해도 안 뜸)
-    const deletedSet = new Set(parseList(finalMap["wv_risk_deletedEvals"]));
+    //   '지운 시각 > 되살린 시각' 인 것만 진짜 삭제로 본다
+    const stampMap = (raw) => { try { const o = JSON.parse(raw); return Array.isArray(o) ? Object.fromEntries(o.filter(Boolean).map(id => [String(id), "1970-01-01T00:00:00.000Z"])) : (o && typeof o === "object" ? o : {}); } catch { return {}; } };
+    const delM = stampMap(finalMap["wv_risk_deletedEvals"]), undM = stampMap(finalMap["wv_risk_undeletedEvals"]);
+    const deletedSet = new Set(Object.keys(delM).filter(id => stampMs(delM[id]) > stampMs(undM[id])));
     const evalIdOfKey = (k) => {
       let m = k.match(/^wv_risk_(?:cover|site|meeting|photos|training)_(.+)$/); if (m) return m[1];
       m = k.match(/^wv_risk_mtgphotos_(?:meeting|training)_(.+)$/); if (m) return m[1];
@@ -4991,6 +5074,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     const year = src.year || new Date().getFullYear();
     const date = src.date || new Date().toISOString().slice(0, 10);
     const newEvalId = generateEvalId("initial", src.company, year, date, siteName);
+    undeleteEval(newEvalId);   // 지웠던 것과 같은 ID면 묘비에서 빼기
     const list = getEvalList();
     let ctx = list.find(x => x.evalId === newEvalId);
     const msg = ctx ? "같은 사업장의 최초 평가가 이미 있습니다. 내용을 덮어쓰고 표준으로 지정할까요?"
@@ -5001,7 +5085,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     saveEvalList(list);
     cloneEvaluation(src.evalId, { evalId: newEvalId, company: src.company });
     refreshList();
-    try { window.alert("최초 표준으로 복사했습니다. 위쪽 '최초'에서 ⭐표준으로 보입니다."); } catch (e) {}
+    try { window.alert("최초 표준으로 복사했습니다. 위쪽 '최초'에서 표준으로 보입니다."); } catch (e) {}
   };
   const openGenModal = () => {
     setGenSiteName(mySiteName || "");
@@ -9365,6 +9449,45 @@ const RiskHazardTypesView = ({ onNav }) => (
     </div>
   </div>
 );
+
+// ── 저장 실패 안내 띠 ──
+//   화면마다 따로 만들지 않고, 저장 실패 신호(wv-risk-save-failed)를 받아 화면 아래에 한 줄 띄운다.
+//   "저장이 안 됐다"는 사실을 숨기지 않기 위한 것(예전에는 전부 조용히 무시했다).
+(function () {
+  if (window.__riskSaveWarnReady) return;
+  window.__riskSaveWarnReady = true;
+  // 인쇄(PDF 저장)에는 이 띠가 찍히면 안 된다
+  try {
+    const st = document.createElement("style");
+    st.textContent = "@media print { #wv-risk-save-warn { display: none !important; } }";
+    document.head.appendChild(st);
+  } catch (e) {}
+  const TEXT = {
+    network: "지금 인터넷이 끊겨 저장이 서버에 올라가지 않았습니다. 화면을 닫지 마시고 잠시 뒤 다시 저장해 주세요.",
+    server: "서버에 저장하지 못했습니다. 잠시 뒤 다시 저장해 주세요. 계속 안 되면 알려 주세요.",
+    login: "로그인이 풀려 저장되지 않았습니다. 새 창에서 다시 로그인한 뒤 저장해 주세요.",
+    full: "이 브라우저의 저장 공간이 가득 차 저장하지 못했습니다. 사진 수를 줄이거나 알려 주세요.",
+    readonly: "이 계정은 열람 전용이라 위험성평가를 저장할 수 없습니다. 작성 권한이 있는 계정으로 로그인해 주세요.",
+  };
+  window.addEventListener("wv-risk-save-failed", (e) => {
+    const why = (e && e.detail) || "server";
+    let box = document.getElementById("wv-risk-save-warn");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "wv-risk-save-warn";
+      box.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:9999;max-width:min(560px,calc(100vw - 32px));background:var(--danger);color:#fff;padding:12px 14px;border-radius:10px;box-shadow:var(--shadow-lg, 0 6px 24px rgba(0,0,0,.25));font-size:13px;line-height:1.5;display:flex;gap:10px;align-items:flex-start";
+      const msg = document.createElement("span"); msg.id = "wv-risk-save-warn-msg";
+      const btn = document.createElement("button");
+      btn.textContent = "닫기";
+      btn.style.cssText = "background:rgba(255,255,255,.2);color:#fff;border:0;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px;flex:0 0 auto";
+      btn.onclick = () => box.remove();
+      box.appendChild(msg); box.appendChild(btn);
+      document.body.appendChild(box);
+    }
+    const m = document.getElementById("wv-risk-save-warn-msg");
+    if (m) m.textContent = TEXT[why] || TEXT.server;
+  });
+})();
 
 Object.assign(window, {
   RiskAssessmentView, RiskOverviewView, RiskCoverView, RiskSiteView, RiskMeetingView,
