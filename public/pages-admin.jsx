@@ -1290,6 +1290,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   };
   const [cats, setCats] = React.useState(D.categories);
   const [loading, setLoading] = React.useState(true);
+  const [loadErr, setLoadErr] = React.useState("");
   const [adding, setAdding] = React.useState(false);
   const [editing, setEditing] = React.useState(null);
   const [saving, setSaving] = React.useState(false);
@@ -2203,8 +2204,13 @@ const ManageUsersView = ({ currentUser }) => {
         return (a.name || "").localeCompare(b.name || "", "ko");
       });
       setUsers(filtered);
+      setLoadErr("");
       setLoading(false);
-    }).catch(() => setLoading(false));
+    }).catch((e) => {
+      // '0명'으로 잘못 보여주지 않고 왜 못 불러왔는지 알린다
+      setLoadErr((e && e.message) || "계정 목록을 불러오지 못했습니다.");
+      setLoading(false);
+    });
   }, [role]);
 
   React.useEffect(() => { loadUsers(); }, [loadUsers]);
@@ -2303,6 +2309,19 @@ const ManageUsersView = ({ currentUser }) => {
   if (loading) return (
     <div className="content" style={{ display:"flex", alignItems:"center", justifyContent:"center", height:300 }}>
       <span className="login-spinner" style={{ width:32, height:32 }} /> &nbsp; 계정 목록 불러오는 중...
+    </div>
+  );
+  if (loadErr) return (
+    <div className="content" style={{ maxWidth: 700, textAlign: "center", padding: "60px 20px" }}>
+      <div style={{ fontSize: 34, marginBottom: 10 }}>⏳</div>
+      <h2 style={{ margin: "0 0 8px", fontSize: 18 }}>계정 목록을 불러오지 못했습니다</h2>
+      <p style={{ color: "var(--fg-3)", fontSize: 14, lineHeight: 1.7, margin: "0 0 18px" }}>
+        계정이 사라진 것이 아닙니다. 서버가 깨어나는 중이라 잠시 응답하지 못한 것입니다.<br />
+        아래 버튼을 눌러 다시 불러와 주세요.
+      </p>
+      <button className="btn btn-primary" onClick={() => { setLoadErr(""); setLoading(true); loadUsers(); }}>
+        다시 불러오기
+      </button>
     </div>
   );
 
