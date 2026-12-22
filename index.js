@@ -4344,6 +4344,53 @@ app.get('/api/sites', async (req, res) => {
 // 사업장 저장 시 호출. 해당 site id를:
 //   - assigneeIds에 포함된 user의 siteIds(CSV)에 추가
 //   - 그 외 user의 siteIds에서는 제거 (수정 시 옛 담당자 해제)
+// ── 사업장 '담당자' 이름 → 그 직원 계정의 담당 사업장(siteIds) 자동 연결 ──
+//   사업장 정보에서 담당자 이름을 저장하면, 같은 본부에 같은 이름을 가진 계정에 그 사업장을 붙여준다.
+//   담당자가 바뀌면 전 담당자에게서는 뗀다(이름이 바뀐 경우에만 — 손으로 지정해 둔 다른 사업장은 건드리지 않음).
+//   대상 역할: 사업 담당자·팀원 (이 두 역할만 '지정된 사업장'으로 화면이 정해지기 때문).
+const MGR_LINK_ROLES = ['biz_manager', 'staff'];
+const mgrNorm = (v) => String(v || '').replace(/\s/g, '');
+const mgrNames = (v) => String(v || '').split(/[,·\/]/).map(mgrNorm).filter(Boolean);
+
+async function syncManagerSiteLinks(pairs) {
+  // pairs: [{ id, oldManager, newManager, hqId }]
+  const todo = (pairs || []).filter(p => p && p.id != null &&
+    mgrNames(p.oldManager).join('|') !== mgrNames(p.newManager).join('|'));
+  if (!todo.length) return { added: 0, removed: 0 };
+  const users = (await pool.query(
+    `SELECT id, name, "hqId", "siteIds" FROM users WHERE role = ANY($1::text[])`, [MGR_LINK_ROLES])).rows;
+  if (!users.length) return { added: 0, removed: 0 };
+  // 계정별 현재 사업장 집합
+  const cur = new Map();
+  for (const u of users) {
+    cur.set(u.id, new Set(String(u.siteIds || '').split(',').map(x => x.trim()).filter(Boolean)));
+  }
+  let added = 0, removed = 0;
+  const touched = new Set();
+  for (const p of todo) {
+    const sid = String(p.id);
+    const oldN = mgrNames(p.oldManager), newN = mgrNames(p.newManager);
+    const gone = oldN.filter(n => !newN.includes(n));
+    for (const u of users) {
+      // 본부가 지정된 계정은 같은 본부 사업장만 연결
+      if (p.hqId != null && u.hqId != null && String(u.hqId) !== String(p.hqId)) continue;
+      const n = mgrNorm(u.name);
+      if (!n) continue;
+      const set = cur.get(u.id);
+      if (newN.includes(n)) {
+        if (!set.has(sid)) { set.add(sid); added++; touched.add(u.id); }
+      } else if (gone.includes(n)) {
+        if (set.has(sid)) { set.delete(sid); removed++; touched.add(u.id); }
+      }
+    }
+  }
+  for (const uid of touched) {
+    const list = Array.from(cur.get(uid));
+    await pool.query('UPDATE users SET "siteIds"=$1 WHERE id=$2', [list.join(',') || null, uid]);
+  }
+  return { added, removed, users: touched.size };
+}
+
 async function syncSiteAssignees(siteId, assigneeIds) {
   const sid = String(siteId);
   const wantIds = (assigneeIds || []).map(String);
@@ -4416,6 +4463,9 @@ app.post('/api/sites', async (req, res) => {
     } catch (e) {
       console.error('사업장 자동 연결(siteIds) 실패:', e);
     }
+    // 담당자 이름 → 그 직원 계정에 자동 연결
+    try { await syncManagerSiteLinks([{ id: site.id, oldManager: '', newManager: manager, hqId: site.hqId }]); }
+    catch (e) { console.error('담당자 이름 자동 연결 실패:', e); }
     res.json({ site });
   } catch (e) {
     console.error('POST /api/sites 오류:', e);
@@ -4438,6 +4488,11 @@ app.post('/api/sites/bulk', async (req, res) => {
     if (rows.length > 2000) return res.status(400).json({ error: '한 번에 최대 2000행까지 등록할 수 있습니다.' });
 
     const wvSet = await wvHqIdSet();   // 윌앤비전 본사/지사 hqId 집합(관리번호 자동기입용)
+    // 담당자 자동 연결용 — 일괄 등록 전 담당자 상태를 찍어둔다(끝나고 바뀐 것만 반영)
+    const mgrBefore = new Map();
+    try {
+      for (const row of (await pool.query('SELECT id, manager FROM sites')).rows) mgrBefore.set(String(row.id), row.manager || '');
+    } catch (e) { console.error('담당자 스냅샷 실패:', e); }
     const norm = (v) => String(v == null ? '' : v).replace(/\s+/g, '').toLowerCase();
     // 접미사 차이((주)/(FM)/(도급)/(NN일) 등)로 인한 중복 생성을 막는 관대한 정규화
     const strip = (v) => String(v == null ? '' : v)
@@ -4535,7 +4590,17 @@ app.post('/api/sites/bulk', async (req, res) => {
         errors.push({ row: i + 1, name, reason: e.message });
       }
     }
-    res.json({ total: rows.length, created, updated, skipped, errors, createdNames, openNoIgnored });
+    // 담당자가 바뀐(또는 새로 생긴) 사업장만 직원 계정에 자동 연결
+    let mgrLink = null;
+    try {
+      const pairs = [];
+      for (const row of (await pool.query('SELECT id, manager, "hqId" FROM sites')).rows) {
+        const before = mgrBefore.has(String(row.id)) ? mgrBefore.get(String(row.id)) : '';
+        pairs.push({ id: row.id, oldManager: before, newManager: row.manager || '', hqId: row.hqId });
+      }
+      mgrLink = await syncManagerSiteLinks(pairs);
+    } catch (e) { console.error('일괄 등록 담당자 자동 연결 실패:', e); }
+    res.json({ total: rows.length, created, updated, skipped, errors, createdNames, openNoIgnored, mgrLink });
   } catch (e) {
     console.error('POST /api/sites/bulk 오류:', e);
     res.status(500).json({ error: e.message });
@@ -4595,6 +4660,8 @@ app.put('/api/sites/:id', async (req, res) => {
       finalExpiresAt = (cur.rows[0] && cur.rows[0].expiresAt) || null;
     }
     const mgmtNoFinal = applyDefaultMgmtNo(hqId, mgmtNo, await wvHqIdSet());  // 윌앤비전이면 비어있을 때 자동 기입
+    // 담당자가 바뀌었는지 보려고 수정 전 값을 읽어둠
+    const prevRow = (await pool.query('SELECT manager FROM sites WHERE id=$1', [req.params.id])).rows[0] || {};
     const result = await pool.query(
       `UPDATE sites SET name=$1, region=$2, client=$3, manager=$4, phone=$5, status=$6, "hqId"=$7, address=$8, "expiresAt"=$9,
         "orgType"=$10, "affiliateName"=$11, "mgmtNo"=$12, "openNo"=$13, "workType"=$14, "contractType"=$15, "startAt"=$16, "openDate"=$17
@@ -4605,6 +4672,11 @@ app.put('/api/sites/:id', async (req, res) => {
     if (Array.isArray(assigneeIds)) {
       await syncSiteAssignees(req.params.id, assigneeIds);
     }
+    // 담당자 이름이 바뀌었으면 직원 계정의 담당 사업장도 따라서 바꿈
+    try {
+      const saved = result.rows[0] || {};
+      await syncManagerSiteLinks([{ id: req.params.id, oldManager: prevRow.manager, newManager: manager, hqId: saved.hqId }]);
+    } catch (e) { console.error('담당자 이름 자동 연결 실패:', e); }
     res.json({ site: result.rows[0] });
   } catch (e) {
     console.error('PUT /api/sites 오류:', e);
