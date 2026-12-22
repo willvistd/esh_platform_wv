@@ -2639,6 +2639,35 @@ async function initDB() {
     }
   } catch (e) { console.error('risk_guide kinds 교정 실패:', e); }
 
+  // ── 과태료 타임라인: KBCI를 50명 이상(2027.1.1) 칸으로 이동(1회) — KBCI 상시근로자 50명 이상 ──
+  try {
+    const done = await pool.query("SELECT 1 FROM app_settings WHERE key='risk_guide_kbci_2027_v1'");
+    if (done.rowCount === 0) {
+      const rg = await pool.query("SELECT value FROM app_settings WHERE key='risk_guide'");
+      if (rg.rowCount) {
+        try {
+          const obj = JSON.parse(rg.rows[0].value) || {};
+          if (Array.isArray(obj.timeline) && obj.timeline.length) {
+            // "대상: A·B·C" 에서 이름 목록만 다루는 헬퍼
+            const parse = (s) => { const m = String(s || '').match(/^(대상:\s*)?(.*)$/); return { pre: m[1] || '', names: m[2].split('·').map(x => x.trim()).filter(Boolean) }; };
+            const build = (pre, names) => (pre || '대상: ') + names.join('·');
+            obj.timeline.forEach((t) => {
+              const title = String(t.t || '');
+              if (/50\s*명?\s*이상/.test(title)) {           // 2027.1.1 칸: KBCI 추가
+                const p = parse(t.s); if (!p.names.includes('KBCI')) p.names.push('KBCI'); t.s = build(p.pre, p.names);
+              } else if (/50\s*명?\s*미만/.test(title)) {     // 2028.1.1 칸: KBCI 제거
+                const p = parse(t.s); t.s = build(p.pre, p.names.filter((x) => x !== 'KBCI'));
+              }
+            });
+            await pool.query("UPDATE app_settings SET value=$1 WHERE key='risk_guide'", [JSON.stringify(obj)]);
+            console.log('[DB] risk_guide.timeline KBCI를 2027.1.1(50명 이상)로 이동');
+          }
+        } catch (e2) { console.error('risk_guide timeline 파싱 실패:', e2); }
+      }
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('risk_guide_kbci_2027_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) { console.error('risk_guide timeline 교정 실패:', e); }
+
   // ── 안전보건교육 하위메뉴에 '외국인 기초안전보건교육' 외부 링크 추가(1회) ──
   try {
     const done = await pool.query("SELECT 1 FROM app_settings WHERE key='submenu_training_foreign_v1'");
