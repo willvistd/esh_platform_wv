@@ -13,8 +13,8 @@ const COMPLIANCE_ITEMS = [
 
 // 날짜 표시 유틸 (ISO → 한국식 표기, 로컬시간 기준)
 const _pad2 = (n) => String(n).padStart(2, "0");
-const fmtDate = (v) => { if (!v) return "—"; const d = new Date(v); if (isNaN(d.getTime())) return v; return `${d.getFullYear()}-${_pad2(d.getMonth() + 1)}-${_pad2(d.getDate())}`; };
-const fmtDateTime = (v) => { if (!v) return "—"; const d = new Date(v); if (isNaN(d.getTime())) return v; return `${d.getFullYear()}-${_pad2(d.getMonth() + 1)}-${_pad2(d.getDate())} ${_pad2(d.getHours())}:${_pad2(d.getMinutes())}`; };
+const fmtDate = (v) => { if (!v) return "-"; const d = new Date(v); if (isNaN(d.getTime())) return v; return `${d.getFullYear()}-${_pad2(d.getMonth() + 1)}-${_pad2(d.getDate())}`; };
+const fmtDateTime = (v) => { if (!v) return "-"; const d = new Date(v); if (isNaN(d.getTime())) return v; return `${d.getFullYear()}-${_pad2(d.getMonth() + 1)}-${_pad2(d.getDate())} ${_pad2(d.getHours())}:${_pad2(d.getMinutes())}`; };
 
 // 이행 기간 유틸 — 현재 분기 자동 계산 + 최근 분기 선택 목록
 const quarterNow = () => { const d = new Date(); return `${d.getFullYear()}년 ${Math.ceil((d.getMonth() + 1) / 3)}분기`; };
@@ -73,7 +73,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
           id: s.id,
           status: s.status || "submitted",
           submittedAt: (s.submittedAt || s.createdAt || "").slice(0, 10),
-          submitter: s.submitterName || "—",
+          submitter: s.submitterName || "-",
           file: s.fileName || "",
           fileUrl: s.fileUrl || "",
           note: s.note || "",
@@ -117,7 +117,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
         itemLabel: data.itemLabel,
         period: period,
         submitterUserId: currentUser?.id || null,
-        submitterName: currentUser?.name || "—",
+        submitterName: currentUser?.name || "-",
         fileName: data.fileName || "",
         fileUrl: data.fileUrl || "",
         note: data.note || "",
@@ -179,7 +179,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
     }
     Object.keys(bySite).forEach(k => {
       const d = bySite[k];
-      merged[k] = { status: d.status === "submitted" ? "submitted" : "in-progress", submittedAt: (d.submittedAt || d.updatedAt || "").slice(0, 10), submitter: d.createdByName || "—", auto: true };
+      merged[k] = { status: d.status === "submitted" ? "submitted" : "in-progress", submittedAt: (d.submittedAt || d.updatedAt || "").slice(0, 10), submitter: d.createdByName || "-", auto: true };
     });
     // 위험성평가 · 교육일지 · MSDS: 각 화면 기록에서 자동 반영(직접 올린 파일보다 우선)
     Object.keys(autoMap || {}).forEach(k => {
@@ -235,16 +235,6 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
     );
   }
 
-  const handleApprove = (s) => {
-    if (window.confirm(`[${s.submitter}] ${s.postTitle} 제출을 승인하시겠습니까?`)) {
-      alert("승인되었습니다. (mock — 백엔드 연동 필요)");
-    }
-  };
-  const handleReject = (s) => {
-    const reason = window.prompt(`[${s.submitter}] 제출 반려 사유를 입력해주세요:`);
-    if (reason) alert(`반려되었습니다.\n사유: ${reason} (mock — 백엔드 연동 필요)`);
-  };
-
   return (
     <div className="content" style={{ maxWidth: 1400 }}>
       <div className="content-hd">
@@ -262,12 +252,6 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
             onClick={() => alert("CSV 내보내기 (개발 예정)")}>
             <Icon name="download" size={14} /> CSV 내보내기
           </button>
-          {can.approve && (
-            <button className="btn btn-secondary"
-              onClick={() => alert(`미제출자에게 알림 발송\n대상: ${counts.pending}명 (mock)`)}>
-              <Icon name="bell" size={14} /> 미제출자 알림 발송
-            </button>
-          )}
           {/* 핵심 액션: 새 제출하기 (직접 올리는 항목이 있을 때만) */}
           {COMPLIANCE_ITEMS.some(i => !i.auto) && <button className="btn btn-primary"
             onClick={() => setShowSubmitModal(true)}
@@ -443,7 +427,6 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
           <div>파일</div>
           <div>제출일</div>
           <div>상태</div>
-          <div style={{ textAlign: "right" }}>액션</div>
         </div>
         {subs.length === 0 ? (
           <div className="subs-empty" style={{ borderTop: "1px solid var(--line-2)" }}>
@@ -468,24 +451,9 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
                 {s.reason && <div className="subs-reject-reason">⚠ 반려 사유: {s.reason}</div>}
               </div>
               <div className="meta" style={{ fontSize: 12 }}>{s.submittedAt}</div>
+              {/* 승인·반려·다운로드 버튼은 서버에 저장되는 기능이 없어 삭제함(눌러도 아무 일이 없으면서
+                  '승인되었습니다'라고만 알려 오해를 부름). 실제 승인 기능이 생기면 '액션' 열과 함께 다시 넣을 것. */}
               <div><StatusChip status={s.status} /></div>
-              <div style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
-                {can.approve && s.status === "pending" && (
-                  <>
-                    <button className="btn btn-sm" style={{ background: "var(--success)", color: "#fff" }}
-                      onClick={() => handleApprove(s)}>
-                      <Icon name="check" size={12} /> 승인
-                    </button>
-                    <button className="btn btn-danger btn-sm" onClick={() => handleReject(s)}>
-                      <Icon name="x" size={12} /> 반려
-                    </button>
-                  </>
-                )}
-                <button className="btn btn-ghost btn-sm" title="파일 다운로드"
-                  onClick={() => alert(`${s.file} 다운로드 (mock)`)}>
-                  <Icon name="download" size={12} />
-                </button>
-              </div>
             </div>
           ))
         )}
@@ -617,15 +585,21 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
         /* ── 개별 제출 테이블 ── */
         .sub-list-hd, .sub-list-row {
           display: grid;
-          grid-template-columns: 200px 1.2fr 1.4fr 110px 110px 200px;
+          grid-template-columns: 200px 1.2fr 1.4fr 110px 110px;
           gap: 16px; align-items: center;
           padding: 14px 18px;
           font-size: 13px;
         }
         @media (max-width: 1100px) {
-          .sub-list-hd, .sub-list-row { grid-template-columns: 180px 1fr 100px 180px; }
-          .sub-list-hd > div:nth-child(3), .sub-list-row > div:nth-child(3),
-          .sub-list-hd > div:nth-child(5), .sub-list-row > div:nth-child(5) { display: none; }
+          /* 좁은 화면: '파일' 열만 접고 제출자·자료·제출일·상태는 보이게(상태를 볼 방법이 없어지면 안 됨) */
+          .sub-list-hd, .sub-list-row { grid-template-columns: 150px 1fr 100px 100px; }
+          .sub-list-hd > div:nth-child(3), .sub-list-row > div:nth-child(3) { display: none; }
+        }
+        @media (max-width: 620px) {
+          /* 휴대폰: 자료명 아래로 접고 제출자·자료·상태만(열 폭 합이 화면을 넘지 않게) */
+          .sub-list-hd, .sub-list-row { grid-template-columns: 1fr 86px; gap: 10px; padding: 12px 14px; }
+          .sub-list-hd > div:nth-child(1), .sub-list-row > div:nth-child(1),
+          .sub-list-hd > div:nth-child(4), .sub-list-row > div:nth-child(4) { display: none; }
         }
         .sub-list-hd {
           color: var(--fg-4); font-size: 11px; font-weight: 700;
@@ -865,7 +839,7 @@ const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick }) => 
                       status === "submitted" ? `제출 완료 · ${cell.submitter} · ${cell.submittedAt}${cell.auto ? " · 보고서 화면에서 확인" : ""}`
                       : status === "na" ? "해당 없음 (대상이 아니거나 기록 없음)"
                       : status === "in-progress" ? `진행 중 · ${cell.submitter || ""}`
-                      : (item.auto ? "미제출 — 클릭하면 작성 화면으로 이동" : "미제출 — 클릭하여 제출")
+                      : (item.auto ? "미제출 (클릭하면 작성 화면으로 이동)" : "미제출 (클릭하여 제출)")
                     }>
                     {status === "na" ? <span style={{ color: "var(--fg-4)", fontSize: 13 }}>-</span> : <span style={{ width: 12, height: 12, borderRadius: "50%", display: "inline-block", boxSizing: "border-box",
                       background: status === "submitted" ? "var(--success)" : status === "in-progress" ? "var(--warning)" : "transparent",
@@ -940,7 +914,7 @@ const NewSubmissionModal = ({ sites, hqs, currentUser, preset, onClose, onSubmit
 
     onSubmit({
       itemKey, itemLabel: `${item.label}${item.sub ? ` (${item.sub})` : ""}`,
-      siteId, siteName: site?.사업장명 || "—",
+      siteId, siteName: site?.사업장명 || "-",
       fileName, fileUrl,
       note,
     });
@@ -1139,7 +1113,7 @@ const CategorySubmenuInline = ({ cat, list, cats, onChange, onSave, saving, msg 
   const phOf = (it) => (it.kind === "tool" ? (TOOLS.find((x) => x.key === it.toolKey)?.defaultLabel || "") : it.kind === "link" ? "링크 이름" : "게시판 보기");
   return (
     <div style={{ padding: "10px 18px 14px 58px", background: "var(--bg-sunk)", borderBottom: "1px solid var(--line-2)" }}>
-      <div style={{ fontSize: 11, color: "var(--fg-4)", marginBottom: 8 }}>하위메뉴 (사이드바 날개) — 이름·순서·표시·추가</div>
+      <div style={{ fontSize: 11, color: "var(--fg-4)", marginBottom: 8 }}>하위메뉴 (사이드바 날개) · 이름, 순서, 표시, 추가</div>
       {list.length === 0 && (
         <div style={{ fontSize: 12, color: "var(--fg-3)", padding: "2px 0 8px" }}>
           하위메뉴가 없습니다. 아래에서 추가하세요. (없으면 카테고리 클릭 시 게시판으로 바로 진입)
@@ -2107,7 +2081,7 @@ const ManageUsersView = ({ currentUser }) => {
   const auTh = { padding: "9px 10px", textAlign: "left", fontSize: 12, fontWeight: 700, color: "var(--fg-3)", borderBottom: "2px solid var(--line)", whiteSpace: "nowrap" };
   const auTd = { padding: "9px 10px", fontSize: 12.5, borderBottom: "1px solid var(--line-2)", verticalAlign: "top" };
   const uaShort = (ua) => {
-    const s = String(ua || ""); if (!s) return "—";
+    const s = String(ua || ""); if (!s) return "-";
     const os = /Windows/.test(s) ? "Windows" : /iPhone|iPad|iOS/.test(s) ? "iOS" : /Android/.test(s) ? "Android" : /Mac OS X|Macintosh/.test(s) ? "Mac" : /Linux/.test(s) ? "Linux" : "";
     const br = /Edg\//.test(s) ? "Edge" : /Chrome\//.test(s) ? "Chrome" : /Firefox\//.test(s) ? "Firefox" : /Safari\//.test(s) ? "Safari" : "";
     return [os, br].filter(Boolean).join(" · ") || s.slice(0, 40);
@@ -2451,7 +2425,7 @@ const ManageUsersView = ({ currentUser }) => {
                   </div>
                   <div className="mono" style={{ fontSize: 11.5, color: "var(--fg-3)" }}>{u.email}</div>
                   <div className="meta">{fmtDateTime(u.lastLoginAt)}{u.lastLoginIp && <div className="mono" style={{ fontSize: 10.5, color: "var(--fg-4)", marginTop: 1 }}>IP {u.lastLoginIp}</div>}</div>
-                  <div><span className="meta">—</span></div>
+                  <div><span className="meta">-</span></div>
                   <div>
                     {u.status === "active"   && <span className="chip chip-success"><span className="chip-dot" /> 활성</span>}
                     {u.status === "dormant"  && <span className="chip chip-warning"><span className="chip-dot" /> 휴면</span>}
@@ -2616,8 +2590,8 @@ const ManageUsersView = ({ currentUser }) => {
                 ) : logRows.slice(0, 10).map(r => (
                   <tr key={r.id} style={{ background: r.anomaly ? "#fff5f5" : undefined }}>
                     <td style={{ ...auTd, whiteSpace: "nowrap" }}>{fmtDateTime(r.at)}</td>
-                    <td style={auTd}><b>{r.name || "—"}</b> <span className="meta" style={{ fontSize: 11 }}>{r.email || ""}</span></td>
-                    <td style={{ ...auTd, fontFamily: "monospace", fontSize: 12 }}>{r.ip || "—"}</td>
+                    <td style={auTd}><b>{r.name || "-"}</b> <span className="meta" style={{ fontSize: 11 }}>{r.email || ""}</span></td>
+                    <td style={{ ...auTd, fontFamily: "monospace", fontSize: 12 }}>{r.ip || "-"}</td>
                     <td style={{ ...auTd, fontSize: 11.5, color: "var(--fg-3)", wordBreak: "break-word" }}>{uaShort(r.userAgent)}</td>
                     <td style={{ ...auTd, textAlign: "center" }}>{r.anomaly ? <span style={{ color: "#b42318", fontWeight: 700, fontSize: 12 }}>⚠ 이상</span> : <span style={{ color: "#087443", fontSize: 12 }}>정상</span>}</td>
                   </tr>
@@ -3116,7 +3090,7 @@ const AccountDetailModal = ({ user, onClose, onSetStatus, onExtend, onEditPerm, 
               <h2 style={{margin: 0, fontSize: 20, fontWeight: 600}}>{safeName}</h2>
               <div style={{display: "flex", gap: 8, marginTop: 4, alignItems: "center"}}>
                 <span className="chip"><Icon name="user" size={11} /> 사내 직원</span>
-                <span className="meta">{user.dept || "—"}</span>
+                <span className="meta">{user.dept || "-"}</span>
               </div>
             </div>
           </div>
@@ -3124,12 +3098,12 @@ const AccountDetailModal = ({ user, onClose, onSetStatus, onExtend, onEditPerm, 
         </div>
         <div className="modal-bd">
           <div className="detail-grid">
-            <DetailRow label="아이디" mono>{user.email || "—"}</DetailRow>
+            <DetailRow label="아이디" mono>{user.email || "-"}</DetailRow>
             <DetailRow label="가입일">{fmtDate(user.joinedAt)}</DetailRow>
             <DetailRow label="최근 접속">{fmtDateTime(user.lastLoginAt)}</DetailRow>
-            <DetailRow label="접속 IP">{user.lastLoginIp ? <span className="mono">{user.lastLoginIp}</span> : "—"}</DetailRow>
+            <DetailRow label="접속 IP">{user.lastLoginIp ? <span className="mono">{user.lastLoginIp}</span> : "-"}</DetailRow>
             <DetailRow label="비밀번호 마지막 변경">{fmtDate(user.pwChangedAt)}</DetailRow>
-            <DetailRow label="권한">{role?.name || "—"} {role?.desc && <span className="meta">— {role.desc}</span>}</DetailRow>
+            <DetailRow label="권한">{role?.name || "-"} {role?.desc && <span className="meta">· {role.desc}</span>}</DetailRow>
           </div>
 
           {/* Status section */}
