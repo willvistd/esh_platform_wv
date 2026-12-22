@@ -300,7 +300,7 @@ const Dashboard = ({ role, currentUser, onNav }) => {
             </button>}
           />
           <div className="dash-hq-grid">
-            {accessibleHQs.map((h, idx) => {
+            {accessibleHQs.filter(h => !/IT/i.test(String(h.name || ""))).map((h, idx) => {
               const hqSites = accessibleSites.filter(s => String(s.hqId) === String(h.id));
               const HQ_COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4"];
               const color = HQ_COLORS[idx % HQ_COLORS.length];
@@ -371,7 +371,7 @@ const Dashboard = ({ role, currentUser, onNav }) => {
                       <span className="dash-hq-rate" style={{ color: rate >= 80 ? "var(--success)" : rate >= 50 ? "var(--primary)" : "var(--warning)" }}>{rate}%</span>
                     </div>
                     <div className="meta" style={{ fontSize: 12 }}>
-                      {s.지역 || s.region || "—"} · {s.담당자 || s.manager || "담당자 미지정"}
+                      {[s.지역 || s.region, s.담당자 || s.manager].filter(Boolean).join(" · ") || "담당자 미지정"}
                     </div>
                   </div>
                 );

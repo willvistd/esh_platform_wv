@@ -683,7 +683,7 @@ const SHARED_REG_PAGE_CSS = `
 const RegisterScreen = ({ onBack }) => {
   const [form, setForm] = React.useState({
     name: "", email: "", password: "", passwordConfirm: "",
-    dept: "", phone: "", hqId: "", position: "",
+    dept: "", hqId: "", position: "",
   });
   const [hqs, setHQs] = React.useState([]);
   const [loading, setLoading] = React.useState(false);
@@ -739,7 +739,6 @@ const RegisterScreen = ({ onBack }) => {
         email: form.email.trim(),
         password: form.password,
         dept: form.dept.trim(),
-        phone: form.phone.trim(),
         hqId: form.hqId || null,
         position: form.position.trim(),
         role: "staff",
@@ -992,7 +991,7 @@ const RegisterScreen = ({ onBack }) => {
                 <span className="reg-sec-num">2</span>
                 <div>
                   <div className="reg-sec-title">소속 정보</div>
-                  <div className="reg-sec-sub">소속된 본부를 선택하고 부서·연락처를 입력해 주세요</div>
+                  <div className="reg-sec-sub">소속된 본부를 선택하고 부서를 입력해 주세요</div>
                 </div>
               </header>
 
@@ -1035,14 +1034,6 @@ const RegisterScreen = ({ onBack }) => {
                     <Icon name="user" size={14} />
                     <input type="text" placeholder="예: 대리, 매니저" value={form.position}
                       onChange={e => upd("position", e.target.value)} />
-                  </div>
-                </label>
-                <label className="login-field">
-                  <span>연락처</span>
-                  <div className="login-input-wrap">
-                    <Icon name="phone" size={14} />
-                    <input type="text" placeholder="010-0000-0000" value={form.phone}
-                      onChange={e => upd("phone", e.target.value)} />
                   </div>
                 </label>
               </div>

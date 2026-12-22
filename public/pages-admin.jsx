@@ -1952,7 +1952,7 @@ const BulkUserImportModal = ({ existing, onClose, onDone }) => {
     try {
       const res = await fetch("/api/users/bulk", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password, users: picked.map(r => ({ name: r.name, loginId: r.loginId, dept: r.dept, position: r.position, phone: r.phone, hqId: r.hqId || null, role: bulkRoleFor(r, posRole) })) }),
+        body: JSON.stringify({ password, users: picked.map(r => ({ name: r.name, loginId: r.loginId, dept: r.dept, position: r.position, hqId: r.hqId || null, role: bulkRoleFor(r, posRole) })) }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || ("등록 실패 (HTTP " + res.status + ")"));
@@ -2271,7 +2271,7 @@ const ManageUsersView = ({ currentUser }) => {
       try {
         const r = await window.WV_API.updateUser(u.id, {
           name: u.name, email: u.email, dept: u.dept, role: u.role, status: u.status,
-          phone: u.phone, position: u.position, hqId: u.hqId, siteIds: u.siteIds,
+          position: u.position, hqId: u.hqId, siteIds: u.siteIds,
         });
         if (!r || r.error) fails.push((u.name || u.email) + ": " + ((r && r.error) || "저장 실패"));
       } catch (e) { fails.push((u.name || u.email) + ": 서버 연결 실패"); }
@@ -2484,7 +2484,6 @@ const ManageUsersView = ({ currentUser }) => {
                       </div>
                       <div style={{ display: "flex", gap: 14, fontSize: 12, color: "var(--fg-3)", flexWrap: "wrap" }}>
                         {u.dept && <span><Icon name="users" size={11} /> {u.dept}</span>}
-                        {u.phone && <span><Icon name="phone" size={11} /> {u.phone}</span>}
                         {u.position && <span>· {u.position}</span>}
                         {u.requestedAt && <span>· 신청일 {new Date(u.requestedAt).toLocaleDateString("ko-KR")}</span>}
                       </div>
@@ -2821,7 +2820,6 @@ const EditUserModal = ({ user, onClose, onSave }) => {
   const [form, setForm] = React.useState({
     name: user.name || "",
     email: user.email || "",
-    phone: user.phone || "",
     dept: user.dept || "",
     position: user.position || "",
     role: user.role || "staff",
@@ -2935,10 +2933,6 @@ const EditUserModal = ({ user, onClose, onSave }) => {
               <label className="field-label">직책</label>
               <input className="field-input" value={form.position} onChange={e => upd("position", e.target.value)} />
             </div>
-          </div>
-          <div className="field">
-            <label className="field-label">연락처</label>
-            <input className="field-input" value={form.phone} onChange={e => upd("phone", e.target.value)} placeholder="010-0000-0000" />
           </div>
           {/* 소속 본부 */}
           <div className="field">
@@ -3091,7 +3085,6 @@ const AccountDetailModal = ({ user, onClose, onSetStatus, onExtend, onEditPerm, 
         <div className="modal-bd">
           <div className="detail-grid">
             <DetailRow label="아이디" mono>{user.email || "—"}</DetailRow>
-            <DetailRow label="연락처">{user.phone || "—"}</DetailRow>
             <DetailRow label="가입일">{fmtDate(user.joinedAt)}</DetailRow>
             <DetailRow label="최근 접속">{fmtDateTime(user.lastLoginAt)}</DetailRow>
             <DetailRow label="접속 IP">{user.lastLoginIp ? <span className="mono">{user.lastLoginIp}</span> : "—"}</DetailRow>
@@ -3261,7 +3254,7 @@ const InviteForm = ({ onSave, onCancel, roles, depts, currentUser }) => {
   const [form, setForm] = React.useState({
     name: "", email: "", password: "",
     dept: "", role: "safety",
-    hqId: "", siteIds: "", phone: "", position: "",
+    hqId: "", siteIds: "", position: "",
     status: "active"
   });
   const [saving, setSaving] = React.useState(false);
@@ -3349,7 +3342,7 @@ const InviteForm = ({ onSave, onCancel, roles, depts, currentUser }) => {
         name: form.name, email: form.email, password: form.password,
         dept: form.dept, role: form.role, status: "active",
         hqId: form.hqId || null, siteIds: form.siteIds || "",
-        phone: form.phone, position: form.position,
+        position: form.position,
         joinedAt: new Date().toISOString(),
       });
       if (result && !result.error) {
