@@ -931,7 +931,7 @@ window.WV_PERMS = {
     if (!Array.isArray(allSites)) return [];
     if (!currentUser) return [];
     const scope = window.WV_siteScope ? window.WV_siteScope(currentUser) : "hq";
-    if (["admin", "safety", "ceo", "hs_chief", "exec", "edu"].includes(currentUser.role) || scope === "all") return allSites;
+    if (["admin", "safety", "hs_chief", "exec", "edu"].includes(currentUser.role) || scope === "all") return allSites;
     if (scope === "none") return [];
     // 현장대리인·사업 담당자·(사업장을 지정받은) 팀원은 본부 전체가 아니라 '계정에 지정된 사업장'만
     if (scope === "assigned") {
@@ -946,7 +946,7 @@ window.WV_PERMS = {
   filterHQsForUser(allHQs, currentUser) {
     if (!Array.isArray(allHQs)) return [];
     if (!currentUser) return [];
-    if (["admin", "safety", "ceo", "hs_chief", "exec", "edu"].includes(currentUser.role)) return allHQs;
+    if (["admin", "safety", "hs_chief", "exec", "edu"].includes(currentUser.role)) return allHQs;
     if (window.WV_siteScope && window.WV_siteScope(currentUser) === "all") return allHQs;
     const ids = this.getAccessibleHQIds(currentUser, allHQs);
     return allHQs.filter(h => ids.includes(String(h.id)));
@@ -955,7 +955,7 @@ window.WV_PERMS = {
   isCrossHQ(currentUser) {
     if (!currentUser) return false;
     if (window.WV_siteScope && window.WV_siteScope(currentUser) === "all") return true;
-    return ["admin", "safety", "ceo", "hs_chief", "exec", "edu"].includes(currentUser.role);
+    return ["admin", "safety", "hs_chief", "exec", "edu"].includes(currentUser.role);
   },
 
   // user.siteIds 문자열을 배열로 파싱 ("1,5,7" → ["1","5","7"])
@@ -971,7 +971,7 @@ window.WV_PERMS = {
   getAccessibleSiteIds(currentUser, allSites, allHQs) {
     if (!currentUser || !Array.isArray(allSites)) return [];
     const scope = window.WV_siteScope ? window.WV_siteScope(currentUser) : "hq";
-    if (["admin", "safety", "ceo", "hs_chief", "exec", "edu"].includes(currentUser.role) || scope === "all") {
+    if (["admin", "safety", "hs_chief", "exec", "edu"].includes(currentUser.role) || scope === "all") {
       return allSites.map(s => String(s.id));
     }
     if (scope === "none") return [];
@@ -994,7 +994,7 @@ window.WV_PERMS = {
   filterSitesByAssignment(allSites, currentUser, allHQs) {
     if (!Array.isArray(allSites)) return [];
     if (!currentUser) return [];
-    if (["admin", "safety", "ceo", "hs_chief", "exec", "edu"].includes(currentUser.role)) return allSites;
+    if (["admin", "safety", "hs_chief", "exec", "edu"].includes(currentUser.role)) return allSites;
     if (window.WV_siteScope && window.WV_siteScope(currentUser) === "all") return allSites;
     const ids = this.getAccessibleSiteIds(currentUser, allSites, allHQs);
     return allSites.filter(s => ids.includes(String(s.id)));
