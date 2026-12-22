@@ -6309,11 +6309,11 @@ const PHOTO_SHEET_CSS = `
   .mtgphoto-item .caption-area input { flex: 1; border: none; background: transparent; outline: none; font-size: 12px; padding: 2px 0; font-family: inherit; }
   /* 출력(미리보기·인쇄) 사진대지: 한 페이지에 크게 2장 (1열 × 2행) */
   .sheet-print-area .mtgphoto-grid { grid-template-columns: 1fr !important; gap: 14px; }
-  .sheet-print-area .mtgphoto-item .img-wrap { min-height: 360px; }
-  .sheet-print-area .mtgphoto-item img { max-height: 380px; }
+  .sheet-print-area .mtgphoto-item .img-wrap { min-height: 410px; }
+  .sheet-print-area .mtgphoto-item img { max-height: 440px; }
   @media print {
     .sheet-print-area .mtgphoto-grid { grid-template-columns: 1fr !important; gap: 12px !important; }
-    .sheet-print-area .mtgphoto-item img { max-height: 380px !important; }
+    .sheet-print-area .mtgphoto-item img { max-height: 440px !important; }
     .sheet-print-area .mtgphoto-item { break-inside: avoid; page-break-inside: avoid; }
     .sheet-print-area .mtgphoto-item:nth-child(2n):not(:last-child) { page-break-after: always; }
   }
@@ -6356,7 +6356,6 @@ const RiskPhotoSheetEditor = ({ photos, setPhotos }) => {
                   style={{ position: "absolute", top: 6, right: 6, background: "rgba(0,0,0,0.6)", color: "#fff", border: "none", borderRadius: 99, width: 24, height: 24, cursor: "pointer", fontSize: 12 }}>✕</button>
               </div>
               <div className="caption-area">
-                <span style={{ fontSize: 11, fontWeight: 700, color: "#555", minWidth: 28 }}>#{i + 1}</span>
                 <span style={{ display: "flex", gap: 2, marginLeft: "auto" }}>
                   {i > 0 && <button type="button" onClick={() => movePhoto(i, -1)} title="앞으로" style={{ background: "none", border: "1px solid #ddd", borderRadius: 4, padding: "2px 6px", cursor: "pointer", fontSize: 10 }}>↑</button>}
                   {i < photos.length - 1 && <button type="button" onClick={() => movePhoto(i, 1)} title="뒤로" style={{ background: "none", border: "1px solid #ddd", borderRadius: 4, padding: "2px 6px", cursor: "pointer", fontSize: 10 }}>↓</button>}
@@ -6447,7 +6446,7 @@ const RiskStepPhotoSheet = ({ context, evalId, defaultTitle, defaultSite, defaul
       {/* 인쇄 페이지 (사진 있을 때만) — 일지와 동일한 .risk-print-area(사각형 1.5px 테두리) */}
       {photos.length > 0 && (
         <div className="risk-form-card risk-print-area sheet-print-area" style={{ padding: "40px 50px", boxShadow: "none", border: "none", background: "#fff" }}>
-          <h2 style={{ textAlign: "center", fontSize: 22, fontWeight: 700, marginBottom: 16, letterSpacing: 2 }}>사 진 대 지</h2>
+          <h2 style={{ textAlign: "center", fontSize: 20, fontWeight: 700, marginBottom: 14, letterSpacing: 7, background: "#efefef", border: "1px solid #333", padding: "10px 0" }}>사 진 대 지</h2>
           <RiskPhotoSheetMeta contentLabel={contentLabel} title={title} site={site} date={date} readOnly />
           <div className="mtgphoto-grid">
             {photos.map((p, i) => (
@@ -9195,7 +9194,7 @@ const RiskMeetingPhotosView = ({ onNav, currentUser }) => {
       {/* 인쇄 영역 */}
       <div className="risk-form-card mtgphoto-print-area" style={{ padding: 30, border: "1.5px solid #000", borderRadius: 0, background: "#fff", minHeight: 1100 }}>
         {/* 제목 */}
-        <h2 style={{ textAlign: "center", fontSize: 22, fontWeight: 700, marginBottom: 16, letterSpacing: 2 }}>사 진 대 지</h2>
+        <h2 style={{ textAlign: "center", fontSize: 20, fontWeight: 700, marginBottom: 14, letterSpacing: 7, background: "#efefef", border: "1px solid #333", padding: "10px 0" }}>사 진 대 지</h2>
 
         {/* 메타 정보 (교육내용/사업장명/일자) */}
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginBottom: 14 }}>
@@ -9251,8 +9250,7 @@ const RiskMeetingPhotosView = ({ onNav, currentUser }) => {
                     style={{ position: "absolute", top: 6, right: 6, background: "rgba(0,0,0,0.6)", color: "#fff", border: "none", borderRadius: 99, width: 24, height: 24, cursor: "pointer", fontSize: 12 }}>✕</button>
                 </div>
                 <div className="caption-area mtgphoto-no-print">
-                  <span style={{ fontSize: 11, fontWeight: 700, color: "#555", minWidth: 28 }}>#{i + 1}</span>
-                  <span className="move-btn mtgphoto-no-print" style={{ display: "flex", gap: 2, marginLeft: "auto" }}>
+                    <span className="move-btn mtgphoto-no-print" style={{ display: "flex", gap: 2, marginLeft: "auto" }}>
                     {i > 0 && <button type="button" onClick={() => movePhoto(i, -1)} title="앞으로"
                       style={{ background: "none", border: "1px solid #ddd", borderRadius: 4, padding: "2px 6px", cursor: "pointer", fontSize: 10 }}>↑</button>}
                     {i < photos.length - 1 && <button type="button" onClick={() => movePhoto(i, 1)} title="뒤로"
