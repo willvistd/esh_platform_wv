@@ -343,6 +343,8 @@ const api = {
     try { data = await this._sitesCache; } catch (e) { this._sitesCache = null; throw e; }
     const items = data.sites || [];
     try { window.WV_recentImport = data.recentImport || null; } catch (_) {}
+    // 팀장 홈의 본부 박스용 — 본부 전체 사업장 id 목록(다른 팀 사업장의 다른 정보는 받지 않음)
+    try { window.WV_hqSiteIds = data.hqSiteIds || null; } catch (_) {}
     return items.map(s => ({
       ...s,
       id: s.id,

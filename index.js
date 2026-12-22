@@ -4325,6 +4325,8 @@ app.get('/api/sites', async (req, res) => {
   // 현장대리인·사업 담당자는 계정에 지정된 사업장만, 팀원(지원부서)은 노무지원·인사·총무·회계팀이면 전체,
   //   그 외 팀원은 지정된 사업장만(없으면 없음). 다른 사업장 정보가 브라우저로 전달되지 않게 서버에서 거름.
   const r0 = roleOf(req);
+  // 본부 전체 현황(홈 화면 본부 박스)용 — 사업장 id만 모아둠. 이름·주소 등 다른 팀 정보는 보내지 않음.
+  let hqSiteIds = null;
   // 팀장(manager)은 '우리 팀 사업장'만. 팀은 부서 글자의 '○○팀' 조각으로 구분한다(예: "CRM사업본부 / 3팀").
   //   우리 팀 = 같은 본부 + 같은 팀 이름. 그 팀원들이 담당자로 적힌 사업장 + 팀원 계정에 지정된 사업장.
   //   담당자가 비어 있는 사업장은 누구 것인지 알 수 없으므로 같은 본부면 보이게 둔다.
@@ -4339,6 +4341,14 @@ app.get('/api/sites', async (req, res) => {
       };
       const myTeam = teamOf(me.dept);
       if (myTeam && me.hqId != null) {
+        // 본부 박스에 '본부 전체' 숫자를 띄우기 위해 id만 추려 보냄
+        hqSiteIds = {};
+        for (const r of result.rows) {
+          if (r.hqId == null) continue;
+          const k = String(r.hqId);
+          if (!hqSiteIds[k]) hqSiteIds[k] = [];
+          hqSiteIds[k].push(r.id);
+        }
         const nm = (v) => String(v || '').replace(/\s/g, '');
         const mates = (await pool.query('SELECT name, dept, "siteIds" FROM users WHERE "hqId"=$1', [me.hqId])).rows
           .filter(u => teamOf(u.dept) === myTeam);
@@ -4374,7 +4384,7 @@ app.get('/api/sites', async (req, res) => {
     const r = await pool.query("SELECT value FROM app_settings WHERE key='site_import_recent_result'");
     if (r.rowCount) recentImport = JSON.parse(r.rows[0].value);
   } catch (_) {}
-  res.json({ sites: result.rows, recentImport });
+  res.json({ sites: result.rows, recentImport, hqSiteIds });
 });
 
 // ── 사업장 ↔ 담당 직원 siteIds 동기화 헬퍼 ──
