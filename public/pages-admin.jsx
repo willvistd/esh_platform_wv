@@ -2828,6 +2828,7 @@ const EditUserModal = ({ user, onClose, onSave }) => {
     extraHqIds: user.extraHqIds || "",   // 겸임 본부 CSV(추가로 보는 본부)
     siteIds: user.siteIds || "",   // CSV "1,5,7"
     password: "",   // 빈 칸이면 비밀번호 변경 안 함
+    mustChangePw: false,   // 켜면 다음 로그인 때 비밀번호 설정 화면이 다시 뜸
   });
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState("");
@@ -2923,6 +2924,14 @@ const EditUserModal = ({ user, onClose, onSave }) => {
           <div className="field">
             <label className="field-label">새 비밀번호 <span style={{ color: "var(--fg-3)", fontWeight: 400 }}>(비워두면 기존 유지)</span></label>
             <input className="field-input" type="text" value={form.password} onChange={e => upd("password", e.target.value)} placeholder="••••••" />
+            <label style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 8, fontSize: 13, cursor: "pointer" }}>
+              <input type="checkbox" checked={!!form.mustChangePw}
+                onChange={e => upd("mustChangePw", e.target.checked)} />
+              <span>이 사람이 다음에 로그인하면 <b>비밀번호 설정 화면</b>을 다시 띄우기</span>
+            </label>
+            <div style={{ fontSize: 12, color: "var(--fg-3)", marginTop: 4, paddingLeft: 23 }}>
+              테스트로 비밀번호를 바꿔둔 계정을 처음 상태로 되돌릴 때 쓰세요. 위에 초기 비밀번호를 적고 함께 체크하면 됩니다.
+            </div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div className="field">

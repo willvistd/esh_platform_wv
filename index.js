@@ -3025,22 +3025,27 @@ app.put('/api/users/:id', async (req, res) => {
     if (dup.rowCount > 0) {
       return res.status(409).json({ error: `이미 사용 중인 아이디입니다 (사용자: ${dup.rows[0].name}).` });
     }
+    // '첫 로그인 때 비밀번호 다시 설정' 체크 — 다음 로그인에서 비밀번호 설정 화면이 다시 뜸
+    const mustChange = req.body.mustChangePw === true || req.body.mustChangePw === 'true';
     // password가 제공됐을 때만 같이 업데이트, 아니면 기존 유지
     if (password && String(password).trim()) {
       const result = await pool.query(
         `UPDATE users SET name=$1, email=$2, password=$3, dept=$4, role=$5, status=$6,
-                          phone=$7, position=$8, "hqId"=$9, "siteIds"=$10, "extraHqIds"=$11, "pwChangedAt"=$12
-         WHERE id=$13 RETURNING *`,
+                          phone=$7, position=$8, "hqId"=$9, "siteIds"=$10, "extraHqIds"=$11, "pwChangedAt"=$12,
+                          "mustChangePw"=$13
+         WHERE id=$14 RETURNING *`,
         [name||'', email||'', hashPw(password), dept||'', role||'staff', status||'active',
-         '', position||'', hqId||null, siteIds||'', extraHqIds, new Date().toISOString(), req.params.id]
+         '', position||'', hqId||null, siteIds||'', extraHqIds, new Date().toISOString(), mustChange, req.params.id]
       );
       const { password: _p, ...safe } = result.rows[0];
       res.json({ user: safe });
     } else {
+      // 비밀번호는 그대로 두고 '다시 설정' 표시만 켤 수도 있음
+      const sets = `name=$1, email=$2, dept=$3, role=$4, status=$5,
+                    phone=$6, position=$7, "hqId"=$8, "siteIds"=$9, "extraHqIds"=$10`
+                 + (mustChange ? ', "mustChangePw"=true' : '');
       const result = await pool.query(
-        `UPDATE users SET name=$1, email=$2, dept=$3, role=$4, status=$5,
-                          phone=$6, position=$7, "hqId"=$8, "siteIds"=$9, "extraHqIds"=$10
-         WHERE id=$11 RETURNING *`,
+        `UPDATE users SET ${sets} WHERE id=$11 RETURNING *`,
         [name||'', email||'', dept||'', role||'staff', status||'active',
          '', position||'', hqId||null, siteIds||'', extraHqIds, req.params.id]
       );
@@ -4320,6 +4325,38 @@ app.get('/api/sites', async (req, res) => {
   // 현장대리인·사업 담당자는 계정에 지정된 사업장만, 팀원(지원부서)은 노무지원·인사·총무·회계팀이면 전체,
   //   그 외 팀원은 지정된 사업장만(없으면 없음). 다른 사업장 정보가 브라우저로 전달되지 않게 서버에서 거름.
   const r0 = roleOf(req);
+  // 팀장(manager)은 '우리 팀 사업장'만. 팀은 부서 글자의 '○○팀' 조각으로 구분한다(예: "CRM사업본부 / 3팀").
+  //   우리 팀 = 같은 본부 + 같은 팀 이름. 그 팀원들이 담당자로 적힌 사업장 + 팀원 계정에 지정된 사업장.
+  //   담당자가 비어 있는 사업장은 누구 것인지 알 수 없으므로 같은 본부면 보이게 둔다.
+  //   부서에 팀 이름이 없으면 예전처럼 본부 전체를 본다.
+  if (r0 === 'manager') {
+    try {
+      const me = (await pool.query('SELECT dept, "hqId", "siteIds" FROM users WHERE id=$1',
+        [req.session && req.session.uid])).rows[0] || {};
+      const teamOf = (d) => {
+        const part = String(d || '').split(/[\/·|,]/).map(x => x.trim()).find(x => /팀$/.test(x));
+        return part ? part.replace(/\s/g, '') : '';
+      };
+      const myTeam = teamOf(me.dept);
+      if (myTeam && me.hqId != null) {
+        const nm = (v) => String(v || '').replace(/\s/g, '');
+        const mates = (await pool.query('SELECT name, dept, "siteIds" FROM users WHERE "hqId"=$1', [me.hqId])).rows
+          .filter(u => teamOf(u.dept) === myTeam);
+        const names = new Set(mates.map(u => nm(u.name)).filter(Boolean));
+        const ids = new Set(String(me.siteIds || '').split(',').map(x => x.trim()).filter(Boolean));
+        for (const u of mates) {
+          for (const x of String(u.siteIds || '').split(',').map(y => y.trim()).filter(Boolean)) ids.add(x);
+        }
+        result = { rows: result.rows.filter(r => {
+          if (String(r.hqId || '') !== String(me.hqId)) return true;   // 다른 본부는 화면 쪽 권한에 맡김
+          if (ids.has(String(r.id))) return true;
+          const mg = String(r.manager || '').split(/[,·\/]/).map(nm).filter(Boolean);
+          if (!mg.length) return true;                                  // 담당자 없는 사업장
+          return mg.some(n => names.has(n));
+        }) };
+      }
+    } catch (e) { console.error('팀장 팀 단위 사업장 거르기 실패:', e); }
+  }
   if (isSiteAgent(req) || r0 === 'biz_manager' || r0 === 'staff') {
     let mine = [], dept = '';
     try {
