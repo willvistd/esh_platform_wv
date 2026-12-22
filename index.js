@@ -682,6 +682,7 @@ async function initDB() {
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT;`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS position TEXT;`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "hqId" INTEGER;`);
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "extraHqIds" TEXT DEFAULT '';`);  // 겸임 본부(추가로 보는 본부 id CSV) — 두 본부 겸임 임원용
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "requestedAt" TEXT;`);
   // 최근 로그인 시각 / 비밀번호 마지막 변경 시각 (계정 목록 관리에서 표시)
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "lastLoginAt" TEXT;`);
@@ -2816,6 +2817,10 @@ app.post('/api/users', async (req, res) => {
 
 app.put('/api/users/:id', async (req, res) => {
   const { name, email, password, dept, role, status, phone, position, hqId, siteIds } = req.body;
+  // 겸임 본부(추가로 보는 본부) — 숫자 id만, 주 본부(hqId)는 제외하고 CSV로 정리
+  const extraHqIds = String(req.body.extraHqIds || '')
+    .split(',').map(s => s.trim()).filter(s => /^\d+$/.test(s) && s !== String(hqId || ''))
+    .filter((v, i, a) => a.indexOf(v) === i).join(',');
   try {
     if (!(await guardUserWrite(req, res, req.params.id, role || 'staff'))) return;
     // 입력 검증
@@ -2834,20 +2839,20 @@ app.put('/api/users/:id', async (req, res) => {
     if (password && String(password).trim()) {
       const result = await pool.query(
         `UPDATE users SET name=$1, email=$2, password=$3, dept=$4, role=$5, status=$6,
-                          phone=$7, position=$8, "hqId"=$9, "siteIds"=$10, "pwChangedAt"=$11
-         WHERE id=$12 RETURNING *`,
+                          phone=$7, position=$8, "hqId"=$9, "siteIds"=$10, "extraHqIds"=$11, "pwChangedAt"=$12
+         WHERE id=$13 RETURNING *`,
         [name||'', email||'', hashPw(password), dept||'', role||'staff', status||'active',
-         phone||'', position||'', hqId||null, siteIds||'', new Date().toISOString(), req.params.id]
+         phone||'', position||'', hqId||null, siteIds||'', extraHqIds, new Date().toISOString(), req.params.id]
       );
       const { password: _p, ...safe } = result.rows[0];
       res.json({ user: safe });
     } else {
       const result = await pool.query(
         `UPDATE users SET name=$1, email=$2, dept=$3, role=$4, status=$5,
-                          phone=$6, position=$7, "hqId"=$8, "siteIds"=$9
-         WHERE id=$10 RETURNING *`,
+                          phone=$6, position=$7, "hqId"=$8, "siteIds"=$9, "extraHqIds"=$10
+         WHERE id=$11 RETURNING *`,
         [name||'', email||'', dept||'', role||'staff', status||'active',
-         phone||'', position||'', hqId||null, siteIds||'', req.params.id]
+         phone||'', position||'', hqId||null, siteIds||'', extraHqIds, req.params.id]
       );
       const { password: _p, ...safe } = result.rows[0];
       res.json({ user: safe });
