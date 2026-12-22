@@ -150,6 +150,11 @@ const clearEvalContext = () => { riskRemove(RISK_EVAL_CTX_KEY); };
 const getEvalList = () => riskLoad(RISK_EVAL_LIST_KEY) || [];
 const saveEvalList = (list) => riskSave(RISK_EVAL_LIST_KEY, list);
 
+// 삭제 묘비(tombstone): 삭제한 평가 ID를 기록 → 복구/동기화에서 영구 제외(삭제한 건 다시 안 뜨게)
+const RISK_DELETED_KEY = "wv_risk_deletedEvals";
+const getDeletedEvals = () => { const a = riskLoad(RISK_DELETED_KEY); return Array.isArray(a) ? a : []; };
+const addDeletedEval = (evalId) => { const a = getDeletedEvals(); if (!a.includes(evalId)) { a.push(evalId); riskSave(RISK_DELETED_KEY, a); } };
+
 // 평가 ID 생성: initial/regular는 본부(+사업장)+연도, occasional은 본부(+사업장)+날짜
 // 사업장명이 있으면 충돌 방지를 위해 ID에 포함
 const generateEvalId = (type, company, year, date, 사업장명) => {
@@ -186,10 +191,16 @@ const deleteEvaluation = (evalId) => {
   ["cover", "site", "meeting", "photos", "training"].forEach(step => {
     riskRemove(`wv_risk_${step}_${evalId}`);
   });
+  // 회의·교육 사진대지(mtgphotos: 컨텍스트별) — 빠뜨리면 복구 로직이 되살림
+  ["meeting", "training"].forEach(ctx => {
+    riskRemove(`wv_risk_mtgphotos_${ctx}_${evalId}`);
+  });
   // 위험성평가표 (모든 공정)
   Object.values(RISK_COMPANIES).flat().forEach(tt => {
     riskRemove(`wv_risk_table_${evalId}_${tt}`);
   });
+  // 삭제 묘비 등록: 복구/동기화에서 이 평가를 다시 만들지 않도록
+  addDeletedEval(evalId);
 };
 
 // 평가 복제 (작년 데이터 → 새 평가로 복사)
@@ -265,7 +276,8 @@ const riskEvalIdsFromKeys = () => {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (!k) continue;
-      let m = k.match(/^wv_risk_(?:cover|site|meeting|photos|training|mtgphotos)_(.+)$/);
+      // mtgphotos는 키에 컨텍스트(meeting/training)가 끼어 evalId 파싱이 어긋나므로 제외
+      let m = k.match(/^wv_risk_(?:cover|site|meeting|photos|training)_(.+)$/);
       if (m) { ids.add(m[1]); continue; }
       m = k.match(/^wv_risk_table_(.+)_([^_]+)$/);   // wv_risk_table_<evalId>_<공정>
       if (m) ids.add(m[1]);
@@ -299,9 +311,10 @@ const reconstructOrphanEvals = () => {
   try {
     const list = getEvalList();
     const have = new Set(list.map(e => e.evalId));
+    const deleted = new Set(getDeletedEvals());   // 삭제한 평가는 되살리지 않음
     let added = 0;
     riskEvalIdsFromKeys().forEach(evalId => {
-      if (have.has(evalId)) return;
+      if (have.has(evalId) || deleted.has(evalId)) return;
       const cover = riskLoad(`wv_risk_cover_${evalId}`);
       const site = riskLoad(`wv_risk_site_${evalId}`);
       const p = parseEvalId(evalId);
@@ -4295,7 +4308,7 @@ try { const _u = JSON.parse(localStorage.getItem("wv_user") || "null"); RISK_USE
 window.__setRiskOwner = (id) => { RISK_USER_ID = id != null ? String(id) : ""; };  // 공유 오너 고정, 레거시 id만 기록
 // 서버 동기화 대상 키 판별 (evalContext=현재 선택 상태는 기기별 로컬 유지 → 공유 제외)
 const isSyncedRiskKey = (k) => !!k && (
-  k === "wv_risk_evalList" || k === "wv_risk_pending_approvals" ||
+  k === "wv_risk_evalList" || k === "wv_risk_pending_approvals" || k === "wv_risk_deletedEvals" ||
   /^wv_risk_(cover|site|meeting|photos|training|mtgphotos)_/.test(k) || /^wv_risk_table_/.test(k)
 );
 const riskPushServer = (key, value) => {
@@ -4406,13 +4419,34 @@ window.__hydrateRiskStore = async (userId) => {
         const m = new Map();
         [...parseList(lv), ...parseList(sv)].forEach(e => { if (e && e.evalId) m.set(e.evalId, { ...(m.get(e.evalId) || {}), ...e }); });
         finalMap[k] = JSON.stringify([...m.values()]);
+      } else if (k === "wv_risk_deletedEvals") {
+        // 삭제목록은 양쪽을 합집합(한 곳에서 지운 건 모든 곳에서 유지)
+        finalMap[k] = JSON.stringify([...new Set([...parseList(lv), ...parseList(sv)])]);
       } else {
         finalMap[k] = (savedAtOf(lv) > savedAtOf(sv)) ? lv : sv;
       }
     });
+    // 삭제 묘비 적용: 삭제된 평가는 목록에서 빼고, 그 단계/표 키도 정리(삭제한 건 새로고침해도 안 뜸)
+    const deletedSet = new Set(parseList(finalMap["wv_risk_deletedEvals"]));
+    const evalIdOfKey = (k) => {
+      let m = k.match(/^wv_risk_(?:cover|site|meeting|photos|training)_(.+)$/); if (m) return m[1];
+      m = k.match(/^wv_risk_mtgphotos_(?:meeting|training)_(.+)$/); if (m) return m[1];
+      m = k.match(/^wv_risk_table_(.+)_([^_]+)$/); if (m) return m[1];
+      return "";
+    };
+    if (deletedSet.size && finalMap["wv_risk_evalList"]) {
+      finalMap["wv_risk_evalList"] = JSON.stringify(parseList(finalMap["wv_risk_evalList"]).filter(e => e && !deletedSet.has(e.evalId)));
+    }
     // 로컬에 기록(절대 삭제하지 않음) + 서버와 값이 다른 것만 업로드(로컬 전용 자료 보존)
     const sharedKeys = new Set(sharedItems.map(it => it.k));
     Object.keys(finalMap).forEach(k => {
+      // 삭제된 평가의 단계/표 키는 로컬·서버에서 제거
+      const id = evalIdOfKey(k);
+      if (id && deletedSet.has(id)) {
+        try { localStorage.removeItem(k); } catch (e) {}
+        try { fetch("/api/risk-store", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: RISK_OWNER, key: k }) }).catch(() => {}); } catch (e) {}
+        return;
+      }
       try { localStorage.setItem(k, finalMap[k]); } catch (e) {}
       if (!sharedKeys.has(k) || finalMap[k] !== merged[k]) riskPushServer(k, finalMap[k]);
     });
@@ -5037,6 +5071,11 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
 
   // 기존 평가 삭제
   const handleDelete = (evalId, label) => {
+    const target = evalList.find(e => e.evalId === evalId);
+    if (target && target.isTemplate) {
+      try { window.alert("표준으로 지정된 평가는 삭제할 수 없습니다.\n먼저 '표준 해제'를 한 뒤 삭제하세요."); } catch (e) {}
+      return;
+    }
     if (!confirm(`"${label}" 평가를 삭제하시겠습니까?\n저장된 모든 데이터가 사라집니다.`)) return;
     deleteEvaluation(evalId);
     refreshList();
@@ -5269,11 +5308,13 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
                             최초 표준으로 복사
                           </button>
                         )}
-                        <button onClick={() => handleDelete(e.evalId, label)}
-                          title="삭제"
-                          style={{ padding: "8px 10px", background: "#fff", color: "#dc2626", border: "1px solid #fca5a5", borderRadius: 6, fontSize: 12, cursor: "pointer" }}>
-                          🗑
-                        </button>
+                        {!e.isTemplate && (
+                          <button onClick={() => handleDelete(e.evalId, label)}
+                            title="삭제"
+                            style={{ padding: "8px 10px", background: "#fff", color: "#dc2626", border: "1px solid #fca5a5", borderRadius: 6, fontSize: 12, cursor: "pointer" }}>
+                            🗑
+                          </button>
+                        )}
                       </div>
                       {/* 결재 요청 전송 UI 제거 (추후 도입 예정) */}
                     </div>
