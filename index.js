@@ -991,6 +991,44 @@ async function initDB() {
     }
   } catch (e) { console.error('직원 연락처 일괄 삭제 실패:', e); }
 
+  // ── '충청·호남지역본부' 계정을 조직도대로 대전/광주사업본부로 분리(1회) ──
+  //   옛 통합 명칭이라 대전지사·광주지사 사람이 한 덩어리로 들어가 있었음.
+  //   소유자 확인 조직도 기준 명단으로 나눔. 최영준 이사는 두 지사 겸임이라 부서 글자만 정리
+  //   (hqId·겸임 설정은 exec_dual_hq_v1에서 지정한 값을 그대로 둠).
+  try {
+    const mk = (await pool.query("SELECT 1 FROM app_settings WHERE key='hq_split_chungcheong_honam_v1'")).rows[0];
+    if (!mk) {
+      const findHq = async (kw) => {
+        const r = await pool.query("SELECT id FROM hq WHERE REPLACE(name,' ','') LIKE $1 ORDER BY id LIMIT 1", ['%' + kw + '%']);
+        return r.rows[0] ? r.rows[0].id : null;
+      };
+      const daejeon = await findHq('대전사업본부'), gwangju = await findHq('광주사업본부');
+      const OLD = "(dept LIKE '%충청%' OR dept LIKE '%호남%')";
+      const move = async (names, hq, label) => {
+        if (!hq) { console.log('[DB] 본부 없음, 건너뜀:', label); return 0; }
+        let n = 0;
+        for (const nm of names) {
+          const r = await pool.query(
+            `UPDATE users SET "hqId"=$1, dept=$2 WHERE TRIM(name)=$3 AND role <> 'admin' AND ${OLD} RETURNING id`,
+            [hq, label, nm]);
+          n += r.rowCount;
+        }
+        return n;
+      };
+      const nDJ = await move(['송은정', '장기준', '문정현', '백성욱', '송혜민'], daejeon, '대전사업본부');
+      const nGJ = await move(['김주영', '임종완'], gwangju, '광주사업본부');
+      // 겸임 임원(최영준): 부서 글자만 정리, 본부·겸임 지정은 유지
+      const rCy = await pool.query(
+        `UPDATE users SET dept='대전사업본부' WHERE TRIM(name)='최영준' AND ${OLD} RETURNING id`);
+      // 명단에 없어 아직 남은 사람(조직도에 없던 계정) 수 — 계정 목록에서 직접 지정 필요
+      const left = await pool.query(`SELECT COUNT(*)::int AS n FROM users WHERE ${OLD}`);
+      console.log('[DB] 충청·호남 분리: 대전', nDJ, '명 / 광주', nGJ, '명 / 겸임', rCy.rowCount, '명 / 남은 계정', left.rows[0].n, '명');
+      await pool.query(
+        "INSERT INTO app_settings (key, value) VALUES ('hq_split_chungcheong_honam_v1', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value",
+        [JSON.stringify({ daejeon: nDJ, gwangju: nGJ, dual: rCy.rowCount, remaining: left.rows[0].n, at: new Date().toISOString() })]);
+    }
+  } catch (e) { console.error('충청·호남 본부 분리 실패:', e); }
+
   // ── 본부 드롭다운 정렬 정돈(매 부팅·멱등) ──
   //   · '윌앤비전 ○○사업본부'는 모두 위쪽에 함께 묶이도록, 물류는 광주 바로 아래로.
   //   · 그 외 조직(KBCI·동부캐리어·윌비모터스·위드윌 등)은 아래쪽에 가나다 순.
