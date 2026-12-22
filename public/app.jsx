@@ -1918,6 +1918,9 @@ function App() {
             style={{ color: "var(--fg-2)", fontWeight: 700, textDecoration: "none" }}>개인정보처리방침</a>
           <span style={{ color: "var(--fg-4)" }}>·</span>
           <span>ⓒ {new Date().getFullYear()} (주)윌앤비전. All rights reserved.</span>
+          {/* 화면 버전 — 옛 화면이 남아 있는지 바로 확인할 수 있게 표시 */}
+          <span style={{ color: "var(--fg-4)" }}>·</span>
+          <span style={{ color: "var(--fg-4)" }}>화면 버전 {window.WV_BUILD || "-"}</span>
         </footer>
       </main>
 
