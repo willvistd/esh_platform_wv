@@ -918,6 +918,25 @@ async function initDB() {
     console.error('지사 병합 실패:', e);
   }
 
+  // ── IT본부 계정 바로잡기(1회) — 부서에 'IT'가 든 계정이 공항본부로 잘못 들어간 것을 IT본부로 이동 ──
+  //   (일괄 등록 추정 로직은 이미 IT→IT본부로 넣지만, 예전에 등록돼 공항본부로 남은 계정을 교정)
+  try {
+    const mk = (await pool.query("SELECT 1 FROM app_settings WHERE key='user_it_hq_fix_v1'")).rows[0];
+    if (!mk) {
+      const itHq  = (await pool.query("SELECT id FROM hq WHERE REPLACE(name,' ','') LIKE '%IT사업본부%' ORDER BY id LIMIT 1")).rows[0];
+      const airHq = (await pool.query("SELECT id FROM hq WHERE REPLACE(name,' ','') LIKE '%공항사업본부%' ORDER BY id LIMIT 1")).rows[0];
+      if (itHq && airHq && itHq.id !== airHq.id) {
+        // dept에 대문자 'IT'가 든 계정(IT운영·IT사업본부 등)만, 공항본부에서 IT본부로 이동
+        const res = await pool.query(
+          `UPDATE users SET "hqId"=$1 WHERE "hqId"=$2 AND dept LIKE '%IT%'`,
+          [itHq.id, airHq.id]
+        );
+        console.log('[DB] IT본부 계정 바로잡기: 공항→IT 이동', res.rowCount, '건');
+      }
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('user_it_hq_fix_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) { console.error('IT본부 계정 바로잡기 실패:', e); }
+
   // ── 본부 드롭다운 정렬 정돈(매 부팅·멱등) ──
   //   · '윌앤비전 ○○사업본부'는 모두 위쪽에 함께 묶이도록, 물류는 광주 바로 아래로.
   //   · 그 외 조직(KBCI·동부캐리어·윌비모터스·위드윌 등)은 아래쪽에 가나다 순.
