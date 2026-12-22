@@ -1029,6 +1029,33 @@ async function initDB() {
     }
   } catch (e) { console.error('충청·호남 본부 분리 실패:', e); }
 
+  // ── 겸임 임원 2명 최종 설정(1회) — 소유자 확정 ──
+  //   권한은 '임원(exec)'으로, 부서 표기는 맡은 두 지사가 모두 보이게.
+  //   (이전 exec_dual_hq_v1에서 열람 전용(viewer)으로 넣었던 것을 교체)
+  try {
+    const mk = (await pool.query("SELECT 1 FROM app_settings WHERE key='exec_dual_hq_v2'")).rows[0];
+    if (!mk) {
+      const findHq = async (kw) => {
+        const r = await pool.query("SELECT id FROM hq WHERE REPLACE(name,' ','') LIKE $1 ORDER BY id LIMIT 1", ['%' + kw + '%']);
+        return r.rows[0] ? r.rows[0].id : null;
+      };
+      const daegu = await findHq('대구사업본부'), busan = await findHq('부산사업본부');
+      const daejeon = await findHq('대전사업본부'), gwangju = await findHq('광주사업본부');
+      const setExecDual = async (nm, primary, secondary, label) => {
+        if (!primary || !secondary) { console.log('[DB] 겸임 설정 건너뜀(본부 없음):', nm); return 0; }
+        const r = await pool.query(
+          `UPDATE users SET role='exec', "hqId"=$1, "extraHqIds"=$2, dept=$3
+             WHERE TRIM(name)=$4 AND role <> 'admin' RETURNING id`,
+          [primary, String(secondary), label, nm]);
+        return r.rowCount;
+      };
+      const a = await setExecDual('최영준', daejeon, gwangju, '대전사업본부 / 광주사업본부');
+      const b = await setExecDual('손치성', daegu, busan, '대구사업본부 / 부산사업본부');
+      console.log('[DB] 겸임 임원 최종 설정: 최영준', a, '명 / 손치성', b, '명');
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('exec_dual_hq_v2', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) { console.error('겸임 임원 최종 설정 실패:', e); }
+
   // ── 본부 드롭다운 정렬 정돈(매 부팅·멱등) ──
   //   · '윌앤비전 ○○사업본부'는 모두 위쪽에 함께 묶이도록, 물류는 광주 바로 아래로.
   //   · 그 외 조직(KBCI·동부캐리어·윌비모터스·위드윌 등)은 아래쪽에 가나다 순.
@@ -3488,9 +3515,11 @@ app.get('/api/posts-taxonomy', async (req, res) => {
     for (const row of r.rows) {
       const sub = String(row.sub).trim();
       const depts = String(row.departments).split(',').map(s => s.trim()).filter(Boolean);
-      if (!depts.length && !sub) continue;               // 부서·교육종류 정보가 없는 자료는 분류에 넣지 않음
+      // 부서가 지정되지 않은 자료는 메뉴의 부서 하위목록에 넣지 않음
+      //   (예전엔 '부서 미지정' 하위메뉴가 자동 생성됐으나 쓸모가 없어 제거 — 소유자 요청)
+      if (!depts.length) continue;
       const cat = (out[row.categoryId] = out[row.categoryId] || {});
-      for (const d of (depts.length ? depts : ['부서 미지정'])) {
+      for (const d of depts) {
         const g = (cat[d] = cat[d] || { n: 0, subs: {} });
         g.n += row.n;
         if (sub) g.subs[sub] = (g.subs[sub] || 0) + row.n;
