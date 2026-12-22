@@ -49,11 +49,24 @@ const getCookie = (req, name) => {
 const hashPw = (pw) => bcrypt.hashSync(String(pw), 10);
 const isHashed = (v) => typeof v === 'string' && v.startsWith('$2');
 // 저장값이 해시면 bcrypt 비교, 아직 평문이면 직접 비교(마이그레이션 과도기 호환)
-const verifyPw = (input, stored) => {
+const verifyPwOne = (input, stored) => {
   if (stored == null) return false;
   const s = String(stored);
   return isHashed(s) ? bcrypt.compareSync(String(input), s) : String(input) === s;
 };
+//   ⚠ 로그인은 입력한 비밀번호의 앞뒤 공백을 지우는데, 계정 만들기·편집·일괄 등록은 공백을 지우지 않고 저장한다.
+//     그래서 앞뒤에 공백이 섞인 비밀번호(휴대폰 자판·복사 붙여넣기에서 잘 생김)로 만든 계정은
+//     **비밀번호가 맞는데도 영영 로그인이 안 됐다.** 지운 것과 안 지운 것을 모두 맞춰 본다.
+//   맞으면 '실제로 맞은 입력값'을 돌려준다(틀리면 null). 평문 계정을 해시로 올릴 때 이 값을 써야
+//   공백이 섞인 입력이 그대로 굳어 다음부터 못 들어가는 일이 없다.
+const matchPw = (input, stored) => {
+  const raw = String(input == null ? '' : input);
+  if (verifyPwOne(raw, stored)) return raw;
+  const trimmed = raw.trim();
+  if (trimmed !== raw && verifyPwOne(trimmed, stored)) return trimmed;
+  return null;
+};
+const verifyPw = (input, stored) => matchPw(input, stored) !== null;
 
 // ── WebSocket 폴리필 (supabase-js Node 호환) ──
 if (typeof globalThis.WebSocket === 'undefined') {
@@ -2877,11 +2890,47 @@ app.get('/api/me', async (req, res) => {
   } catch (e) { res.status(500).json({ error: '조회 실패' }); }
 });
 
+//   ⚠ 예전에는 로그인만 하면 누구나 전 직원 명단(실명·아이디·연락처·마지막 접속 IP)을 받아갈 수 있었다.
+//     계정 목록 화면은 시스템 관리자 전용인데 서버가 안 막아, 주소를 직접 치면 전 직원이 나왔다(소유자 지시로 차단).
+//     - 관리자급(admin·safety·ceo·hs_chief)만 전부, 그대로 받는다(계정 목록·가입 승인·권한 화면에 필요).
+//     - 그 밖의 계정은 **같은 본부 사람만**, 그나마 **화면에 필요한 칸만**(아이디·연락처·접속 IP 제외).
+//       사업장 담당자 고르기·우리 팀 담당 사업장 지정에 필요한 만큼만 남긴 것.
+//     - 본인 계정은 언제나 전부 포함한다(로그인 정보 갱신에 쓰임).
+const USERS_FULL_ROLES = ['admin', 'safety', 'ceo', 'hs_chief'];
+const slimUser = (u) => ({
+  id: u.id, name: u.name, dept: u.dept, team: u.team, position: u.position,
+  role: u.role, status: u.status, hqId: u.hqId, siteIds: u.siteIds,
+});
 app.get('/api/users', async (req, res) => {
-  const result = await pool.query('SELECT * FROM users ORDER BY id');
-  // 비밀번호는 절대 내보내지 않음 (해시라도 노출 금지)
-  const users = result.rows.map(({ password, sessionToken, ...rest }) => rest);
-  res.json({ users });
+  try {
+    const result = await pool.query('SELECT * FROM users ORDER BY id');
+    // 비밀번호는 절대 내보내지 않음 (해시라도 노출 금지)
+    const rows = result.rows.map(({ password, sessionToken, ...rest }) => rest);
+    if (USERS_FULL_ROLES.includes(roleOf(req))) return res.json({ users: rows });
+
+    const myId = req.session && req.session.uid;
+    const me = rows.find(u => String(u.id) === String(myId));
+    const mine = me ? [me] : [];
+    if (!me || me.hqId == null) return res.json({ users: mine });
+
+    // 같은 본부(물류 ↔ KBCI 는 한 조직이라 함께)
+    //   겸임 본부(extraHqIds)도 포함한다. 화면(pages-team-sites)과 쓰기 API(PUT /api/users/:id/sites)가
+    //   겸임 본부를 인정하므로, 목록만 빼면 그 본부 사람이 안 보여 사업장을 지정할 수 없다.
+    let allow = new Set([String(me.hqId)]);
+    String(me.extraHqIds || '').split(',').map(x => x.trim()).filter(x => /^\d+$/.test(x)).forEach(x => allow.add(x));
+    try {
+      const hqRows = (await pool.query('SELECT id, name FROM hq')).rows;
+      const nameOf = (id) => String((hqRows.find(h => String(h.id) === String(id)) || {}).name || '');
+      if (/물류|KBCI/.test(nameOf(me.hqId))) {
+        hqRows.forEach(h => { if (/물류|KBCI/.test(String(h.name || ''))) allow.add(String(h.id)); });
+      }
+    } catch (e) {}
+    const others = rows.filter(u => String(u.id) !== String(myId) && allow.has(String(u.hqId)));
+    res.json({ users: mine.concat(others.map(slimUser)) });
+  } catch (e) {
+    console.error('GET /api/users 오류:', e);
+    res.status(500).json({ error: '계정 목록을 불러오지 못했습니다.' });
+  }
 });
 
 // ── 계정 일괄 등록 (시스템 관리자 전용) — 엑셀(그룹웨어 ID 기준)에서 만든 목록으로 계정을 한꺼번에 생성 ──
@@ -3384,13 +3433,26 @@ const finalizeLogin = async (req, res, u) => {
 app.post('/api/login', async (req, res) => {
   try {
     const email = String(req.body.email || '').toLowerCase().trim();
-    const pw = String(req.body.password || '').trim();
-    if (!email || !pw) return res.json({ success: false, message: '이메일과 비밀번호를 입력하세요.' });
-    const r = await pool.query('SELECT * FROM users WHERE LOWER(TRIM(email)) = $1 LIMIT 1', [email]);
-    const u = r.rows[0];
-    if (!u || !verifyPw(pw, u.password)) {
+    const pw = String(req.body.password || '');
+    if (!email || !pw.trim()) return res.json({ success: false, message: '이메일과 비밀번호를 입력하세요.' });
+    // ⚠ 예전에는 `LIMIT 1` 로 한 행만 꺼내 비밀번호를 맞춰 봤다. 같은 아이디로 계정이 2개 이상 있으면
+    //   (아이디에 UNIQUE 제약이 없어 일괄 등록 등으로 생길 수 있음) 어느 행이 먼저 나올지는 그때그때 달라서,
+    //   **비밀번호가 맞는데도 간헐적으로 로그인이 안 되는** 증상이 난다(행이 수정되면 순서가 바뀌기 때문).
+    //   → 같은 아이디의 행을 모두 가져와 비밀번호가 맞는 계정을 찾는다. 중복이 없으면 동작은 전과 같다.
+    const r = await pool.query('SELECT * FROM users WHERE LOWER(TRIM(email)) = $1 ORDER BY id', [email]);
+    //   비밀번호가 맞는 행 중에서 **쓸 수 있는 계정(active)을 먼저** 고른다.
+    //   같은 아이디로 계정이 둘이고 옛 것이 비활성이면, 오래된 것부터 고르면 매번 '비활성화된 계정입니다'로 막힌다.
+    const hits = r.rows.map(row => ({ row, matched: matchPw(pw, row.password) })).filter(x => x.matched !== null);
+    const hit = hits.find(x => x.row.status === 'active') || hits[0];
+    const u = hit && hit.row;
+    if (!u) {
+      // 원인을 알 수 있게 기록만 남긴다(비밀번호 값은 절대 기록하지 않음).
+//   등록되지 않은 아이디는 적지 않는다(아이디 칸에 비밀번호를 잘못 친 경우 그 값이 기록에 남기 때문).
+      console.warn(r.rowCount === 0 ? '[로그인 실패] 등록되지 않은 아이디'
+        : `[로그인 실패] 비밀번호 불일치 계정번호=${r.rows.map(x => x.id).join(',')} 같은아이디 계정수=${r.rowCount}`);
       return res.json({ success: false, message: '이메일 또는 비밀번호가 올바르지 않습니다.' });
     }
+    if (r.rowCount > 1) console.warn(`[로그인] 같은 아이디의 계정이 ${r.rowCount}개 있습니다 (계정번호=${r.rows.map(x => x.id).join(',')})`);
     if (u.status === 'pending')  return res.json({ success: false, message: '관리자 승인 대기 중인 계정입니다. 승인 후 로그인할 수 있습니다.' });
     if (u.status === 'inactive') return res.json({ success: false, message: '비활성화된 계정입니다.' });
     if (u.status === 'dormant')  return res.json({ success: false, message: '휴면 계정입니다. 관리자에게 문의하세요.' });
@@ -3428,7 +3490,7 @@ app.post('/api/login', async (req, res) => {
     }
     // 평문이었으면 이번 로그인 기회에 해시로 승격 (지연 마이그레이션)
     if (!isHashed(u.password)) {
-      try { await pool.query('UPDATE users SET password=$1 WHERE id=$2', [hashPw(pw), u.id]); } catch (e) {}
+      try { await pool.query('UPDATE users SET password=$1 WHERE id=$2', [hashPw(hit.matched), u.id]); } catch (e) {}
     }
     // ── 새 기기 이메일 OTP ── (기능 켜져 있고, 신뢰 기기가 아니면 코드 입력 요구)
     if (otpEnabled() && !(await isTrustedDevice(u.id, getCookie(req, 'wv_device')))) {
