@@ -130,6 +130,7 @@ const Dashboard = ({ role, currentUser, onNav }) => {
   }, [sites, hqs, currentUser, isSiteAgent, isStaff, accessibleSites]);
   // 팀 공용계정(팀장)용 — 담당자별 담당 사업장 묶음(이름 클릭 시 펼침)
   const [openMgrs, setOpenMgrs] = React.useState(() => new Set());
+  const [allTeamSites, setAllTeamSites] = React.useState(false);   // 우리 팀 사업장 전체 펼치기
   const toggleMgr = (name) => setOpenMgrs(prev => {
     const n = new Set(prev); n.has(name) ? n.delete(name) : n.add(name); return n;
   });
@@ -343,8 +344,8 @@ const Dashboard = ({ role, currentUser, onNav }) => {
                           <button
                             key={s.id}
                             className="chip"
-                            onClick={() => onNav({ name: "sites" })}
-                            title="사업장 관리로 이동"
+                            onClick={() => onNav({ name: "submissions", site: s.사업장명 || s.name })}
+                            title="이행사항 제출현황 보기"
                             style={{ cursor: "pointer", fontSize: 12.5 }}
                           >
                             {s.사업장명 || s.name}
@@ -406,6 +407,40 @@ const Dashboard = ({ role, currentUser, onNav }) => {
           </div>
         </>
       )}
+
+      {/* 팀장: 우리 팀 사업장 이행률 — 본부 박스 아래에 한 줄씩 간단히 */}
+      {isManager && accessibleSites.length > 0 && (() => {
+        const list = accessibleSites;
+        const shown = allTeamSites ? list : list.slice(0, 8);
+        return (
+          <>
+            <SectionHd
+              title="📋 우리 팀 사업장 이행률"
+              sub={`내 담당과 팀원 담당 사업장 ${list.length}곳 · 사업장을 누르면 제출현황으로 갑니다`}
+            />
+            <div className="card dash-ts">
+              {shown.map(s2 => {
+                const r = siteRate(s2.id);
+                const rate = r.total > 0 ? Math.round((r.done / r.total) * 100) : 0;
+                const color = rate >= 80 ? "#10b981" : rate >= 40 ? "#f59e0b" : "#ef4444";
+                return (
+                  <button key={s2.id} className="dash-ts-row"
+                    onClick={() => onNav({ name: "submissions", site: s2.사업장명 || s2.name })}>
+                    <span className="dash-ts-nm">{s2.사업장명 || s2.name}</span>
+                    <span className="dash-ts-bar"><i style={{ width: `${rate}%`, background: color }} /></span>
+                    <span className="dash-ts-pct" style={{ color }}>{rate}%</span>
+                  </button>
+                );
+              })}
+              {list.length > 8 && (
+                <button className="dash-ts-more" onClick={() => setAllTeamSites(v => !v)}>
+                  {allTeamSites ? "접기" : `나머지 ${list.length - 8}곳 더 보기`}
+                </button>
+              )}
+            </div>
+          </>
+        );
+      })()}
 
       {/* staff/현장대리인: 내 담당 사업장 카드 (각각 진행률)
           담당 사업장이 없는 지원부서(IT·마케팅 등) 팀원에게는 '담당 사업장을 요청하세요' 안내가
@@ -621,6 +656,19 @@ const Dashboard = ({ role, currentUser, onNav }) => {
         .dash-hq-bar > div { height: 100%; border-radius: 4px; transition: width .5s; }
         .dash-hq-rate { font-weight: 700; font-size: 14px; min-width: 42px; text-align: right; }
         .dash-hq-sites { display: flex; flex-wrap: wrap; gap: 4px; }
+        .dash-ts { padding: 4px 4px 8px; margin-bottom: 8px; }
+        .dash-ts-row { width: 100%; display: grid; grid-template-columns: minmax(0,1fr) 120px 44px;
+          align-items: center; gap: 12px; padding: 9px 12px; background: none; border: 0;
+          border-bottom: 1px solid var(--line); cursor: pointer; color: inherit; text-align: left; }
+        .dash-ts-row:last-of-type { border-bottom: 0; }
+        .dash-ts-row:hover { background: var(--bg-sunk); }
+        .dash-ts-nm { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .dash-ts-bar { height: 6px; border-radius: 4px; background: var(--bg-sunk); overflow: hidden; }
+        .dash-ts-bar i { display: block; height: 100%; border-radius: 4px; }
+        .dash-ts-pct { font-size: 12.5px; font-weight: 800; text-align: right; }
+        .dash-ts-more { width: 100%; padding: 9px; background: none; border: 0; border-top: 1px solid var(--line);
+          color: var(--primary); font-size: 12.5px; font-weight: 700; cursor: pointer; }
+        @media (max-width: 620px) { .dash-ts-row { grid-template-columns: minmax(0,1fr) 70px 40px; gap: 8px; } }
         .dash-hq-site-chip {
           font-size: 10.5px; padding: 2px 7px; border-radius: 4px;
           background: var(--bg-sunk); color: var(--fg-2); border: 1px solid var(--line-2);

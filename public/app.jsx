@@ -1788,7 +1788,7 @@ function App() {
             categories={liveCategories}
           />
         ) : route.name === "submissions" ? (
-          <SubmissionsView onNav={onNav} role={role} currentUser={currentUser} />
+          <SubmissionsView onNav={onNav} role={role} currentUser={currentUser} focusSite={route.site} />
         ) : route.name === "manage-categories" ? (
           <ManageCategoriesView onNav={onNav} onCategoryUpdate={(cats) => {
             setLiveCategories(cats);

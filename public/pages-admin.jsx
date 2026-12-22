@@ -34,11 +34,12 @@ const quarterToHalf = (p) => { const m = String(p || "").match(/(\d{4})년\s*(\d
 const COMPLIANCE_MOCK = {};
 
 // ─── 이행사항 제출 현황 (리디자인)
-const SubmissionsView = ({ onNav, role, currentUser }) => {
+const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
   const D = window.WV_DATA;
   const can = D.can[role] || D.can["staff"];
   const [status, setStatus] = React.useState("all");
-  const [search, setSearch] = React.useState("");
+  // 홈에서 사업장을 눌러 들어오면 그 사업장으로 바로 걸러서 보여줌
+  const [search, setSearch] = React.useState(focusSite || "");
   const [period, setPeriod] = React.useState(quarterNow());
 
   // 매트릭스용 사이트/본부 로드
