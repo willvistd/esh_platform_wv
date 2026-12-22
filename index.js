@@ -4403,8 +4403,8 @@ app.get('/api/sites', async (req, res) => {
         const mates = (await pool.query('SELECT name, dept, team, "siteIds" FROM users WHERE "hqId"=$1', [me.hqId])).rows
           .filter(u => teamOf(u) === myTeam);
         const names = new Set(mates.map(u => nm(u.name)).filter(Boolean));
-        // 팀원이 아직 지정되지 않았으면(팀장 혼자) 화면이 텅 비므로 예전처럼 본부 전체를 보여줌
-        if (mates.length < 2) { hqSiteIds = null; throw new Error('__team_members_not_set__'); }
+        // 팀장 계정에 '팀'이 지정되어 있으면 팀원이 아직 없어도 팀 단위로 거른다(소유자 요청).
+        //   팀이 비어 있는 팀장만 예전처럼 본부 전체를 봄(위 myTeam 조건에서 걸러짐).
         const ids = new Set(String(me.siteIds || '').split(',').map(x => x.trim()).filter(Boolean));
         for (const u of mates) {
           for (const x of String(u.siteIds || '').split(',').map(y => y.trim()).filter(Boolean)) ids.add(x);
