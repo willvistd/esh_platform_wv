@@ -2355,32 +2355,21 @@ async function initDB() {
   }
 
   const existing = await pool.query('SELECT COUNT(*) FROM users');
-  if (parseInt(existing.rows[0].count) === 0 && DEMO_MODE) {
-    // ── 데모 전용 가짜 계정 (실제 개인정보 없음) ──
-    await pool.query(`
-      INSERT INTO users (name, email, password, dept, role, status) VALUES
-      ('데모 관리자', 'demo@demo.com',   'demo1234', '데모본부', 'admin',        'active'),
-      ('홍길동',      'hong@demo.com',   'demo1234', '안전관리팀', 'safety',       'active'),
-      ('김철수',      'kim@demo.com',    'demo1234', 'FM운영팀',  'manager',      'active'),
-      ('이영희',      'lee@demo.com',    'demo1234', 'CRM운영팀', 'staff',        'active'),
-      ('박현장',      'site@demo.com',   'demo1234', '현장',      'site_manager', 'active')
-    `);
-    console.log('[DB] 데모 계정 시드 완료 (demo@demo.com / demo1234)');
-  } else if (parseInt(existing.rows[0].count) === 0) {
-    await pool.query(`
-      INSERT INTO users (name, email, password, dept, role, status) VALUES
-      ('관리자', 'admin@willvi.co.kr', 'admin1234', '시스템관리자', 'admin', 'active'),
-      ('이월재', 'safety1@willvi.co.kr', 'admin1234', '안전보건관리책임', 'admin', 'active'),
-      ('김혜현', 'safety2@willvi.co.kr', 'admin1234', '안전관리자', 'safety', 'active'),
-      ('보건관리자', 'health1@willvil.co.kr', 'admin1234', '보건관리자', 'safety', 'active'),
-      ('송병학', 'fm1@willvi.co.kr', 'admin1234', '팀장', 'manager', 'active'),
-      ('이주원', 'fm2@willvi.co.kr', 'admin1234', '팀원', 'staff', 'active'),
-      ('김능현', 'fm3@willvi.co.kr', 'admin1234', '팀원', 'staff', 'active'),
-      ('김현수', 'fm4@willvi.co.kr', 'admin1234', '팀원', 'staff', 'active'),
-      ('이준형', 'fm5@willvi.co.kr', 'admin1234', '팀원', 'staff', 'active'),
-      ('관리소장', 'fmsite1@willvil.co.kr', 'admin1234', '현장관리자', 'site_manager', 'active'),
-      ('현장팀원', 'fmsite2@willvil.co.kr', 'admin1234', '현장팀원', 'site_staff', 'active')
-    `);
+  if (parseInt(existing.rows[0].count) === 0) {
+    // ── 첫 설치용 관리자 계정 1개만 만든다 ──
+    //   ⚠ 비밀번호를 코드에 적지 않는다(공개 저장소). 환경변수 SEED_ADMIN_PW 가 있을 때만 만든다.
+    //   실명 직원 계정을 코드로 만들던 예전 방식은 삭제함(비밀번호가 저장소에 남는 문제).
+    const seedPw = String(process.env.SEED_ADMIN_PW || '').trim();
+    const seedId = String(process.env.SEED_ADMIN_ID || 'admin').trim();
+    if (seedPw) {
+      await pool.query(
+        "INSERT INTO users (name, email, password, dept, role, status) VALUES ($1,$2,$3,$4,'admin','active')",
+        ['시스템 관리자', seedId, hashPw(seedPw), '시스템']
+      );
+      console.log('첫 설치: 관리자 계정 1개 생성(비밀번호는 환경변수에서 읽음)');
+    } else {
+      console.warn('사용자가 없습니다. SEED_ADMIN_PW 환경변수를 설정하고 다시 시작하면 관리자 계정이 만들어집니다.');
+    }
   }
 
   // ── 기존 평문 비밀번호 일괄 해싱 (이미 해시($2..)인 건 건너뜀) ──
@@ -5950,6 +5939,8 @@ const LEGALQA_PROMPT =
   '규칙: 원문 내용을 요약하지 말고 최대한 그대로 담되, 머리글호(【질의】【회시】 등)는 제거. 날짜·기관·법령이 없으면 빈 문자열. 내용이 없으면 items는 빈 배열.';
 
 app.post('/api/legal-qa/upload', upload.single('file'), async (req, res) => {
+  // 질의회시 DB는 시스템 관리자 전용(소유자 확정 2026-12-22). 화면만 숨기면 주소를 직접 쳐서 뚫리므로 서버에서도 막는다.
+  if (deny(roleOf(req) === 'admin', res, '질의회시 DB는 시스템 관리자만 사용할 수 있습니다.')) return;
   if (!req.file) return res.status(400).json({ ok: false, message: '파일이 없습니다.' });
   const cleanup = () => { if (req.file.path) fs.unlink(req.file.path, () => {}); };
   if (!GEMINI_API_KEY) { cleanup(); return res.status(503).json({ ok: false, needKey: true, message: 'GEMINI_API_KEY 미설정' }); }
@@ -5982,6 +5973,8 @@ app.post('/api/legal-qa/upload', upload.single('file'), async (req, res) => {
 });
 
 app.get('/api/legal-qa', async (req, res) => {
+  // 질의회시 DB는 시스템 관리자 전용(소유자 확정 2026-12-22). 화면만 숨기면 주소를 직접 쳐서 뚫리므로 서버에서도 막는다.
+  if (deny(roleOf(req) === 'admin', res, '질의회시 DB는 시스템 관리자만 사용할 수 있습니다.')) return;
   try {
     const q = String(req.query.q || '').trim();
     let r;
@@ -5997,6 +5990,8 @@ app.get('/api/legal-qa', async (req, res) => {
 });
 
 app.delete('/api/legal-qa/:id', async (req, res) => {
+  // 질의회시 DB는 시스템 관리자 전용(소유자 확정 2026-12-22). 화면만 숨기면 주소를 직접 쳐서 뚫리므로 서버에서도 막는다.
+  if (deny(roleOf(req) === 'admin', res, '질의회시 DB는 시스템 관리자만 사용할 수 있습니다.')) return;
   try {
     await pool.query('DELETE FROM legal_qa WHERE id=$1', [parseInt(req.params.id)]);
     res.json({ ok: true });
