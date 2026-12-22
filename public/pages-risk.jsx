@@ -7797,7 +7797,6 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
                     </TD>
                     <TD bg="#f6fef9" center bold color={aft.color}>
                       {aft.label}<br /><span style={{ fontWeight: 400, fontSize: 10 }}>({aft.score})</span>
-                      {cur.label === "낮음" && <span className="no-print" style={{ display: "block", marginTop: 3, fontWeight: 700, fontSize: 9.5, color: "#15803d" }}>생략 가능</span>}
                     </TD>
                     {/* 개선예정일/완료일: input[type=date]는 YYYY-MM-DD로 강제표시되어 좁은 칸에서 잘림.
                         → input 텍스트는 투명화하고 그 위에 YY-MM-DD 형식의 span을 오버레이.
