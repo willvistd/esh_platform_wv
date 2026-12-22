@@ -242,8 +242,8 @@ const Dashboard = ({ role, currentUser, onNav }) => {
         <div style={{ fontSize: 11.5, color: "var(--fg-4)" }}>산업안전보건법·령·규칙, KOSHA GUIDE, 중대재해처벌법 등 법령을 바로 검색합니다.</div>
       </section>
 
-      {/* ─── 팀 공용계정(팀장): 담당자별 담당 사업장 — 이름 클릭 시 펼침 ─── */}
-      {(isManager || isStaff) && byManager.length > 0 && (
+      {/* ─── 팀장(manager) 전용: 담당자별 담당 사업장 — 이름 클릭 시 펼침 (팀원 계정엔 표시 안 함) ─── */}
+      {isManager && byManager.length > 0 && (
         <>
           <SectionHd
             title="👤 담당자별 담당 사업장"
