@@ -61,7 +61,7 @@ const LoginScreen = ({ onLogin }) => {
         setAttempts(a);
         if (next >= LOCKOUT_THRESHOLD) {
           setLocked({ ...locked, [email]: true });
-          setError(`5회 로그인 실패로 계정이 잠금되었습니다. 관리자(security@willnvision.co.kr)에게 문의해 주세요.`);
+          setError(`5회 로그인 실패로 계정이 잠금되었습니다. 시스템 관리자에게 문의해 주세요.`);
         } else {
           setError(`${result.message || "아이디 또는 비밀번호가 일치하지 않습니다."} (${next}/${LOCKOUT_THRESHOLD}회 시도)`);
           if (LOCKOUT_THRESHOLD - next <= 2) {
@@ -496,62 +496,42 @@ const LoginScreen = ({ onLogin }) => {
   );
 };
 
-// ─── 비밀번호 찾기 모달
+// ─── 비밀번호 찾기 안내 모달
+//   ⚠ 예전에는 이메일 칸에 주소를 적고 버튼을 누르면 **아무것도 보내지 않고** "발송했습니다"라고만 알렸다.
+//     메일을 기다리는 사람은 영영 못 받는다. 메일 재설정 기능을 만들기 전까지는 사실대로 안내한다.
 const ForgotPasswordModal = ({ onClose, onPolicy }) => {
-  const [step, setStep] = React.useState("input"); // input | sent
-  const [email, setEmail] = React.useState("");
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 460 }}>
         <div className="modal-hd">
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>비밀번호 찾기</h2>
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>비밀번호를 잊으셨나요?</h2>
           <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={14} /></button>
         </div>
         <div className="modal-bd">
-          {step === "input" ? (
-            <>
-              <p className="meta" style={{ marginTop: 0, lineHeight: 1.55 }}>
-                가입 시 등록한 이메일을 입력해 주세요. 비밀번호 재설정 링크와 함께 계정 잠금이 해제됩니다.
-              </p>
-              <div className="field">
-                <label className="field-label">이메일</label>
-                <input className="field-input" type="email" placeholder="name@willnvision.co.kr"
-                  value={email} onChange={e => setEmail(e.target.value)} autoFocus />
-              </div>
-              <div className="meta" style={{ marginTop: 8 }}>
-                <Icon name="shield-check" size={11} /> 외부 사용자는 사내 담당자 검토 후 발송됩니다.
-              </div>
-            </>
-          ) : (
-            <div style={{textAlign: "center", padding: "12px 0"}}>
-              <div style={{display: "inline-grid", placeItems: "center", width: 56, height: 56, borderRadius: "50%", background: "color-mix(in oklab, var(--success) 15%, transparent)", color: "var(--success)", marginBottom: 14}}>
-                <Icon name="check-circle" size={28} />
-              </div>
-              <h3 style={{margin: "0 0 8px", fontSize: 17, fontWeight: 600}}>안내 메일을 발송했습니다</h3>
-              <p className="meta" style={{maxWidth: 320, margin: "0 auto", lineHeight: 1.55}}>
-                <b style={{color: "var(--fg-2)"}}>{email || "—"}</b> 으로 비밀번호 재설정 링크를 발송했습니다.
-                메일이 도착하지 않으면 스팸함을 확인해 주세요.
-              </p>
-              <button className="login-link" style={{marginTop: 14, fontSize: 12.5}} onClick={onPolicy}>비밀번호 정책 보기 →</button>
-            </div>
-          )}
+          <p style={{ marginTop: 0, lineHeight: 1.6, fontSize: 14 }}>
+            지금은 <b>시스템 관리자가 직접 새 비밀번호를 설정</b>해 드립니다.
+            메일로 재설정 링크를 받는 기능은 아직 준비 중입니다.
+          </p>
+          <div style={{ background: "var(--bg-sunk)", borderRadius: 8, padding: "12px 14px", lineHeight: 1.7, fontSize: 13.5 }}>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>이렇게 해 주세요</div>
+            <div>1. 시스템 관리자에게 본인 이름과 아이디를 알려 주세요.</div>
+            <div>2. 관리자가 계정 목록에서 새 비밀번호를 정해 알려 드립니다.</div>
+            <div>3. 받은 비밀번호로 로그인한 뒤 바로 바꿔 주세요.</div>
+          </div>
+          <p className="meta" style={{ marginTop: 12, lineHeight: 1.55 }}>
+            로그인 5회 실패로 잠긴 경우에도 관리자가 풀어 드립니다.
+            화면을 새로 고치면 시도 횟수는 다시 0이 됩니다.
+          </p>
+          <button className="login-link" style={{ marginTop: 10, fontSize: 12.5 }} onClick={onPolicy}>비밀번호 정책 보기 →</button>
         </div>
         <div className="modal-ft">
-          {step === "input" ? (
-            <>
-              <button className="btn btn-secondary" onClick={onClose}>취소</button>
-              <button className="btn btn-primary" disabled={!email} onClick={() => setStep("sent")}>
-                <Icon name="arrow" size={14} /> 재설정 링크 발송
-              </button>
-            </>
-          ) : (
-            <button className="btn btn-primary" onClick={onClose}>확인</button>
-          )}
+          <button className="btn btn-primary" onClick={onClose}>확인</button>
         </div>
       </div>
     </div>
   );
 };
+
 
 // ─── 비밀번호 정책 모달
 const PasswordPolicyModal = ({ onClose }) => (
@@ -587,7 +567,7 @@ const PasswordPolicyModal = ({ onClose }) => (
         <div className="policy-section">
           <div className="policy-section-hd"><Icon name="shield" size={14} /> 계정 잠금 / 휴면</div>
           <ul className="policy-list">
-            <li>로그인 <b>5회 연속 실패</b> 시 계정 잠금 (비밀번호 찾기로 해제)</li>
+            <li>로그인 <b>5회 연속 실패</b> 시 계정 잠금 (시스템 관리자에게 문의)</li>
             <li><b>90일 이상 미접속</b> 시 휴면 계정 전환 — 관리자에게 해제 요청</li>
             <li><b>180일 이상 미접속</b> 시 자동 비활성화</li>
           </ul>
