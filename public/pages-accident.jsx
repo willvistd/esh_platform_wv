@@ -115,6 +115,7 @@ const iaFilterRows = (rows, f, ctx) => (rows || []).filter(a => {
   if (f.year && iaYearStr(a) !== f.year) return false;
   if (f.type && f.type !== "전체" && a.accidentType !== f.type) return false;
   if (f.sev && f.sev !== "전체" && a.severity !== f.sev) return false;
+  if (f.stat && f.stat !== "전체" && (a.compensationStatus || "") !== f.stat) return false;
   if (f.comp && f.comp !== "전체" && iaReportCompliance(a).label.replace(/\(.*\)/, "") !== f.comp) return false;
   if (f.hq && f.hq !== "전체" && ctx.hqNameOf(a) !== f.hq) return false;
   return true;
@@ -172,6 +173,7 @@ const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
   const [fHq, setFHq] = React.useState("전체");
   const [fType, setFType] = React.useState("전체");
   const [fSev, setFSev] = React.useState("전체");
+  const [fStat, setFStat] = React.useState("전체");
   const [fComp, setFComp] = React.useState("전체");
   // 연도 필터(URL 쿼리 iay에 저장 → 새로고침 유지). null=아직 미정(최신 연도 자동), ""=전체(iay=all), "2026"=해당 연도
   const iaUrlY = () => { try { return new URLSearchParams(window.location.search).get("iay"); } catch (e) { return null; } };
@@ -185,7 +187,7 @@ const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
   const [tab, setTab] = React.useState(initTab || "list");   // list | dash | rate
   React.useEffect(() => { if (initTab) setTab(initTab); }, [initTab]);
   // 대시보드에서 재해 클릭 → 대장 탭으로 이동 + 해당 건 펼침
-  const openDetail = (id) => { setFHq("전체"); setFType("전체"); setFSev("전체"); setFComp("전체"); setFYear(""); setTab("list"); setExpandedId(id);
+  const openDetail = (id) => { setFHq("전체"); setFType("전체"); setFSev("전체"); setFStat("전체"); setFComp("전체"); setFYear(""); setTab("list"); setExpandedId(id);
     setTimeout(() => { const el = document.getElementById("acc-row-" + id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60); };
 
   const reload = React.useCallback(() => {
@@ -254,8 +256,8 @@ const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
 
   // 필터 → 정렬 (클라이언트 처리, 함수로 분리: 데이터 많아지면 서버 쿼리로 교체 가능)
   const filtered = React.useMemo(
-    () => iaFilterRows(list, { year: curYear, type: fType, sev: fSev, comp: fComp, hq: fHq }, { hqNameOf }),
-    [list, curYear, fType, fSev, fComp, fHq, siteMap, hqMap]);
+    () => iaFilterRows(list, { year: curYear, type: fType, sev: fSev, stat: fStat, comp: fComp, hq: fHq }, { hqNameOf }),
+    [list, curYear, fType, fSev, fStat, fComp, fHq, siteMap, hqMap]);
   const sorted = React.useMemo(() => iaSortRows(filtered, sortBy, placeOf), [filtered, sortBy, siteMap]);
   // 상단 요약: 선택 연도 범위(다른 필터와 무관, 연도만 반영)
   const yearScope = React.useMemo(() => iaFilterRows(list, { year: curYear }, { hqNameOf }), [list, curYear]);
@@ -428,31 +430,14 @@ const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
           options={[{ value: "전체", label: "전체" }, ...IA_ACC_TYPES]} /></div>
         <div style={{ width: 150 }}><span style={flbl}>재해정도</span><KSelect value={fSev} onChange={setFSev}
           options={[{ value: "전체", label: "전체" }, ...IA_SEVERITIES]} /></div>
+        <div style={{ width: 160 }}><span style={flbl}>산재진행상태</span><KSelect value={fStat} onChange={setFStat}
+          options={["전체", ...IA_COMP_STATUS]} /></div>
         <div style={{ width: 130 }}><span style={flbl}>조사표</span><KSelect value={fComp} onChange={setFComp}
           options={["전체", "해당없음", "기한 내", "기한 초과", "미입력"]} /></div>
         <div style={{ width: 170, marginLeft: "auto" }}><span style={flbl}>정렬</span><KSelect value={sortBy} onChange={setSortBy}
           options={IA_SORTS} /></div>
       </div>
       ); })()}
-
-      {/* 범례 (표 태그 색과 같은 상수 IA_SEV_COLORS / iaStatusColors 사용) */}
-      {!loading && filtered.length > 0 && (() => {
-        const tag = (lbl, cols) => (
-          <span style={{ display: "inline-flex", alignItems: "center", fontSize: 11, fontWeight: 700, color: cols[0], background: cols[1], padding: "2px 9px", borderRadius: 99, whiteSpace: "nowrap" }}>{lbl}</span>
-        );
-        return (
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "0 0 12px", fontSize: 12, color: "var(--fg-3)" }}>
-            <b style={{ color: "var(--fg-2)", fontWeight: 700 }}>재해정도</b>
-            {["사망", "3일 이상 휴업", "3일 미만 휴업", "응급처치", "업무상 질병"].map(s => <React.Fragment key={s}>{tag(s, iaSevColors(s))}</React.Fragment>)}
-            <span style={{ width: 1, height: 14, background: "var(--line)", margin: "0 2px" }} />
-            <b style={{ color: "var(--fg-2)", fontWeight: 700 }}>상태</b>
-            {tag("요양 중", iaStatusColors("요양중"))}
-            {tag("종결", iaStatusColors("치료종결"))}
-            <span style={{ width: 1, height: 14, background: "var(--line)", margin: "0 2px" }} />
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontWeight: 700, color: "#dc2626" }}>● 중대재해</span>
-          </div>
-        );
-      })()}
 
       {loading ? (
         <div style={{ textAlign: "center", padding: 60, color: "var(--fg-3)" }}><span className="login-spinner" style={{ width: 32, height: 32 }} /> 불러오는 중...</div>
