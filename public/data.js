@@ -57,7 +57,6 @@ window.WV_DATA = (() => {
     { id: "submissions",         name: "이행사항 제출현황",   group: "사업장관리" },
     { id: "site-opendate",       name: "사업개시번호 찾기",   group: "사업장관리" },
     { id: "industrial-accident", name: "산업재해현황",       group: "사업장관리" },
-    { id: "field-inspection",    name: "현장점검보고서",     group: "사업장관리" },
     { id: "tool-org-chart",      name: "안전보건 조직도",    group: "사업장관리" },
     { id: "supervisors",         name: "관리감독자 선임현황", group: "사업장관리" },
     { id: "manage-sites",        name: "사업장 정보 관리",   group: "사업장관리" },
@@ -113,9 +112,12 @@ window.WV_DATA = (() => {
     if (window.WV_IA_ROLES.includes(role)) set.add("industrial-accident");
     if (set.has("manage-categories")) set.add("manage-banners");
     ["home-notice", "sd-intro"].forEach((x) => set.add(x));
-    if (set.has("cat:risk-assessment")) { set.add("site-opendate"); set.add("field-inspection"); }
+    if (set.has("cat:risk-assessment")) { set.add("site-opendate"); }
     if (set.has("submissions")) { set.add("supervisors"); }
-    if (set.has("legal-checker")) { set.add("legal-search"); set.add("legal-ai"); set.add("legal-qa"); }
+    if (set.has("legal-checker")) { set.add("legal-search"); set.add("legal-ai"); }
+    // 질의회시 DB(legal-qa)는 시스템 관리자만 — 자동으로 붙여주지 않음(소유자 요청)
+    if (role !== "admin") set.delete("legal-qa");
+    set.delete("field-inspection");   // 현장점검보고서 기능 폐지(소유자 요청)
     return set;
   };
 
@@ -124,10 +126,11 @@ window.WV_DATA = (() => {
   const SYS_ONLY = ["manage-categories", "manage-banners", "manage-approvals", "manage-users", "manage-roles"];   // 시스템 관리자 전용 화면
   const adminMenus = allMenus;
   const NOT_IA = (m) => m !== "industrial-accident";   // 산업재해 관리는 관리자·대표자·안전보건관리책임자·안전관리자만(예전 고정 규칙)
-  const safetyMenus = allMenus.filter(m => !SYS_ONLY.includes(m));
+  const ADMIN_ONLY = ["legal-qa"];   // 질의회시 DB는 시스템 관리자만(소유자 요청)
+  const safetyMenus = allMenus.filter(m => !SYS_ONLY.includes(m) && !ADMIN_ONLY.includes(m));
   // 팀 공용(구 팀장·일반직원 통합): 모든 카테고리 + 사업장 관리 + 운영 기능 전부 접근.
   // 관리자 전용 설정(계정 관리·권한 관리·카테고리 관리·가입 승인 관리)만 제외.
-  const teamMenus = allMenus.filter(m => NOT_IA(m) && !SYS_ONLY.includes(m));
+  const teamMenus = allMenus.filter(m => NOT_IA(m) && !SYS_ONLY.includes(m) && !ADMIN_ONLY.includes(m));
   const managerMenus = teamMenus;
   // 팀원(지원부서 개인 계정): 공통 메뉴만. 사업장관리 묶음·위험성평가는 제외
   //   (노무지원·인사·총무·회계팀은 부서에 따라 추가: window.WV_menusFor)
@@ -136,7 +139,8 @@ window.WV_DATA = (() => {
   // 현장대리인: 카테고리는 모두 노출 (자료실 접근 막을 이유 없음).
   // 단 관리자 전용 시스템 메뉴(계정/역할/카테고리/가입승인)는 제외.
   const siteManagerMenus = allMenus.filter(m =>
-    NOT_IA(m) && !["manage-categories", "manage-banners", "manage-users", "manage-roles", "manage-approvals"].includes(m)
+    NOT_IA(m) && !ADMIN_ONLY.includes(m) &&
+    !["manage-categories", "manage-banners", "manage-users", "manage-roles", "manage-approvals"].includes(m)
   );
   // site_staff = site_manager 와 동일 권한 (현장대리인으로 통합)
   const siteStaffMenus = siteManagerMenus;
@@ -144,10 +148,11 @@ window.WV_DATA = (() => {
   const ceoMenus = safetyMenus;
   // 사업 담당자: 팀 공용과 동일하게 작성·올리기·사업장 관리까지. 관리자 전용 설정(계정/권한/카테고리/가입승인)만 제외.
   const bizManagerMenus = teamMenus;
-  // 열람 전용: 보기만. 메뉴는 보되 능력(can)에서 작성/제출/승인 전부 차단. 관리자 메뉴·사업장관리는 숨김.
-  const viewerMenus = allMenus.filter(m => NOT_IA(m) && !m.startsWith("manage-"));
-  // 임원: 전 사업장 현황을 보고 싶을 때 볼 수 있음(보기만). 산업재해(개인정보)·사업장 정보 관리·시스템 관리 화면은 제외.
-  const execMenus = allMenus.filter(m => NOT_IA(m) && !SYS_ONLY.includes(m) && m !== "manage-sites");
+  // 열람 전용: 보기만. 메뉴는 보되 능력(can)에서 작성/제출/승인 전부 차단.
+  //   지사장님 등 열람 전용 계정도 '사업장 정보 관리'는 조회할 수 있어야 함(소유자 요청) → 시스템 설정만 숨김.
+  const viewerMenus = allMenus.filter(m => NOT_IA(m) && !SYS_ONLY.includes(m) && !ADMIN_ONLY.includes(m));
+  // 임원: 전 사업장 현황 열람(보기만). 사업장 정보 관리도 조회 가능(소유자 요청). 산업재해·시스템 관리 화면은 제외.
+  const execMenus = allMenus.filter(m => NOT_IA(m) && !SYS_ONLY.includes(m) && !ADMIN_ONLY.includes(m));
   const onlyCategories = (ids) => ["dashboard", "submissions", ...ids.map(i => "cat:" + i)];
   const roleMenus = {
     admin:        adminMenus,
