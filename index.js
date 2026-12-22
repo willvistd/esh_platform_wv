@@ -1106,6 +1106,27 @@ async function initDB() {
     }
   } catch (e) { console.error('임원 열람 범위 지정 실패:', e); }
 
+  // ── 임원 열람 범위 추가 지정(1회) — 서웅 = FM사업본부만 ──
+  try {
+    const mk = (await pool.query("SELECT 1 FROM app_settings WHERE key='exec_scope_v4'")).rows[0];
+    if (!mk) {
+      const hq = (await pool.query(
+        "SELECT id FROM hq WHERE REPLACE(name,' ','') LIKE '%FM사업본부%' ORDER BY id LIMIT 1")).rows[0];
+      let n = 0;
+      if (hq) {
+        // 이름이 '서웅' 또는 '○서웅'(성 포함)인 계정
+        const r = await pool.query(
+          `UPDATE users SET role='exec', "hqId"=$1, "extraHqIds"=''
+             WHERE (TRIM(name)='서웅' OR TRIM(name) LIKE '%서웅') AND role <> 'admin' RETURNING id, name`, [hq.id]);
+        n = r.rowCount;
+        console.log('[DB] 서웅 임원 FM 지정:', n, '명', r.rows.map(x => x.name).join(','));
+      }
+      await pool.query(
+        "INSERT INTO app_settings (key, value) VALUES ('exec_scope_v4', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value",
+        [JSON.stringify({ applied: n, at: new Date().toISOString() })]);
+    }
+  } catch (e) { console.error('서웅 임원 지정 실패:', e); }
+
   // ── 본부 드롭다운 정렬 정돈(매 부팅·멱등) ──
   //   · '윌앤비전 ○○사업본부'는 모두 위쪽에 함께 묶이도록, 물류는 광주 바로 아래로.
   //   · 그 외 조직(KBCI·동부캐리어·윌비모터스·위드윌 등)은 아래쪽에 가나다 순.
