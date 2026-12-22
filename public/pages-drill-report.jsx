@@ -897,10 +897,8 @@ function DrillReportView({ onNav, currentUser }) {
         "선택 반기 상태": r.state === "ok" ? "제출" : r.state === "ing" ? "작성 중" : "미제출",
         "최근 시나리오": r.last ? scName(r.last.scenario) : "", "훈련일": r.last ? r.last.trainDate : "",
       }));
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "대응훈련 제출 현황");
-      XLSX.writeFile(wb, "반기대응훈련_제출현황_" + year + (half === "H1" ? "상반기" : "하반기") + ".xlsx");
+      window.WV_xlsx(rows, "대응훈련 제출 현황",
+        "반기대응훈련_제출현황_" + year + (half === "H1" ? "상반기" : "하반기"));
     } catch (e) { window.alert("엑셀 파일을 만들지 못했습니다."); }
   };
 
@@ -981,7 +979,7 @@ function DrillReportView({ onNav, currentUser }) {
             <input style={{ ...selSt, width: 150 }} placeholder="사업장 검색" value={q} onChange={e => { setQ(e.target.value); setLimit(60); }} />
             <label style={{ fontSize: 12.5, display: "inline-flex", gap: 5, alignItems: "center", cursor: "pointer" }}><input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)} />미제출만 보기</label>
             <span className="dr-chip" style={{ fontSize: 12.5 }}>제출 <b style={{ color: "#15803d" }}>{okN}</b> / {total} 사업장</span>
-            <button className="btn btn-secondary btn-sm" onClick={downloadXlsx} style={{ marginLeft: "auto" }}>엑셀로 내려받기</button>
+            <button className="btn btn-secondary btn-sm" onClick={downloadXlsx} style={{ marginLeft: "auto" }}><Icon name="download" size={13} /> 엑셀 내려받기</button>
           </div>
           <div style={{ overflowX: "auto" }}>
             <table className="dr-t dr-list">

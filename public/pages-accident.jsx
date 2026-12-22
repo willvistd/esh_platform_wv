@@ -355,7 +355,7 @@ const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
         {canWrite && tab === "list" && (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button className="btn btn-secondary" onClick={() => bulkRef.current && bulkRef.current.click()} title="과거 재해를 엑셀로 한 번에 등록">
-              <Icon name="upload" size={14} /> 엑셀 일괄등록
+              <Icon name="upload" size={14} /> 엑셀 일괄 등록
             </button>
             <input ref={bulkRef} type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }} onChange={e => { importAccidents(e.target.files[0]); e.target.value = ""; }} />
             <button className="btn btn-primary" onClick={() => setEditing("new")}>
@@ -1399,20 +1399,15 @@ const AccidentRateView = ({ list, sites, siteMap, hqMap, headcounts, canWrite, o
 
   // 엑셀 내보내기(연속 사업장 비교)
   const exportXlsx = () => {
-    if (typeof XLSX === "undefined") { alert("엑셀 모듈 로드 대기중. 새로고침 후 시도해주세요."); return; }
     const rows = contSites.map((s, i) => { const o = { 연번: i + 1, 사업장: siteName(s.id), 계약: "연속" };
       years.forEach(y => { o[y + " 건수"] = cntBy(s.id, y, basis); const r = rateOf(s.id, y, basis); o[y + " 재해율"] = r == null ? "" : r.toFixed(2) + "%"; });
       o["주요발생형태"] = topTypeOf(s.id); return o; });
-    const ws = XLSX.utils.json_to_sheet(rows); const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "재해율분석");
-    XLSX.writeFile(wb, `재해율분석_${startYear}-${endYear}_${basis === "off" ? "공식" : "전체"}.xlsx`);
+    window.WV_xlsx(rows, "재해율 분석", `재해율_분석_${startYear}-${endYear}_${basis === "off" ? "공식" : "전체"}`);
   };
   // 근로자수 템플릿 내보내기(현재값 포함, 가로형)
   const exportHcTemplate = () => {
-    if (typeof XLSX === "undefined") return;
     const rows = analysisSites.map(({ s }) => { const o = { 사업장명: siteName(s.id) }; years.forEach(y => o[y] = getHc(s.id, y) ?? ""); return o; });
-    const ws = XLSX.utils.json_to_sheet(rows); const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "근로자수"); XLSX.writeFile(wb, `근로자수_양식_${startYear}-${endYear}.xlsx`);
+    window.WV_xlsx(rows, "근로자 수", `근로자수_양식_${startYear}-${endYear}`);
   };
   // 근로자수 엑셀 업로드(가로형: 사업장명 + 연도열)
   const importHc = async (file) => {
@@ -1471,7 +1466,7 @@ const AccidentRateView = ({ list, sites, siteMap, hqMap, headcounts, canWrite, o
               <button style={pill(basis === "all")} onClick={() => setBasis("all")}>전체 기준</button>
             </div></div>
           <div style={{ flex: 1 }} />
-          <button style={{ ...pill(false), borderColor: "var(--primary)", color: "var(--primary)" }} onClick={exportXlsx}>⬇ 엑셀 내보내기</button>
+          <button style={{ ...pill(false), borderColor: "var(--primary)", color: "var(--primary)", display: "inline-flex", alignItems: "center", gap: 6 }} onClick={exportXlsx}><Icon name="download" size={13} /> 엑셀 내려받기</button>
         </div>
         <div style={{ marginTop: 12, background: "var(--primary-soft)", borderRadius: 10, padding: "10px 14px", fontSize: 12.5, color: "var(--fg-2)" }}>
           {basis === "off"
@@ -1637,8 +1632,8 @@ const AccidentRateView = ({ list, sites, siteMap, hqMap, headcounts, canWrite, o
           <div><h3 style={h3}>연도별 근로자 수 (재해율 분모)</h3><p style={cs}>산재보험 적용 근로자수 기준 (근로복지공단 토탈서비스에서 확인){!canWrite && " · 조회전용"}</p></div>
           {canWrite && (
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <button style={pill(false)} onClick={exportHcTemplate}>양식 다운로드</button>
-              <button style={{ ...pill(false), borderColor: "var(--primary)", color: "var(--primary)" }} onClick={() => fileRef.current && fileRef.current.click()}>엑셀 업로드</button>
+              <button style={{ ...pill(false), display: "inline-flex", alignItems: "center", gap: 6 }} onClick={exportHcTemplate}><Icon name="download" size={13} /> 엑셀 양식 내려받기</button>
+              <button style={{ ...pill(false), borderColor: "var(--primary)", color: "var(--primary)", display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => fileRef.current && fileRef.current.click()}><Icon name="upload" size={13} /> 엑셀 일괄 등록</button>
               <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }} onChange={e => { importHc(e.target.files[0]); e.target.value = ""; }} />
             </div>
           )}

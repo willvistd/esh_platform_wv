@@ -361,3 +361,36 @@ window.WV_ACTOR = {
     } catch (e) {}
   },
 };
+
+// ─────────────────────────────────────────────────────────────
+// 엑셀 내려받기 공통 헬퍼 (PR #478, 소유자 요청: 명칭·동작 통일)
+//   · 버튼 이름은 전부 「엑셀 내려받기」(전체를 받는 경우만 「전체 엑셀 내려받기」)
+//   · 올리는 버튼은 전부 「엑셀 일괄 등록」
+//   · 파일 이름은 <대상>_YYYY-MM-DD.xlsx 로 통일
+//   rows = [{ "열이름": 값, ... }, ...], sheet = 시트 이름, base = 파일 이름 앞부분
+//   cols = 열 너비 배열(선택, 예: [{wch:6},{wch:18}])
+window.WV_xlsx = function (rows, sheet, base, cols) {
+  if (typeof XLSX === "undefined") {
+    alert("엑셀 기능을 아직 불러오는 중입니다. 잠시 후 다시 눌러 주세요.");
+    return false;
+  }
+  if (!rows || !rows.length) {
+    alert("내려받을 자료가 없습니다.");
+    return false;
+  }
+  try {
+    const ws = XLSX.utils.json_to_sheet(rows);
+    if (cols && cols.length) ws["!cols"] = cols;
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, String(sheet || "목록").slice(0, 31));
+    // 한국 시간 기준 날짜(toISOString 은 세계 표준시라 오전에 받으면 하루 전으로 찍힘)
+    const d = new Date();
+    const p2 = (n) => String(n).padStart(2, "0");
+    const ymd = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+    XLSX.writeFile(wb, `${base || sheet || "목록"}_${ymd}.xlsx`);
+    return true;
+  } catch (e) {
+    alert("엑셀 파일을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    return false;
+  }
+};

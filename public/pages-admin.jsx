@@ -235,6 +235,26 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
     );
   }
 
+  // 이행사항 제출현황 엑셀 내려받기 — 지금 보고 있는 분기의 사업장 × 이행항목 표를 그대로 받는다
+  const exportMatrix = () => {
+    const list = accessibleSites.filter(st =>
+      matrixHQFilter === "전체" || String(st.hqId) === String(matrixHQFilter));
+    const rows = list.map(site => {
+      const hq = hqs.find(h => String(h.id) === String(site.hqId));
+      const row = { "사업장": site.사업장명 || "", "본부": (hq && (hq.name || hq.code)) || "" };
+      COMPLIANCE_ITEMS.forEach(item => {
+        const cell = complianceAll[`${site.id}__${item.key}`];
+        const st = (cell && cell.status) || "missing";
+        row[item.label] =
+          st === "submitted" ? "완료"
+          : st === "in-progress" ? "진행 중"
+          : st === "na" ? "해당 없음" : "미제출";
+      });
+      return row;
+    });
+    window.WV_xlsx(rows, "이행사항 제출현황", `이행사항_제출현황_${period}`);
+  };
+
   return (
     <div className="content" style={{ maxWidth: 1400 }}>
       <div className="content-hd">
@@ -248,9 +268,9 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <div style={{ width: 150 }} title="조회할 분기 선택"><KSelect value={period} onChange={setPeriod} options={periodOptions()} /></div>
-          <button className="btn btn-secondary"
-            onClick={() => alert("CSV 내보내기 (개발 예정)")}>
-            <Icon name="download" size={14} /> CSV 내보내기
+          <button className="btn btn-secondary" onClick={exportMatrix}
+            title="지금 보고 계신 분기의 사업장별 이행 현황을 엑셀 파일로 받습니다">
+            <Icon name="download" size={14} /> 엑셀 내려받기
           </button>
           {/* 핵심 액션: 새 제출하기 (직접 올리는 항목이 있을 때만) */}
           {COMPLIANCE_ITEMS.some(i => !i.auto) && <button className="btn btn-primary"
@@ -2096,11 +2116,26 @@ const ManageUsersView = ({ currentUser }) => {
       "기기": uaShort(r.userAgent),
       "상태": r.anomaly ? "이상" : "정상",
     }));
-    if (!rows.length) { alert("내려받을 접속 이력이 없습니다."); return; }
-    const ws = XLSX.utils.json_to_sheet(rows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "접속이력");
-    XLSX.writeFile(wb, `접속이력_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    window.WV_xlsx(rows, "접속 이력", "접속_이력");
+  };
+
+  // 계정 목록 엑셀 내려받기 — 지금 목록에 보이는 계정 그대로
+  //   ⚠ 실명·아이디가 들어가므로 받은 파일은 공개된 곳에 올리지 말 것(화면에서만 내려받음).
+  const exportUsers = () => {
+    const rows = (filtered || []).map(u => {
+      const r = D.roles.find(x => x.id === u.role);
+      return {
+        "이름": u.name || "",
+        "아이디": u.email || "",
+        "부서": u.dept || "",
+        "팀": u.team || "",
+        "권한": (r && r.name) || u.role || "",
+        "상태": u.status === "active" ? "사용 중" : u.status === "dormant" ? "휴면" : u.status === "pending" ? "승인 대기" : (u.status || ""),
+        "담당 사업장 수": String(u.siteIds || "").split(",").filter(Boolean).length,
+        "마지막 접속": fmtDateTime(u.lastLoginAt),
+      };
+    });
+    window.WV_xlsx(rows, "계정 목록", "계정_목록");
   };
 
   // 사용자 삭제 — 확인 후 백엔드 호출
@@ -2305,10 +2340,17 @@ const ManageUsersView = ({ currentUser }) => {
         <div>
           <h1 className="content-title">계정 목록 관리</h1>
           <div className="content-sub">전체 임직원 계정을 관리합니다. 휴면 해제, 권한 변경, 강제 비활성화가 가능합니다.</div>
+          <div className="content-sub" style={{ color: "var(--danger)", marginTop: 2 }}>
+            내려받은 계정 엑셀에는 직원 실명이 들어 있습니다. 메일이나 공유 폴더에 올리지 마세요.
+          </div>
         </div>
         <div style={{display: "flex", gap: 8}}>
-          <button className="btn btn-secondary"><Icon name="download" size={14} /> 계정 목록 내보내기</button>
-          {role === "admin" && <button className="btn btn-secondary" onClick={() => setBulkOpen(true)}><Icon name="upload" size={14} /> 엑셀로 일괄 등록</button>}
+          <button className="btn btn-secondary" onClick={exportUsers}
+            title="지금 목록에 보이는 계정을 엑셀 파일로 받습니다">
+            <Icon name="download" size={14} /> 엑셀 내려받기
+          </button>
+          {role === "admin" && <button className="btn btn-secondary" onClick={() => setBulkOpen(true)}><Icon name="upload" size={14} /> 엑셀 일괄 등록</button>}
+          {/* 받은 파일에 직원 실명이 들어가므로 화면에 바로 보이게 안내 */}
           <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="user-plus" size={14} /> 계정 추가</button>
         </div>
       </div>
@@ -2569,7 +2611,7 @@ const ManageUsersView = ({ currentUser }) => {
               <input type="checkbox" checked={logAnomalyOnly} onChange={e => setLogAnomalyOnly(e.target.checked)} /> 이상 접속만 보기
             </label>
             {logRows && <span className="meta" style={{ fontSize: 12 }}>총 {logRows.length}건{logRows.length > 10 ? " · 화면엔 최신 10건" : ""}{!logAnomalyOnly && ` · 이상 ${logRows.filter(r => r.anomaly).length}건`}</span>}
-            <button className="btn btn-secondary btn-sm" style={{ marginLeft: "auto" }} onClick={exportLoginLog} disabled={!logRows || !logRows.length}>⬇ 전체 엑셀 내려받기</button>
+            <button className="btn btn-secondary btn-sm" style={{ marginLeft: "auto" }} onClick={exportLoginLog} disabled={!logRows || !logRows.length}><Icon name="download" size={13} /> 전체 엑셀 내려받기</button>
           </div>
           <div className="card" style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 640 }}>
