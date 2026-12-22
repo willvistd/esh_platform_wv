@@ -12,6 +12,8 @@ const Dashboard = ({ role, currentUser, onNav }) => {
   const isManager = role === "manager";
   const isStaff = role === "staff";
   const isSiteAgent = role === "site_manager" || role === "site_staff";
+  // 지원부서(팀원)·임원·열람 전용·교육 담당 = 이행사항 담당이 아님(사업 운영 담당자만 이행 문구 표시)
+  const isSupportRole = ["staff", "exec", "viewer", "edu"].includes(role);
   const can = D.can[role] || D.can["staff"];
 
   const roleInfo = D.roles.find(r => r.id === role);
@@ -46,6 +48,64 @@ const Dashboard = ({ role, currentUser, onNav }) => {
       }).catch(() => {});
     }
   }, []);
+
+  // ─── 실제 이행률 ('이행사항 제출현황'과 같은 기준) ───────────────────────
+  //   예전엔 사업장 번호로 만든 임시(가짜) 숫자를 보여줬음 → 실제 자료로 교체.
+  //   3개 소스를 합쳐 계산(우선순위: 자동연동 > 반기 대응훈련 보고서 > 직접 제출)
+  const [autoMap, setAutoMap] = React.useState({});     // 위험성평가·교육 자동 연동
+  const [drills, setDrills] = React.useState([]);       // 반기 대응훈련 보고서
+  const [subMap, setSubMap] = React.useState({});       // 직접 제출 내역
+  const nowQ = React.useMemo(() => { const d = new Date(); return { year: d.getFullYear(), q: Math.ceil((d.getMonth() + 1) / 3) }; }, []);
+  React.useEffect(() => {
+    let off = false;
+    fetch(`/api/compliance-auto?year=${nowQ.year}&q=${nowQ.q}`).then(r => (r.ok ? r.json() : null))
+      .then(d => { if (!off) setAutoMap((d && d.items) || {}); }).catch(() => {});
+    fetch("/api/drill-reports").then(r => (r.ok ? r.json() : null))
+      .then(d => { if (!off && d && Array.isArray(d.items)) setDrills(d.items); }).catch(() => {});
+    if (window.WV_API?.getComplianceSubmissions) {
+      window.WV_API.getComplianceSubmissions(`${nowQ.year}년 ${nowQ.q}분기`).then(subs => {
+        if (off) return;
+        const m = {};
+        (subs || []).forEach(s => { m[`${s.siteId}__${s.itemKey}`] = s.status || "submitted"; });
+        setSubMap(m);
+      }).catch(() => {});
+    }
+    return () => { off = true; };
+  }, [nowQ]);
+
+  // 이행 항목 7개(제출현황 매트릭스와 동일)
+  const CMPL_KEYS = ["risk-regular", "edu-onboarding", "edu-customer", "edu-special", "edu-msds", "drill-h1", "drill-h2"];
+  const drillByKey = React.useMemo(() => {
+    const m = {};
+    (drills || []).forEach(d => {
+      if (d.period !== `${nowQ.year}-H1` && d.period !== `${nowQ.year}-H2`) return;
+      const k = `${d.siteId}__drill-${String(d.period).slice(-2).toLowerCase()}`;
+      const prev = m[k];
+      if (!prev || (d.status === "submitted" && prev.status !== "submitted")) m[k] = d;
+    });
+    return m;
+  }, [drills, nowQ]);
+
+  // 사업장 1곳의 (완료 건수 / 대상 건수)
+  const siteRate = React.useCallback((siteId) => {
+    let done = 0, total = 0;
+    CMPL_KEYS.forEach(k => {
+      const key = `${siteId}__${k}`;
+      let st = subMap[key] || null;
+      const dr = drillByKey[key];
+      if (dr) st = dr.status === "submitted" ? "submitted" : "in-progress";
+      // 상반기 중에는 하반기 훈련 보고서가 아직 대상이 아님
+      if (k === "drill-h2" && nowQ.q <= 2 && !dr) st = "na";
+      const a = autoMap[key];
+      if (a && a.status) st = a.status;
+      // 특별교육·MSDS 교육은 '해당 시' 항목 — 기록이 전혀 없으면 대상에서 제외
+      if ((k === "edu-special" || k === "edu-msds") && !a && !subMap[key]) st = "na";
+      if (st === "na") return;
+      total++;
+      if (st === "submitted") done++;
+    });
+    return { done, total };
+  }, [autoMap, drillByKey, subMap, nowQ]);
 
   // 권한별 접근 가능한 본부/사업장
   const accessibleHQs = React.useMemo(
@@ -113,6 +173,8 @@ const Dashboard = ({ role, currentUser, onNav }) => {
   // 권한별 헤더 메시지
   const heroMessage = (() => {
     const urgentCount = dueSoon.filter(p => p.days <= 7).length;
+    // 지원부서·임원·열람 계정은 이행사항 담당이 아니므로 '마감 임박' 문구를 띄우지 않음(소유자 요청)
+    if (isSupportRole) return { label: "안전보건 플랫폼", emph: currentUser?.name ? `${currentUser.name}님, 환영합니다` : "안전보건 플랫폼" };
     if (isAdmin) return { label: "전사 안전보건 통합 대시보드", emph: `${urgentCount}건의 이행사항 마감 임박` };
     if (isManager) return { label: "본부 안전보건 현황", emph: `${urgentCount}건의 이행사항 마감 임박` };
     if (isStaff) return { label: "내 담당 안전보건 업무", emph: `${urgentCount}건의 이행사항 마감 임박` };
@@ -193,17 +255,17 @@ const Dashboard = ({ role, currentUser, onNav }) => {
           <p className="dash-hero-sub">
             {isAdmin && "전 사업장의 안전보건 이행 현황과 가입 신청을 한눈에 확인하세요."}
             {isManager && "본부 사업장의 이행 진행률과 미제출 사항을 점검해 주세요."}
-            {isStaff && "본부 사업장과 본인 담당 이행 항목을 확인하고 제출해 주세요."}
+            {isSupportRole && "안전보건 공지와 교육 자료, 법령 정보를 확인하실 수 있습니다."}
             {isSiteAgent && "본인 담당 사업장의 이행 항목을 확인하고 제출해 주세요."}
           </p>
         </div>
         <div className="dash-hero-stats">
-          <Stat
+          {!isSupportRole && <Stat
             label={isAdmin ? "이번 주 마감" : "마감 임박"}
             value={dueSoon.filter(p => p.days <= 7).length} sub="건"
             tone="urgent"
             onClick={() => onNav({ name: "submissions" })}
-          />
+          />}
           <Stat
             label="필독"
             value={unreadMustRead.length} sub="건"
@@ -304,8 +366,12 @@ const Dashboard = ({ role, currentUser, onNav }) => {
               const hqSites = accessibleSites.filter(s => String(s.hqId) === String(h.id));
               const HQ_COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4"];
               const color = HQ_COLORS[idx % HQ_COLORS.length];
-              const rate = hqSites.length === 0 ? 0
-                : Math.round(50 + (h.id * 13 + hqSites.length * 7) % 46);
+              // 실제 이행률 = 본부 소속 사업장들의 (완료 건수 합 ÷ 대상 건수 합)
+              const agg = hqSites.reduce((acc, s) => {
+                const r = siteRate(s.id);
+                return { done: acc.done + r.done, total: acc.total + r.total };
+              }, { done: 0, total: 0 });
+              const rate = agg.total > 0 ? Math.round((agg.done / agg.total) * 100) : 0;
               return (
                 <div key={h.id} className="dash-hq-card" style={{ borderLeftColor: color }}>
                   <div className="dash-hq-hd">
@@ -352,8 +418,9 @@ const Dashboard = ({ role, currentUser, onNav }) => {
             <div className="dash-mysite-grid">
               {kpiSites.map(s => {
                 const hq = hqs.find(h => String(h.id) === String(s.hqId));
-                // mock 이행률 (사이트별 hash 기반 deterministic)
-                const rate = Math.round(50 + (s.id * 17 + 23) % 46);
+                // 실제 이행률 (완료 건수 ÷ 대상 건수)
+                const r0 = siteRate(s.id);
+                const rate = r0.total > 0 ? Math.round((r0.done / r0.total) * 100) : 0;
                 return (
                   <div key={s.id} className="dash-mysite-card" onClick={() => onNav({ name: "submissions" })}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
