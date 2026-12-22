@@ -178,8 +178,12 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
     if (isTeamShared && agentNames.length > 0) {
       return myAgent ? sites.filter(s => (s.담당자 || "").trim() === myAgent) : [];
     }
-    return sites.filter(s => mySiteIds.has(String(s.id)));
-  }, [sites, mySiteIds, isTeamShared, agentNames, myAgent]);
+    // 계정에 지정된 사업장 + 사업장 '담당자' 칸에 내 이름이 적힌 곳
+    const nm = (v) => String(v || "").replace(/\s/g, "");
+    const me = nm(currentUser && currentUser.name);
+    return sites.filter(s => mySiteIds.has(String(s.id)) ||
+      (!!me && String(s.담당자 || "").split(/[,·\/]/).map(nm).includes(me)));
+  }, [sites, mySiteIds, isTeamShared, agentNames, myAgent, currentUser]);
   const myIdSet = React.useMemo(() => new Set(mySites.map(s => String(s.id))), [mySites]);
   const otherSites = React.useMemo(
     () => sites.filter(s => !myIdSet.has(String(s.id))),
