@@ -6668,7 +6668,7 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
   const [tableType, setTableType] = React.useState(initialType);
   const [site, setSite] = React.useState(() => riskLoad(getTableKey(initialType))?.site || ctx?.사업장명 || "");
   const [date, setDate] = React.useState(() => riskLoad(getTableKey(initialType))?.date || new Date().toISOString().slice(0, 10));
-  const [showCriteria, setShowCriteria] = React.useState(true);   // 작성 중 판단 기준이 바로 보이도록 기본 펼침(소유자 요청)
+  const [showCriteria, setShowCriteria] = React.useState(false);  // 기본 접힘(소유자 요청): '추정기준 보기' 버튼으로 필요할 때만 열람
   // 가능성·중대성 칸을 클릭(포커스)하면 그때만 근로자 안내 팝오버 표시(소유자 요청, 시안 승인)
   const [estPop, setEstPop] = React.useState(null);   // null | { kind, left, top }
   const estHandlers = (kind) => ({
