@@ -256,6 +256,65 @@ const createInitialFromTemplate = (template, siteName, siteId) => {
   return newCtx;
 };
 
+// ── 자료 복구(안전장치): 단계 자료는 있는데 목록(evalList)에서 사라진 평가를 되살린다 ──
+// 저장 때 단계별 키(wv_risk_cover_<evalId> 등)는 목록과 따로 서버에 올라가므로,
+// 목록만 덮어써져 사라져도 단계 키로부터 평가를 재구성할 수 있다.
+const riskEvalIdsFromKeys = () => {
+  const ids = new Set();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      let m = k.match(/^wv_risk_(?:cover|site|meeting|photos|training|mtgphotos)_(.+)$/);
+      if (m) { ids.add(m[1]); continue; }
+      m = k.match(/^wv_risk_table_(.+)_([^_]+)$/);   // wv_risk_table_<evalId>_<공정>
+      if (m) ids.add(m[1]);
+    }
+  } catch (e) {}
+  return ids;
+};
+// evalId(<종류>_<본부슬러그>_<사업장슬러그>_<연도|날짜>)에서 정보 추출
+const parseEvalId = (evalId) => {
+  const type = (evalId || "").split("_")[0];
+  let company = "", rest = "";
+  for (const c of RISK_COMPANY_LIST) {
+    const pfx = type + "_" + c.replace(/\s/g, "_") + "_";
+    if (evalId.startsWith(pfx)) { company = c; rest = evalId.slice(pfx.length); break; }
+  }
+  let year = 0, date = "", siteName = "";
+  if (type === "occasional") {
+    const idx = rest.lastIndexOf("_");
+    date = idx >= 0 ? rest.slice(idx + 1) : "";
+    siteName = (idx >= 0 ? rest.slice(0, idx) : rest).replace(/_/g, " ");
+  } else {
+    const idx = rest.lastIndexOf("_");
+    const y = idx >= 0 ? rest.slice(idx + 1) : "";
+    if (/^\d{4}$/.test(y)) { year = +y; siteName = rest.slice(0, idx).replace(/_/g, " "); }
+    else { siteName = rest.replace(/_/g, " "); }
+  }
+  return { type, company, year, date, siteName };
+};
+// 목록에 없는 '고아' 평가를 재구성해 목록에 추가(추가된 개수 반환)
+const reconstructOrphanEvals = () => {
+  try {
+    const list = getEvalList();
+    const have = new Set(list.map(e => e.evalId));
+    let added = 0;
+    riskEvalIdsFromKeys().forEach(evalId => {
+      if (have.has(evalId)) return;
+      const cover = riskLoad(`wv_risk_cover_${evalId}`);
+      const site = riskLoad(`wv_risk_site_${evalId}`);
+      const p = parseEvalId(evalId);
+      const siteName = (cover && cover.form && cover.form.사업장명) || (site && site.form && site.form.사업장명) || p.siteName || "";
+      list.push({ evalId, type: p.type || "regular", company: p.company, year: p.year || new Date().getFullYear(), date: p.date || "", 사유: "", 사업장명: siteName, siteId: "", createdAt: new Date().toISOString(), _recovered: true });
+      have.add(evalId);
+      added++;
+    });
+    if (added > 0) saveEvalList(list);
+    return added;
+  } catch (e) { return 0; }
+};
+
 // 평가의 진행 상태 계산 (6단계 기준: 표지/사업장정보/회의록/위험성평가표/사진대지/결과교육)
 const getEvalProgress = (evalId) => {
   const ctx = getEvalList().find(e => e.evalId === evalId);
@@ -4363,6 +4422,8 @@ window.__hydrateRiskStore = async (userId) => {
         try { fetch("/api/risk-store", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: legacyOwner, key: it.k }) }).catch(() => {}); } catch (e) {}
       });
     }
+    // 안전장치: 서버 자료가 로컬에 반영된 뒤, 목록에서 사라진 평가를 단계 자료로 복구
+    reconstructOrphanEvals();
     try { window.dispatchEvent(new Event("wv-risk-changed")); } catch (e) {}
     return true;
   } catch (e) { return false; }
@@ -4864,9 +4925,10 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   }, [accessibleCompanies, isCrossHQ, selectedCompany]);
 
   const refreshList = () => setEvalList(getEvalList());
-  // 0건 버그 방지: 저장/삭제/동기화 신호나 화면 복귀(focus) 때 목록을 다시 읽어 최신 상태 유지
+  // 0건 버그 방지 + 자료 복구: 화면 진입·저장·동기화·복귀(focus) 때 사라진 평가를 복구하고 목록을 다시 읽음
   React.useEffect(() => {
-    const h = () => refreshList();
+    const h = () => { reconstructOrphanEvals(); refreshList(); };
+    h();   // 진입 즉시 1회(이미 로컬에 있는 자료부터 복구)
     window.addEventListener("wv-risk-changed", h);
     window.addEventListener("focus", h);
     return () => { window.removeEventListener("wv-risk-changed", h); window.removeEventListener("focus", h); };
