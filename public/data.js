@@ -223,7 +223,10 @@ window.WV_siteScope = (user, roleOverride) => {
   const r = roleOverride || user.role;
   // 대표자(ceo)는 '자기 회사(본부/계열사)만' 봄. 단 윌앤비전 대표이사 이화택님만 전사·계열사 전부 열람.
   if (r === "ceo") return /이화택/.test(String(user.name || "")) ? "all" : "hq";
-  if (r === "exec") return "wv";   // 임원: 윌앤비전 전체(계열사 제외) 열람
+  // 임원: 원칙은 '자기 사업본부만'. 전사 열람으로 지정된 분(extraHqIds에 '*')만 윌앤비전 전체(계열사 제외).
+  if (r === "exec") {
+    return String(user.extraHqIds || "").split(",").map(s => s.trim()).includes("*") ? "wv" : "hq";
+  }
   if (["admin", "safety", "hs_chief", "edu"].includes(r)) return "all";
   if (r === "biz_manager" || r === "site_manager" || r === "site_staff") return "assigned";
   if (r === "staff") {

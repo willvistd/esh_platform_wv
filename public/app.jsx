@@ -919,7 +919,8 @@ window.WV_PERMS = {
     if (scope === "wv") return this.wvHQIds(hqs);
     if (scope === "none") return [];
     // 겸임 본부(extraHqIds) — 주 본부 + 추가로 보는 본부(두 본부 겸임 임원용)
-    const extra = String(currentUser.extraHqIds || "").split(",").map(s => s.trim()).filter(Boolean);
+    // 겸임 본부 id 목록. '*'(전사 열람 표시)는 본부 id가 아니므로 숫자만 추림.
+    const extra = String(currentUser.extraHqIds || "").split(",").map(s => s.trim()).filter(s => /^\d+$/.test(s));
     // 1순위: user.hqId 직접 (+ 겸임 본부)
     if (currentUser.hqId) return Array.from(new Set([String(currentUser.hqId), ...extra]));
     // 2순위: dept 문자열에서 본부 추정 (fallback — 기존 사용자 호환)

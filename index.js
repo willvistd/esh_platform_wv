@@ -1056,6 +1056,56 @@ async function initDB() {
     }
   } catch (e) { console.error('겸임 임원 최종 설정 실패:', e); }
 
+  // ── 임원 열람 범위 소유자 지정(1회) ──
+  //   원칙: 사업본부 임원은 '자기 사업본부만'. 아래 지정된 분만 예외.
+  //   extraHqIds의 '*' = 전사(윌앤비전 전체, 계열사 제외) 열람 표시.
+  try {
+    const mk = (await pool.query("SELECT 1 FROM app_settings WHERE key='exec_scope_v3'")).rows[0];
+    if (!mk) {
+      const findHq = async (kw) => {
+        const r = await pool.query("SELECT id FROM hq WHERE REPLACE(name,' ','') LIKE $1 ORDER BY id LIMIT 1", ['%' + kw + '%']);
+        return r.rows[0] ? r.rows[0].id : null;
+      };
+      // [이름, 주 본부(없으면 null), 겸임 본부 또는 '*'(전사), 부서 표기(없으면 그대로 둠)]
+      const PLAN = [
+        ['하봉수',  null,          '*',            null],
+        ['황의태',  null,          '*',            null],
+        ['강승일',  null,          '*',            null],
+        ['최영준',  '대전사업본부', '광주사업본부', '대전사업본부 / 광주사업본부'],
+        ['손치성',  '대구사업본부', '부산사업본부', '대구사업본부 / 부산사업본부'],
+        ['이종림',  'HR사업본부',   '물류사업본부', 'HR사업본부 / 물류사업본부'],
+        ['종용민',  '물류사업본부', null,           null],
+        ['전인배',  '공항사업본부', null,           null],
+        ['이주원',  '공항사업본부', null,           null],
+        ['남제우',  '공항사업본부', null,           null],
+        ['이재학',  'IT사업본부',   null,           null],
+        ['이월재',  'FM사업본부',   null,           null],
+        ['이용석',  'CRM사업본부',  null,           'CRM사업본부'],
+        ['박창현',  'CRM사업본부',  null,           'CRM사업본부'],
+      ];
+      let ok = 0; const missed = [];
+      for (const [nm, hqKw, extraKw, dept] of PLAN) {
+        const primary = hqKw ? await findHq(hqKw) : null;
+        if (hqKw && !primary) { missed.push(nm + '(본부없음)'); continue; }
+        let extra = '';
+        if (extraKw === '*') extra = '*';
+        else if (extraKw) { const s = await findHq(extraKw); if (s) extra = String(s); }
+        const sets = ['role=\'exec\'', '"extraHqIds"=$1'];
+        const vals = [extra];
+        if (primary) { vals.push(primary); sets.push('"hqId"=$' + vals.length); }
+        if (dept) { vals.push(dept); sets.push('dept=$' + vals.length); }
+        vals.push(nm);
+        const r = await pool.query(
+          `UPDATE users SET ${sets.join(', ')} WHERE TRIM(name)=$${vals.length} AND role <> 'admin' RETURNING id`, vals);
+        if (r.rowCount) ok += r.rowCount; else missed.push(nm + '(계정없음)');
+      }
+      console.log('[DB] 임원 열람 범위 지정:', ok, '명 적용 / 못 찾음:', missed.join(', ') || '없음');
+      await pool.query(
+        "INSERT INTO app_settings (key, value) VALUES ('exec_scope_v3', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value",
+        [JSON.stringify({ applied: ok, missed, at: new Date().toISOString() })]);
+    }
+  } catch (e) { console.error('임원 열람 범위 지정 실패:', e); }
+
   // ── 본부 드롭다운 정렬 정돈(매 부팅·멱등) ──
   //   · '윌앤비전 ○○사업본부'는 모두 위쪽에 함께 묶이도록, 물류는 광주 바로 아래로.
   //   · 그 외 조직(KBCI·동부캐리어·윌비모터스·위드윌 등)은 아래쪽에 가나다 순.
@@ -2937,7 +2987,8 @@ app.put('/api/users/:id', async (req, res) => {
   const { name, email, password, dept, role, status, phone, position, hqId, siteIds } = req.body;
   // 겸임 본부(추가로 보는 본부) — 숫자 id만, 주 본부(hqId)는 제외하고 CSV로 정리
   const extraHqIds = String(req.body.extraHqIds || '')
-    .split(',').map(s => s.trim()).filter(s => /^\d+$/.test(s) && s !== String(hqId || ''))
+    // '*' = 전사 열람 지정(임원 중 전체를 보셔야 하는 분). 나머지는 본부 id(숫자)만.
+    .split(',').map(s => s.trim()).filter(s => s === '*' || (/^\d+$/.test(s) && s !== String(hqId || '')))
     .filter((v, i, a) => a.indexOf(v) === i).join(',');
   try {
     if (!(await guardUserWrite(req, res, req.params.id, role || 'staff'))) return;
