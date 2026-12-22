@@ -695,20 +695,32 @@ const api = {
   async getMenuMoves() { const r = await this._getSetting("menu_moves"); return r ? ((r.value && typeof r.value === "object") ? r.value : {}) : null; },
   async saveMenuMoves(moves) { return this._putSetting("menu_moves", moves); },
   // ── 홈 공지 배너 (관리자 직접 입력) ──
+  // ⚡ 홈에 들어올 때마다 새로 받던 것을 60초 캐시(같은 시점 요청은 하나로 합침) → 다시 들어오면 즉시 표시.
+  //    배너 추가·수정·삭제 시 즉시 캐시 비움.
+  _bannersCache: null,
+  _bannersAt: 0,
   async getBanners() {
-    try { const res = await fetch(API_BASE + "/banners"); const d = await res.json(); return Array.isArray(d.banners) ? d.banners : []; }
-    catch { return []; }
+    const now = Date.now();
+    if (!this._bannersCache || now - this._bannersAt > 60000) {
+      this._bannersAt = now;
+      this._bannersCache = fetch(API_BASE + "/banners").then(r => r.json()).catch(e => { this._bannersCache = null; throw e; });
+    }
+    try { const d = await this._bannersCache; return Array.isArray(d.banners) ? d.banners : []; }
+    catch { this._bannersCache = null; return []; }
   },
   async addBanner(b) {
     const res = await fetch(API_BASE + "/banners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+    this._bannersCache = null;
     return await res.json();
   },
   async updateBanner(id, b) {
     const res = await fetch(API_BASE + "/banners/" + id, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+    this._bannersCache = null;
     return await res.json();
   },
   async deleteBanner(id) {
     const res = await fetch(API_BASE + "/banners/" + id, { method: "DELETE" });
+    this._bannersCache = null;
     return await res.json();
   },
   async addCategory(cat) {
@@ -1709,8 +1721,8 @@ function App() {
             </button>
           </div>
         )}
-        <div className={"wv-shell" + (navModel && Array.isArray(navModel.items) && navModel.items.length >= 2 ? " has-rail" : "")}>
-        {navModel && Array.isArray(navModel.items) && navModel.items.length >= 2 && <WV_LeftNav model={navModel} />}
+        <div className={"wv-shell" + (navModel && Array.isArray(navModel.items) && navModel.items.length >= 2 && route.name !== "dashboard" ? " has-rail" : "")}>
+        {navModel && Array.isArray(navModel.items) && navModel.items.length >= 2 && route.name !== "dashboard" && <WV_LeftNav model={navModel} />}
         <div className="wv-view">
         {!jsx.ready ? (
           <JsxLoading error={jsx.error} onRetry={jsx.retry} />
