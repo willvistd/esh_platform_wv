@@ -1203,10 +1203,19 @@ const EducationPhotoBoard = ({ onNav }) => {
     try {
       localStorage.setItem(SAVE_KEY, json);
       setSavedAt(at);
-    } catch (e) { alert("저장 실패: " + e.message); }
+    } catch (e) { alert("이 브라우저의 저장 공간이 가득 차 저장하지 못했습니다. 사진 수를 줄여 주세요."); }
     // 서버에도 저장 (계정 로그인 시 어느 기기서든 동일하게)
+    //   ⚠ 예전에는 서버 저장 실패를 조용히 무시해, 저장이 안 됐는데도 저장된 것처럼 보였다.
     if (OWNER) {
-      fetch("/api/risk-store", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: OWNER, key: SAVE_KEY, value: json }) }).catch(() => {});
+      fetch("/api/risk-store", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: OWNER, key: SAVE_KEY, value: json }) })
+        .then(r => {
+          if (r.ok) return;
+          setSavedAt("");
+          alert(r.status === 401 ? "로그인이 풀려 저장되지 않았습니다. 다시 로그인한 뒤 저장해 주세요."
+              : r.status === 403 ? "이 계정은 열람 전용이라 저장할 수 없습니다."
+              : "서버에 저장하지 못했습니다. 잠시 뒤 다시 저장해 주세요.");
+        })
+        .catch(() => { setSavedAt(""); alert("인터넷이 끊겨 서버에 저장되지 않았습니다. 잠시 뒤 다시 저장해 주세요."); });
     }
   };
 

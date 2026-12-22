@@ -849,7 +849,12 @@ async function initDB() {
   await pool.query('ALTER TABLE accidents ADD COLUMN IF NOT EXISTS "birthDate" TEXT');
 
   // 본부(HQ) 시드 — 위험성평가 코드 본부명단과 일치
-  const hqExisting = await pool.query('SELECT COUNT(*) FROM hq');
+  // ⚠ 1회 마커: '0건이면 만든다'만으로는 소유자가 본부 6개를 전부 지웠을 때 다음 배포에 되살아난다.
+  //    처음 한 번만 돌도록 app_settings('hq_seed_v1') 로 감쌌다(2026-12-22).
+  const _seeded_hq_seed_v1 = (await pool.query("SELECT 1 FROM app_settings WHERE key='hq_seed_v1'")).rowCount > 0;
+  const hqExisting = _seeded_hq_seed_v1 ? { rows: [{ count: '1' }] } : await pool.query('SELECT COUNT(*) FROM hq');
+  // 이미 자료가 있으면 '시드는 끝났다'고 못 박는다 → 나중에 소유자가 전부 지워도 되살아나지 않음
+  if (!_seeded_hq_seed_v1 && parseInt(hqExisting.rows[0].count) > 0) await pool.query("INSERT INTO app_settings (key, value) VALUES ('hq_seed_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
   if (parseInt(hqExisting.rows[0].count) === 0) {
     await pool.query(`
       INSERT INTO hq (name, code, "ownerDept", "sortOrder", status, "createdAt") VALUES
@@ -861,6 +866,7 @@ async function initDB() {
       ('윌비모터스',            'WBM',  '윌비모터스',   6, 'active', NOW()::TEXT)
     `);
     console.log('[DB] 본부(HQ) 시드 6건 입력 완료');
+    await pool.query("INSERT INTO app_settings (key, value) VALUES ('hq_seed_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
   }
 
   // ── 본부 명칭 표준화 · 지사 병합 (2026-12-22 삭제) ──
@@ -2283,7 +2289,12 @@ async function initDB() {
     if (plain.rowCount > 0) console.log(`[DB] 비밀번호 해싱 마이그레이션: ${plain.rowCount}건`);
   } catch (e) { console.error('[DB] 비번 해싱 마이그레이션 오류:', e.message); }
 
-  const catExisting = await pool.query('SELECT COUNT(*) FROM categories');
+  // ⚠ 1회 마커: '0건이면 만든다'만으로는 소유자가 기본 카테고리를 전부 지웠을 때 다음 배포에 되살아난다.
+  //    처음 한 번만 돌도록 app_settings('cat_seed_v1') 로 감쌌다(2026-12-22).
+  const _seeded_cat_seed_v1 = (await pool.query("SELECT 1 FROM app_settings WHERE key='cat_seed_v1'")).rowCount > 0;
+  const catExisting = _seeded_cat_seed_v1 ? { rows: [{ count: '1' }] } : await pool.query('SELECT COUNT(*) FROM categories');
+  // 이미 자료가 있으면 '시드는 끝났다'고 못 박는다 → 나중에 소유자가 전부 지워도 되살아나지 않음
+  if (!_seeded_cat_seed_v1 && parseInt(catExisting.rows[0].count) > 0) await pool.query("INSERT INTO app_settings (key, value) VALUES ('cat_seed_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
   if (parseInt(catExisting.rows[0].count) === 0) {
     await pool.query(`
       INSERT INTO categories (id, name, description, type, icon, "groupName", approval) VALUES
@@ -2294,27 +2305,25 @@ async function initDB() {
       ('msds',            '물질안전보건자료 (MSDS)',      '화학물질 MSDS 비치 자료 및 제출 양식',               'board-form', 'flask',      '', false),
       ('ergonomic',       '근골격계부담작업 유해요인조사', '3년 1회 정기 조사 및 수시 조사 자료',                'board',      'body',       '', false),
       ('signage',         '안전보건표지',                '현장 부착용 표지, 라벨, 안내문 다운로드',             'library',    'sign',       '', false),
+      ('accident-cases',  '사고 사례 전파',              '중대재해 사이렌 등 동종·유사 재해 예방을 위한 우리 회사·타사 사고사례 전파 자료', 'library', 'alert', '', false),
       ('posters',         '안전보건 포스터',             '월간 캠페인 포스터, 게시판 부착용 자료',              'library',    'image',      '', false),
       ('worker-feedback', '종사자 의견 청취',            '산업안전보건법 제4조 7호에 따라 종사자의 안전보건 관련 의견 청취', 'form',       'comment',    '', false)
     `);
+    await pool.query("INSERT INTO app_settings (key, value) VALUES ('cat_seed_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
   }
 
-  // ── '사고 사례 전파' 카테고리 시드(1회) ── 중대재해 사이렌 형식의 우리 회사 사고사례 포스터 게시용.
-  //   산업재해 관리(상세 대장)는 담당자만 보지만, 이 카테고리는 전 직원이 열람(전파교육). 업로드는 담당자급만.
-  try {
-    const exist = await pool.query("SELECT 1 FROM categories WHERE id='accident-cases'");
-    if (exist.rowCount === 0) {
-      await pool.query(
-        `INSERT INTO categories (id, name, description, type, icon, "groupName", approval)
-         VALUES ('accident-cases', '사고 사례 전파', '중대재해 사이렌 등 동종·유사 재해 예방을 위한 우리 회사·타사 사고사례 전파 자료', 'library', 'alert', '', false)
-         ON CONFLICT (id) DO NOTHING`
-      );
-      console.log('[DB] 사고 사례 전파 카테고리 시드 완료');
-    }
-  } catch (e) { console.error('사고 사례 전파 카테고리 시드 실패:', e); }
+  // ── '사고 사례 전파' 카테고리 시드 (2026-12-22 삭제) ──
+  //   예전에는 "이 카테고리가 없으면 만든다"를 마커 없이 매 기동 실행했다. 그래서 소유자가 카테고리 관리에서
+  //   이 카테고리를 지워도 다음 배포에 되살아났다(본부 부활 사고와 같은 모양).
+  //   이미 운영 DB에 만들어져 시드의 역할은 끝났으므로 코드를 삭제한다(옛 코드는 git 이력에 있음).
 
   // ── 안전보건교육 종류 시드 (산업안전보건법 시행규칙 [별표 5]) ──
-  const eduTypesExisting = await pool.query('SELECT COUNT(*) FROM education_types');
+  // ⚠ 1회 마커: '0건이면 만든다'만으로는 소유자가 교육종류를 전부 지웠을 때 다음 배포에 되살아난다.
+  //    처음 한 번만 돌도록 app_settings('edu_types_seed_v1') 로 감쌌다(2026-12-22).
+  const _seeded_edu_types_seed_v1 = (await pool.query("SELECT 1 FROM app_settings WHERE key='edu_types_seed_v1'")).rowCount > 0;
+  const eduTypesExisting = _seeded_edu_types_seed_v1 ? { rows: [{ count: '1' }] } : await pool.query('SELECT COUNT(*) FROM education_types');
+  // 이미 자료가 있으면 '시드는 끝났다'고 못 박는다 → 나중에 소유자가 전부 지워도 되살아나지 않음
+  if (!_seeded_edu_types_seed_v1 && parseInt(eduTypesExisting.rows[0].count) > 0) await pool.query("INSERT INTO app_settings (key, value) VALUES ('edu_types_seed_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
   if (parseInt(eduTypesExisting.rows[0].count) === 0) {
     const eduTypeSeed = [
       ['정기교육_근로자',          '정기교육 (근로자)',                   '2시간',
@@ -2361,6 +2370,7 @@ async function initDB() {
       );
     }
     console.log(`[DB] education_types 시드 완료: ${eduTypeSeed.length}건`);
+    await pool.query("INSERT INTO app_settings (key, value) VALUES ('edu_types_seed_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
   }
 
   // ── (1회) 사용 안 하는 교육종류 '특별교육 개별 (제32호 압력용기)' 제거 ──
@@ -6381,8 +6391,19 @@ app.delete('/api/msds-ledger/:id', async (req, res) => {
   }
 });
 
-// ── 위험성평가 저장소 (계정별 key-value, 기기 무관 동기화) ──
+// ── 위험성평가 저장소 (key-value, 기기 무관 동기화) ──
+//   ⚠ 로그인은 /api 공통 검사로 이미 막혀 있었지만, 역할 확인이 없어서
+//     **로그인한 사람이면 누구나**(열람 전용 계정 포함) 전사 위험성평가를 고치고 지울 수 있었다.
+//     저장 창고 이름('org_shared_v1')이 화면 파일에 적혀 있어 누구나 알 수 있다. 2026-12-22 서버에서 막음.
+//   쓰기(PUT/DELETE)는 열람 전용(viewer)·임원(exec)에게 막는다(이 둘은 보기만 하는 역할).
+const RISK_STORE_READONLY_ROLES = ['viewer', 'exec'];
+//   로그인은 /api 공통 검사가 401 로 막으므로 여기서 또 보지 않는다(deny 는 403 이라 안내문이 틀려진다).
+const guardRiskStore = (req, res, write) => {
+  if (write && deny(!RISK_STORE_READONLY_ROLES.includes(roleOf(req)), res, '열람 전용 계정은 위험성평가를 저장하거나 지울 수 없습니다.')) return true;
+  return false;
+};
 app.get('/api/risk-store', async (req, res) => {
+  if (guardRiskStore(req, res, false)) return;
   try {
     const owner = String(req.query.owner || '');
     if (!owner) return res.json({ items: [] });
@@ -6400,6 +6421,7 @@ app.get('/api/risk-store', async (req, res) => {
 });
 
 app.put('/api/risk-store', async (req, res) => {
+  if (guardRiskStore(req, res, true)) return;
   try {
     const b = req.body || {};
     const owner = String(b.owner || ''), key = String(b.key || '');
@@ -6417,6 +6439,7 @@ app.put('/api/risk-store', async (req, res) => {
 });
 
 app.delete('/api/risk-store', async (req, res) => {
+  if (guardRiskStore(req, res, true)) return;
   try {
     const b = req.body || {};
     const owner = String(b.owner || req.query.owner || ''), key = String(b.key || req.query.key || '');

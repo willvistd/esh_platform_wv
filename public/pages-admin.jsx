@@ -48,6 +48,9 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
   const [compliance, setCompliance] = React.useState(COMPLIANCE_MOCK);   // 매트릭스 데이터
   const [showSubmitModal, setShowSubmitModal] = React.useState(false);
   const [matrixHQFilter, setMatrixHQFilter] = React.useState("전체");
+  // 매트릭스 검색·필터를 여기서 들고 있어야 「엑셀 내려받기」가 화면과 같은 조건으로 받는다(소유자 요청)
+  const [matrixQ, setMatrixQ] = React.useState("");
+  const [matrixOnlyMissing, setMatrixOnlyMissing] = React.useState(false);
   const [autoMap, setAutoMap] = React.useState({});   // 위험성평가 · 교육일지 · MSDS 자동 연동 결과
   React.useEffect(() => {
     const qp = quarterParts(period); if (!qp) return;
@@ -237,8 +240,17 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
 
   // 이행사항 제출현황 엑셀 내려받기 — 지금 보고 있는 분기의 사업장 × 이행항목 표를 그대로 받는다
   const exportMatrix = () => {
-    const list = accessibleSites.filter(st =>
-      matrixHQFilter === "전체" || String(st.hqId) === String(matrixHQFilter));
+    // 화면에 보이는 것과 똑같이 거른다: 분기 · 본부 · 사업장 검색 · 미제출 있는 곳만
+    const hqF = isCrossHQ ? matrixHQFilter : "전체";
+    const q = matrixQ.trim().toLowerCase();
+    const list = accessibleSites
+      .filter(st => hqF === "전체" || String(st.hqId) === String(hqF))
+      .filter(st => !q || String(st.사업장명 || "").toLowerCase().includes(q))
+      .filter(st => !matrixOnlyMissing || COMPLIANCE_ITEMS.some(it => {
+        const c = complianceAll[`${st.id}__${it.key}`];
+        const stt = (c && c.status) || "missing";
+        return stt !== "submitted" && stt !== "na";
+      }));
     const rows = list.map(site => {
       const hq = hqs.find(h => String(h.id) === String(site.hqId));
       const row = { "사업장": site.사업장명 || "", "본부": (hq && (hq.name || hq.code)) || "" };
@@ -269,7 +281,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <div style={{ width: 150 }} title="조회할 분기 선택"><KSelect value={period} onChange={setPeriod} options={periodOptions()} /></div>
           <button className="btn btn-secondary" onClick={exportMatrix}
-            title="지금 보고 계신 분기의 사업장별 이행 현황을 엑셀 파일로 받습니다">
+            title="화면에 보이는 그대로 받습니다(분기, 본부, 사업장 검색, 미제출 있는 곳만 반영)">
             <Icon name="download" size={14} /> 엑셀 내려받기
           </button>
           {/* 핵심 액션: 새 제출하기 (직접 올리는 항목이 있을 때만) */}
@@ -349,6 +361,8 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
         hqs={accessibleHQs}
         compliance={complianceAll}
         hqFilter={isCrossHQ ? matrixHQFilter : "전체"}
+        mq={matrixQ} setMq={setMatrixQ}
+        onlyMissing={matrixOnlyMissing} setOnlyMissing={setMatrixOnlyMissing}
         onCellClick={(site, item, cellData) => {
           // 자동 연동 항목(위험성평가·교육일지·MSDS·반기 대응훈련 보고서)은 해당 화면에서 작성·확인
           if (item.auto) { onNav({ ...(item.go || { name: "drill-report" }), back: { name: "submissions" }, backLabel: "이행사항 제출현황" }); return; }
@@ -787,9 +801,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
 };
 
 // ─── 사업장 × 이행항목 매트릭스
-const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick }) => {
-  const [mq, setMq] = React.useState("");
-  const [onlyMissing, setOnlyMissing] = React.useState(false);
+const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick, mq, setMq, onlyMissing, setOnlyMissing }) => {
   // 본부 표기 순서 = 상단 드롭다운(hqs 순서, CRM 먼저)과 동일하게 본문도 정렬(소유자 요청)
   const hqRank = new Map((hqs || []).map((h, i) => [String(h.id), i]));
   const filteredSites = sites
@@ -1304,7 +1316,21 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   // 관리자 카테고리 편집 화면에도 신규 고정 기능이 항상 보이게 함 (사이드바 listFor와 동일 규칙)
   const subListFor = (c) => window.WV_SUB.listFor(c, subCfg);
   const subDirty = React.useRef(false);
-  const setSubList = (catId, newList) => { setSubMsg(""); subDirty.current = true; setSubCfg((p) => ({ ...p, [catId]: newList })); };
+  const setSubList = (catId, newList) => {
+    setSubMsg(""); subDirty.current = true;
+    setSubCfg((p) => {
+      // 지운 고정 기능은 '지움 표시'에 적어 둔다 → 다음에 화면을 열 때 자동으로 다시 붙지 않음.
+      //   카테고리 이름까지 넘겨야 이름으로 매칭되는 기능(안전보건표지 등)도 제대로 비교된다
+      const catObjForCmp = (cats || []).find(x => x.id === catId) || { id: catId, name: "" };
+      const before = window.WV_SUB.listFor(catObjForCmp, p);
+      const keyOf = (arr) => new Set((arr || []).filter(x => x.kind === "tool").map(x => x.toolKey));
+      const was = keyOf(before), now = keyOf(newList);
+      const rm = new Set(Array.isArray(p.__removedTools && p.__removedTools[catId]) ? p.__removedTools[catId] : []);
+      was.forEach(k => { if (!now.has(k)) rm.add(k); });   // 지운 것 기록
+      now.forEach(k => rm.delete(k));                       // 다시 넣은 것은 기록에서 뺌
+      return { ...p, [catId]: newList, __removedTools: { ...(p.__removedTools || {}), [catId]: [...rm] } };
+    });
+  };
   const saveSubs = async () => {
     setSubSaving(true); setSubMsg("");
     try {
