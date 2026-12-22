@@ -2957,7 +2957,7 @@ const EditUserModal = ({ user, onClose, onSave }) => {
           </div>
 
           {/* 겸임 본부 — 소속 본부 전체를 보는 역할(팀 공용·팀장)에서, 다른 본부도 함께 보게 함(두 본부 겸임 임원용) */}
-          {form.hqId && (form.role === "team" || form.role === "manager") && (
+          {form.hqId && (form.role === "team" || form.role === "manager" || form.role === "viewer") && (
             <div className="field">
               <label className="field-label">
                 겸임 본부
