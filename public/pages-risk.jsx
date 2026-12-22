@@ -4363,7 +4363,8 @@ const isSyncedRiskKey = (k) => !!k && (
 let RISK_SAVE_WARNED = 0;
 const riskWarnSaveFailed = (why) => {
   const now = Date.now();
-  if (now - RISK_SAVE_WARNED < 20000) return;   // 20초에 한 번만
+  // '열람 전용'은 계속 알려야 한다(연달아 저장하면 두 번째부터 경고가 사라지면 안 됨)
+  if (why !== "readonly" && now - RISK_SAVE_WARNED < 20000) return;   // 그 밖 사유는 20초에 한 번만
   RISK_SAVE_WARNED = now;
   try { window.dispatchEvent(new CustomEvent("wv-risk-save-failed", { detail: why || "" })); } catch (e) {}
 };
@@ -4375,7 +4376,19 @@ const riskPushServer = (key, value) => {
       .catch(() => riskWarnSaveFailed("network"));
   } catch (e) { riskWarnSaveFailed("network"); }
 };
+// 보기 전용 계정(열람 전용·임원)은 서버 저장이 막혀 있다.
+//   ⚠ 로컬에만 저장되면 그 브라우저에서는 저장된 것처럼 보이지만 아무도 못 본다.
+//     그래서 저장을 **아예 하지 않고 중단**한다. 중단해야 뒤따르는 '저장 완료' 표시도 뜨지 않는다.
+const RISK_READONLY_ROLES = ["viewer", "exec"];
+const riskIsReadOnly = () => {
+  try { const u = JSON.parse(localStorage.getItem("wv_user") || "null"); return !!u && RISK_READONLY_ROLES.includes(u.role); }
+  catch (e) { return false; }
+};
 const riskSave = (key, data) => {
+  if (riskIsReadOnly()) {
+    try { window.alert("이 계정은 보기 전용입니다. 위험성평가는 저장할 수 없습니다.\n작성 권한이 있는 계정으로 로그인해 주세요."); } catch (e) {}
+    throw new Error("보기 전용 계정이라 저장하지 않았습니다.");
+  }
   const json = JSON.stringify(data);
   try { localStorage.setItem(key, json); } catch (e) { riskWarnSaveFailed("full"); }
   riskPushServer(key, json);
@@ -4464,7 +4477,10 @@ window.__hydrateRiskStore = async (userId) => {
     // ⚠️ 자료 유실 방지(안전장치): 로컬을 '지우고 서버로 교체'하지 않는다.
     //    서버(merged)와 로컬을 합쳐, 어느 한쪽에만 있어도 보존한다.
     //    - evalList: evalId 합집합(양쪽 모두 보존, 중복은 필드 병합)
-    //    - 그 외 단계/표: 저장시각(_savedAt)이 더 최신인 쪽 우선, 판단 불가면 서버 우선
+    //    - 그 외 단계/표: 서버 우선.
+    //      (아래 savedAtOf 는 _savedAt 이 "오후 2:55" 같은 현지 시각 글자라 Date.parse 가 늘 실패해
+    //       양쪽 0 이 되므로, 사실상 '서버 우선'으로만 동작한다. 시각 비교를 살리려면 _savedAt 을
+    //       ISO 형식으로 바꾸는 작업이 먼저다. 지금 고치면 승자가 통째로 바뀌어 위험해 그대로 둔다.)
     //    로컬에만 있는 자료는 서버로 올려 다른 기기에서도 보이게 한다.
     const savedAtOf = (v) => { try { const o = JSON.parse(v); return (o && o._savedAt) ? (Date.parse(o._savedAt) || 0) : 0; } catch { return 0; } };
     const localMap = {};
@@ -9440,23 +9456,10 @@ const RiskHazardTypesView = ({ onNav }) => (
 (function () {
   if (window.__riskSaveWarnReady) return;
   window.__riskSaveWarnReady = true;
-  // 보기 전용 계정(열람 전용·임원)은 서버 저장이 막혀 있다.
-  //   화면의 저장 버튼까지 전부 숨기는 일은 따로 하기로 해, 그 전까지 **고정 안내 띠**로 분명히 알린다.
-  //   (이 안내가 없으면 "저장 완료" 표시만 보고 저장된 줄 안다.)
-  try {
-    const u = JSON.parse(localStorage.getItem("wv_user") || "null");
-    if (u && (u.role === "viewer" || u.role === "exec")) {
-      const bar = document.createElement("div");
-      bar.id = "wv-risk-readonly";
-      bar.textContent = "이 계정은 보기 전용입니다. 저장 버튼을 눌러도 위험성평가는 저장되지 않습니다.";
-      bar.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:9998;background:var(--danger);color:#fff;padding:calc(8px + env(safe-area-inset-bottom,0px)) max(16px, env(safe-area-inset-left,0px)) 8px max(16px, env(safe-area-inset-right,0px));font-size:12px;line-height:1.5;text-align:center";
-      document.body.appendChild(bar);
-    }
-  } catch (e) {}
   // 인쇄(PDF 저장)에는 이 띠가 찍히면 안 된다
   try {
     const st = document.createElement("style");
-    st.textContent = "@media print { #wv-risk-save-warn, #wv-risk-readonly { display: none !important; } }";
+    st.textContent = "@media print { #wv-risk-save-warn { display: none !important; } }";
     document.head.appendChild(st);
   } catch (e) {}
   const TEXT = {

@@ -4267,8 +4267,10 @@ app.delete('/api/edu-types/:id', async (req, res) => {
   }
 });
 
-// ── Sites ──
-app.get('/api/sites', async (req, res) => {
+// ── 이 계정이 볼 수 있는 사업장 (서버 기준) ──
+//   GET /api/sites 와 위험성평가 저장소(/api/risk-store)가 **같은 기준**을 쓰도록 함수로 뺐다.
+//   두 곳에 규칙을 따로 적어 두면 한쪽만 고쳐져 범위가 어긋난다.
+async function visibleSitesFor(req) {
   let result = await pool.query('SELECT * FROM sites ORDER BY "hqId" NULLS LAST, id');
   // 현장대리인·사업 담당자는 계정에 지정된 사업장만, 팀원(지원부서)은 노무지원·인사·총무·회계팀이면 전체,
   //   그 외 팀원은 지정된 사업장만(없으면 없음). 다른 사업장 정보가 브라우저로 전달되지 않게 서버에서 거름.
@@ -4281,7 +4283,9 @@ app.get('/api/sites', async (req, res) => {
   //   부서에 팀 이름이 없으면 예전처럼 본부 전체를 본다.
   if (r0 === 'manager') {
     try {
-      const me = (await pool.query('SELECT dept, "hqId", "siteIds" FROM users WHERE id=$1',
+      // ⚠ team 을 빠뜨리면 teamOf(me) 가 늘 빈 값이 되어 팀 거르기가 통째로 꺼진다
+      //   (그래서 팀장에게 다른 팀 사업장·담당자가 전부 보였다. 2026-12-22 수정)
+      const me = (await pool.query('SELECT dept, team, "hqId", "siteIds" FROM users WHERE id=$1',
         [req.session && req.session.uid])).rows[0] || {};
       // 팀 이름: 계정의 '팀' 칸을 먼저 보고, 비어 있으면 부서 글자에서 '○○팀' 조각을 찾음
       const teamOf = (u) => {
@@ -4342,6 +4346,13 @@ app.get('/api/sites', async (req, res) => {
       result = { rows: result.rows.filter(isMine) };
     }
   }
+  return { rows: result.rows, hqSiteIds };
+}
+
+// ── Sites ──
+app.get('/api/sites', async (req, res) => {
+  const { rows, hqSiteIds } = await visibleSitesFor(req);
+  const result = { rows };
   // 최근(2024~) 급여기초 가져오기의 '실제 신규 등록 수'(마이그레이션 실행 시 기록된 값)
   let recentImport = null;
   try {
@@ -6402,18 +6413,89 @@ const guardRiskStore = (req, res, write) => {
   if (write && deny(!RISK_STORE_READONLY_ROLES.includes(roleOf(req)), res, '열람 전용 계정은 위험성평가를 저장하거나 지울 수 없습니다.')) return true;
   return false;
 };
+
+// ── 위험성평가 읽기 범위 (소유자 요청 2026-12-22) ──
+//   예전에는 로그인한 사람 누구에게나 **전사 평가가 통째로** 내려갔다(화면에서만 가렸다).
+//   이제 서버에서 거른다: 자기 팀(= GET /api/sites 와 같은 기준으로 보이는 사업장)의 평가만,
+//   현장대리인은 그 현장 한 곳만. '표준(최초) 평가'는 모두가 복사해 써야 하므로 그대로 보낸다.
+//   관리자급(admin·safety·ceo·hs_chief)은 전체.
+const RISK_SCOPE_ALL_ROLES = ['admin', 'safety', 'ceo', 'hs_chief'];
+const nmKey = (v) => String(v || '').replace(/\s/g, '');
+async function riskReadScope(req) {
+  if (RISK_SCOPE_ALL_ROLES.includes(roleOf(req))) return null;   // null = 제한 없음
+  const { rows } = await visibleSitesFor(req);
+  const names = new Set();
+  const ids = new Set();
+  for (const r of rows) {
+    if (r.사업장명) names.add(nmKey(r.사업장명));
+    if (r.id != null) ids.add(String(r.id));
+  }
+  return { names, ids };
+}
+// 평가 한 건이 이 계정에 보여도 되는가
+const riskEvalVisible = (e, scope) => {
+  if (!scope) return true;
+  if (!e) return false;
+  if (e.isTemplate) return true;                       // 표준(최초) 평가는 모두 열람
+  if (e.siteId && scope.ids.has(String(e.siteId))) return true;
+  const n = nmKey(e.사업장명);
+  if (n && scope.names.has(n)) return true;
+  if (!n && !e.siteId) return true;                    // 사업장이 비어 있는 옛 자료는 가리지 않음(화면 권한에 맡김)
+  return false;
+};
+// 평가 목록(JSON 문자열)에서 보여도 되는 것만 남기고, 허용된 evalId 집합을 돌려준다
+function riskFilterEvalList(raw, scope) {
+  let list;
+  try { list = JSON.parse(raw); } catch (e) { return { value: raw, allowed: null }; }
+  if (!Array.isArray(list)) return { value: raw, allowed: null };
+  const kept = list.filter(e => riskEvalVisible(e, scope));
+  return { value: JSON.stringify(kept), allowed: new Set(kept.map(e => e && e.evalId).filter(Boolean)) };
+}
+// 단계·표 키에서 평가 ID 추출 (화면의 evalIdOfKey 와 같은 규칙)
+const riskEvalIdOfKey = (k) => {
+  let m = k.match(/^wv_risk_(?:cover|site|meeting|photos|training)_(.+)$/); if (m) return m[1];
+  m = k.match(/^wv_risk_mtgphotos_(?:meeting|training)_(.+)$/); if (m) return m[1];
+  m = k.match(/^wv_risk_table_(.+)_([^_]+)$/); if (m) return m[1];
+  return '';
+};
+// 전체 목록 응답을 범위에 맞게 거른다
+function riskFilterItems(items, scope) {
+  if (!scope) return items;
+  const le = items.find(it => it.k === 'wv_risk_evalList');
+  const { value, allowed } = le ? riskFilterEvalList(le.v, scope) : { value: null, allowed: null };
+  return items.map(it => (it.k === 'wv_risk_evalList' && value != null) ? { ...it, v: value } : it)
+    .filter(it => {
+      const id = riskEvalIdOfKey(it.k);
+      if (!id) return true;                 // 목록·삭제기록 등 공통 키는 그대로
+      if (!allowed) return true;            // 목록을 못 읽었으면 가리지 않음(자료 유실 방지)
+      return allowed.has(id);
+    });
+}
 app.get('/api/risk-store', async (req, res) => {
   if (guardRiskStore(req, res, false)) return;
   try {
     const owner = String(req.query.owner || '');
     if (!owner) return res.json({ items: [] });
+    const scope = await riskReadScope(req);
     const key = String(req.query.key || '');
     if (key) {
       const r1 = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, key]);
-      return res.json({ value: r1.rows[0] ? r1.rows[0].v : null });
+      let v = r1.rows[0] ? r1.rows[0].v : null;
+      if (v != null && scope) {
+        if (key === 'wv_risk_evalList') v = riskFilterEvalList(v, scope).value;
+        else {
+          const id = riskEvalIdOfKey(key);
+          if (id) {
+            const le = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, 'wv_risk_evalList']);
+            const allowed = le.rows[0] ? riskFilterEvalList(le.rows[0].v, scope).allowed : null;
+            if (allowed && !allowed.has(id)) v = null;
+          }
+        }
+      }
+      return res.json({ value: v });
     }
     const r = await pool.query('SELECT k, v FROM risk_store WHERE owner = $1', [owner]);
-    res.json({ items: r.rows });
+    res.json({ items: riskFilterItems(r.rows, scope) });
   } catch (e) {
     console.error('GET /api/risk-store 오류:', e);
     res.status(500).json({ error: e.message });
@@ -6426,10 +6508,30 @@ app.put('/api/risk-store', async (req, res) => {
     const b = req.body || {};
     const owner = String(b.owner || ''), key = String(b.key || '');
     if (!owner || !key) return res.status(400).json({ error: 'owner/key 필요' });
+    let value = b.value == null ? null : String(b.value);
+    // ⚠ 읽기를 좁히면, 브라우저는 '좁혀진 목록'을 받아 그대로 다시 올린다.
+    //   그러면 그 계정에 안 보이던 **다른 팀 평가가 목록에서 통째로 지워진다.**
+    //   그래서 목록을 저장할 때는, 안 보이는 평가를 서버에 있던 것으로 되살려 합친다.
+    if (key === 'wv_risk_evalList' && value != null) {
+      const scope = await riskReadScope(req);
+      if (scope) {
+        try {
+          const cur = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, key]);
+          const old = cur.rows[0] ? JSON.parse(cur.rows[0].v) : [];
+          const sent = JSON.parse(value);
+          if (Array.isArray(old) && Array.isArray(sent)) {
+            const sentIds = new Set(sent.map(e => e && e.evalId).filter(Boolean));
+            // 이 계정에 안 보이는 평가는 보낸 목록에 없어도 그대로 유지
+            const hidden = old.filter(e => e && e.evalId && !sentIds.has(e.evalId) && !riskEvalVisible(e, scope));
+            if (hidden.length) value = JSON.stringify([...sent, ...hidden]);
+          }
+        } catch (e) { /* 읽기 실패 시 보낸 값 그대로 저장 */ }
+      }
+    }
     await pool.query(
       `INSERT INTO risk_store (owner, k, v, "updatedAt") VALUES ($1,$2,$3,NOW()::TEXT)
        ON CONFLICT (owner, k) DO UPDATE SET v = EXCLUDED.v, "updatedAt" = EXCLUDED."updatedAt"`,
-      [owner, key, b.value == null ? null : String(b.value)]
+      [owner, key, value]
     );
     res.json({ success: true });
   } catch (e) {
@@ -6444,6 +6546,18 @@ app.delete('/api/risk-store', async (req, res) => {
     const b = req.body || {};
     const owner = String(b.owner || req.query.owner || ''), key = String(b.key || req.query.key || '');
     if (!owner || !key) return res.status(400).json({ error: 'owner/key 필요' });
+    // 자기 범위 밖 평가의 자료는 지울 수 없다(목록·삭제기록 같은 공통 키는 허용).
+    const scope = await riskReadScope(req);
+    if (scope) {
+      const id = riskEvalIdOfKey(key);
+      if (id) {
+        const le = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, 'wv_risk_evalList']);
+        const allowed = le.rows[0] ? riskFilterEvalList(le.rows[0].v, scope).allowed : null;
+        if (allowed && !allowed.has(id)) {
+          return res.status(403).json({ error: '담당하지 않는 사업장의 위험성평가는 지울 수 없습니다.' });
+        }
+      }
+    }
     await pool.query('DELETE FROM risk_store WHERE owner = $1 AND k = $2', [owner, key]);
     res.json({ success: true });
   } catch (e) {
