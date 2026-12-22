@@ -3232,6 +3232,52 @@ app.post('/api/users/:id/reject', async (req, res) => {
 
 // ── 셀프 수정: 본인이 자기 정보 수정 (phone, dept만 허용) ──
 //   ※ 아이디/비밀번호/권한/상태는 관리자만 변경 가능
+// 담당 사업장만 바꾸는 전용 API — 팀장님이 우리 팀 계정의 담당 사업장을 지정할 때 사용.
+//   역할·비밀번호·상태는 절대 바뀌지 않고, 같은 본부 계정만 바꿀 수 있음.
+app.put('/api/users/:id/sites', async (req, res) => {
+  try {
+    const me = roleOf(req);
+    const uid = req.session && req.session.uid;
+    if (!uid) return res.status(401).json({ error: '로그인이 필요합니다.' });
+    // 이 기능을 쓸 수 있는 역할: 관리자급 + 팀장 + 팀 공용
+    if (!(isAdminLevel(req) || ['manager', 'team'].includes(me))) {
+      return res.status(403).json({ error: '담당 사업장을 지정할 권한이 없습니다.' });
+    }
+    const t = (await pool.query('SELECT id, role, "hqId" FROM users WHERE id=$1', [req.params.id])).rows[0];
+    if (!t) return res.status(404).json({ error: '계정을 찾을 수 없습니다.' });
+    // 바꿀 수 있는 대상 역할 — 관리자·대표자·임원 계정은 건드릴 수 없음
+    const TARGET_OK = ['biz_manager', 'staff', 'team', 'manager', 'site_manager', 'site_staff'];
+    if (!TARGET_OK.includes(String(t.role || ''))) {
+      return res.status(403).json({ error: '이 계정의 담당 사업장은 바꿀 수 없습니다.' });
+    }
+    if (!isAdminLevel(req)) {
+      // 팀장·팀 공용은 '같은 본부' 계정만
+      const meRow = (await pool.query('SELECT "hqId", "extraHqIds" FROM users WHERE id=$1', [uid])).rows[0] || {};
+      const mine = [String(meRow.hqId || ''), ...String(meRow.extraHqIds || '').split(',').map(s => s.trim())]
+        .filter(s => /^\d+$/.test(s));
+      if (!mine.length || !mine.includes(String(t.hqId || ''))) {
+        return res.status(403).json({ error: '같은 본부 계정만 지정할 수 있습니다.' });
+      }
+    }
+    // 사업장 id는 숫자만 받고, 실제로 있는 사업장인지 확인
+    const want = String(req.body.siteIds || '').split(',').map(s => s.trim()).filter(s => /^\d+$/.test(s));
+    let ids = [];
+    if (want.length) {
+      const r = await pool.query('SELECT id FROM sites WHERE id = ANY($1::int[])', [want.map(Number)]);
+      ids = r.rows.map(x => String(x.id));
+    }
+    // 현장대리인 계정은 한 곳만
+    if (['site_manager', 'site_staff'].includes(String(t.role || '')) && ids.length > 1) ids = ids.slice(0, 1);
+    const out = await pool.query(
+      'UPDATE users SET "siteIds"=$1 WHERE id=$2 RETURNING id, name, "siteIds"',
+      [ids.join(',') || null, req.params.id]);
+    res.json({ user: out.rows[0] });
+  } catch (e) {
+    console.error('PUT /api/users/:id/sites 오류:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.put('/api/users/:id/self', async (req, res) => {
   try {
     const { phone, dept, currentUserId } = req.body;
