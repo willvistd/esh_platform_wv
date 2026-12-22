@@ -74,9 +74,22 @@ const ENDPOINTS = {
 
 const api = {
   async getUsers() {
-    const res = await fetch(ENDPOINTS.users);
-    const data = await res.json();
-    return data.users || [];
+    // ⚡ 콜드스타트(서버 재초기화) 중엔 일시적으로 실패하거나 빈 목록이 올 수 있음.
+    //   관리자 계정은 항상 1개 이상 존재하므로, 빈/실패면 잠깐 기다렸다 재시도(최대 ~5초)해서
+    //   계정 목록이 '0명'으로 잘못 보이는 것을 막는다.
+    for (let i = 0; i < 4; i++) {
+      try {
+        const res = await fetch(ENDPOINTS.users);
+        if (res.ok) {
+          const data = await res.json();
+          const list = (data && data.users) || [];
+          if (list.length > 0) return list;
+        }
+      } catch (e) { /* 재시도 */ }
+      await new Promise(r => setTimeout(r, 500 * (i + 1)));
+    }
+    try { const res = await fetch(ENDPOINTS.users); const data = await res.json(); return (data && data.users) || []; }
+    catch { return []; }
   },
   async getLoginLog({ userId, anomaly, limit } = {}) {
     const p = new URLSearchParams();
