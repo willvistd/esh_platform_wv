@@ -877,8 +877,10 @@ window.WV_PERMS = {
     const scope = window.WV_siteScope ? window.WV_siteScope(currentUser) : "hq";
     if (r === "admin" || r === "safety" || r === "exec" || r === "edu" || scope === "all") return hqs.map(h => String(h.id));
     if (scope === "none") return [];
-    // 1순위: user.hqId 직접
-    if (currentUser.hqId) return [String(currentUser.hqId)];
+    // 겸임 본부(extraHqIds) — 주 본부 + 추가로 보는 본부(두 본부 겸임 임원용)
+    const extra = String(currentUser.extraHqIds || "").split(",").map(s => s.trim()).filter(Boolean);
+    // 1순위: user.hqId 직접 (+ 겸임 본부)
+    if (currentUser.hqId) return Array.from(new Set([String(currentUser.hqId), ...extra]));
     // 2순위: dept 문자열에서 본부 추정 (fallback — 기존 사용자 호환)
     if (currentUser.dept) {
       const matched = hqs.filter(h =>

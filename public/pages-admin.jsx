@@ -2836,6 +2836,7 @@ const EditUserModal = ({ user, onClose, onSave }) => {
     role: user.role || "staff",
     status: user.status || "active",
     hqId: user.hqId || "",
+    extraHqIds: user.extraHqIds || "",   // 겸임 본부 CSV(추가로 보는 본부)
     siteIds: user.siteIds || "",   // CSV "1,5,7"
     password: "",   // 빈 칸이면 비밀번호 변경 안 함
   });
@@ -2954,6 +2955,39 @@ const EditUserModal = ({ user, onClose, onSave }) => {
             <KSelect value={form.hqId || ""} onChange={v => upd("hqId", v)} placeholder="본부 선택 (없으면 전사)"
               options={[{ value: "", label: "본부 선택 (없으면 전사)" }, ...hqs.map(h => ({ value: String(h.id), label: h.name }))]} />
           </div>
+
+          {/* 겸임 본부 — 소속 본부 전체를 보는 역할(팀 공용·팀장)에서, 다른 본부도 함께 보게 함(두 본부 겸임 임원용) */}
+          {form.hqId && (form.role === "team" || form.role === "manager") && (
+            <div className="field">
+              <label className="field-label">
+                겸임 본부
+                <span style={{ fontSize: 11, fontWeight: 400, color: "var(--fg-3)", marginLeft: 6 }}>(추가로 함께 볼 본부 · 두 본부 겸임 임원용)</span>
+              </label>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 2 }}>
+                {hqs.filter(h => String(h.id) !== String(form.hqId)).map(h => {
+                  const cur = String(form.extraHqIds || "").split(",").map(s => s.trim()).filter(Boolean);
+                  const on = cur.includes(String(h.id));
+                  return (
+                    <button key={h.id} type="button"
+                      onClick={() => {
+                        const set = new Set(cur);
+                        if (set.has(String(h.id))) set.delete(String(h.id)); else set.add(String(h.id));
+                        upd("extraHqIds", Array.from(set).join(","));
+                      }}
+                      style={{ padding: "5px 11px", borderRadius: 999, fontSize: 12.5, cursor: "pointer",
+                        border: on ? "1.5px solid var(--primary)" : "1px solid var(--line)",
+                        background: on ? "var(--primary-soft)" : "var(--bg-elev)",
+                        color: on ? "var(--primary)" : "var(--fg-2)", fontWeight: on ? 700 : 400 }}>
+                      {on ? "✓ " : ""}{h.name}
+                    </button>
+                  );
+                })}
+              </div>
+              <div style={{ fontSize: 11.5, color: "var(--fg-3)", marginTop: 6 }}>
+                💡 예: 손치성 이사(주 본부 대구 + 겸임 부산), 최영준 이사(주 본부 대전 + 겸임 광주). 고른 본부의 사업장도 모두 열람됩니다.
+              </div>
+            </div>
+          )}
 
           {/* 담당 사업장 — 본부 선택 시 활성화 */}
           {form.hqId && (
