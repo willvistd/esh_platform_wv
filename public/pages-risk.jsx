@@ -6630,6 +6630,12 @@ const TD = ({ children, bg, center, bold, color, w, className }) => (
   </td>
 );
 
+// 가능성·중대성 칸 클릭 시 뜨는 근로자 안내(팝오버) 내용
+const RK_EST_GUIDE = {
+  prob: { title: "가능성 (빈도)", color: "#1e5fcf", rows: [["3", "빈번하게 발생하는 경우"], ["2", "가끔 발생하는 경우"], ["1", "거의 발생하지 않는 경우"]] },
+  sev: { title: "중대성 (강도)", color: "#dc2626", rows: [["3", "사망이나 장애가 생기는 경우"], ["2", "휴업이 필요한 경우"], ["1", "치료가 불필요한 경우"]] },
+};
+
 const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
   const info = RISK_STEPS[3];
   const ctx = getEvalContext();
@@ -6663,6 +6669,13 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
   const [site, setSite] = React.useState(() => riskLoad(getTableKey(initialType))?.site || ctx?.사업장명 || "");
   const [date, setDate] = React.useState(() => riskLoad(getTableKey(initialType))?.date || new Date().toISOString().slice(0, 10));
   const [showCriteria, setShowCriteria] = React.useState(true);   // 작성 중 판단 기준이 바로 보이도록 기본 펼침(소유자 요청)
+  // 가능성·중대성 칸을 클릭(포커스)하면 그때만 근로자 안내 팝오버 표시(소유자 요청, 시안 승인)
+  const [estPop, setEstPop] = React.useState(null);   // null | { kind, left, top }
+  const estHandlers = (kind) => ({
+    onFocus: (e) => { try { const r = e.target.getBoundingClientRect(); setEstPop({ kind, left: Math.max(8, Math.min(r.left, window.innerWidth - 246)), top: r.bottom + 6 }); } catch (_) {} },
+    onClick: (e) => { try { const r = e.currentTarget.getBoundingClientRect(); setEstPop({ kind, left: Math.max(8, Math.min(r.left, window.innerWidth - 246)), top: r.bottom + 6 }); } catch (_) {} },
+    onBlur: () => setTimeout(() => setEstPop(null), 120),
+  });
   const [showHazardTypes, setShowHazardTypes] = React.useState(false);
   const [savedAt, setSavedAt] = React.useState(() => riskLoad(getTableKey(initialType))?._savedAt || "");
   // 관리자가 직접 조절하는 인쇄 폰트 크기 (모든 관리분야 위험성평가표 공통 적용)
@@ -6878,6 +6891,18 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
   return (
     <div className="content" style={{ maxWidth: 1300 }}>
       <style>{RISK_STYLE}</style>
+      {/* 가능성·중대성 칸 클릭 시 뜨는 근로자 안내 팝오버 (화면 고정 → 표 overflow에 안 잘림) */}
+      {estPop && (() => { const g = RK_EST_GUIDE[estPop.kind]; return (
+        <div className="no-print" style={{ position: "fixed", left: estPop.left, top: estPop.top, zIndex: 4000, width: 234, background: "var(--card-bg)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 12px 34px rgba(20,30,60,0.18)", padding: "11px 12px" }}>
+          <div style={{ fontSize: 12, fontWeight: 800, color: g.color, marginBottom: 7 }}>{g.title}</div>
+          {g.rows.map(([n, d]) => (
+            <div key={n} style={{ display: "flex", alignItems: "center", gap: 9, padding: "5px 0", fontSize: 12.5, color: "var(--fg-2)" }}>
+              <b style={{ flex: "none", width: 23, height: 23, borderRadius: 7, background: g.color, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13 }}>{n}</b>
+              <span>{d}</span>
+            </div>
+          ))}
+        </div>
+      ); })()}
       {/* 위험성평가표는 컬럼이 17개로 많아 가로(landscape)로 출력
           ⚠️ named page 사용 — unnamed @page는 전역 적용되어 전체출력 시
              다른 STEP(표지/회의록/사진대지 등)까지 강제로 가로로 만들어버림.
@@ -7161,22 +7186,9 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
               </div>
             ))}
           </div>
-          <div style={{ minWidth: 220 }}>
-            <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 8 }}>무엇을 고를까요? (근로자 안내)</div>
-            {[
-              ["가능성 (빈도)", "#1e5fcf", [["3", "빈번하게 발생"], ["2", "가끔 발생"], ["1", "거의 발생하지 않음"]]],
-              ["중대성 (강도)", "#dc2626", [["3", "사망이나 장애 발생"], ["2", "휴업이 필요한 경우"], ["1", "치료가 불필요한 경우"]]],
-            ].map(([t, c, rows]) => (
-              <div key={t} style={{ marginBottom: 8 }}>
-                <div style={{ fontWeight: 700, fontSize: 11.5, color: c, marginBottom: 3 }}>{t}</div>
-                {rows.map(([n, d]) => (
-                  <div key={n} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12, padding: "2px 0" }}>
-                    <b style={{ color: c, minWidth: 16, textAlign: "center" }}>{n}</b>
-                    <span style={{ color: "var(--fg-2)" }}>{d}</span>
-                  </div>
-                ))}
-              </div>
-            ))}
+          <div style={{ minWidth: 190, alignSelf: "center", fontSize: 11.5, color: "var(--fg-3)", lineHeight: 1.6 }}>
+            <Icon name="info" size={13} /> 표에서 <b style={{ color: "#1e5fcf" }}>가능성</b> · <b style={{ color: "#dc2626" }}>중대성</b> 칸을 누르면
+            <br />숫자 뜻(근로자 안내)이 그 자리에 바로 뜹니다.
           </div>
         </div>
       )}
@@ -7686,12 +7698,12 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
                     </TD>
                     {/* 현재 위험성 */}
                     <TD bg="#fef9f9">
-                      <select value={row.가능성} onChange={e => updRow(i, "가능성", e.target.value)} style={{ ...inSel, fontSize: 9, padding: "2px 0" }}>
+                      <select value={row.가능성} onChange={e => updRow(i, "가능성", e.target.value)} {...estHandlers("prob")} style={{ ...inSel, fontSize: 9, padding: "2px 0" }}>
                         {[["상(3)","3 빈번"],["중(2)","2 가끔"],["하(1)","1 거의없음"]].map(([v,o]) => <option key={v} value={v}>{o}</option>)}
                       </select>
                     </TD>
                     <TD bg="#fef9f9">
-                      <select value={row.중대성} onChange={e => updRow(i, "중대성", e.target.value)} style={{ ...inSel, fontSize: 9, padding: "2px 0" }}>
+                      <select value={row.중대성} onChange={e => updRow(i, "중대성", e.target.value)} {...estHandlers("sev")} style={{ ...inSel, fontSize: 9, padding: "2px 0" }}>
                         {[["대(3)","3 사망/장애"],["중(2)","2 휴업필요"],["소(1)","1 치료불필요"]].map(([v,o]) => <option key={v} value={v}>{o}</option>)}
                       </select>
                     </TD>
@@ -7774,12 +7786,12 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
                     </TD>
                     {/* 개선 후 위험성 */}
                     <TD bg="#f6fef9">
-                      <select value={row.후가능성} onChange={e => updRow(i, "후가능성", e.target.value)} style={{ ...inSel, fontSize: 9, padding: "2px 0" }}>
+                      <select value={row.후가능성} onChange={e => updRow(i, "후가능성", e.target.value)} {...estHandlers("prob")} style={{ ...inSel, fontSize: 9, padding: "2px 0" }}>
                         {[["상(3)","3 빈번"],["중(2)","2 가끔"],["하(1)","1 거의없음"]].map(([v,o]) => <option key={v} value={v}>{o}</option>)}
                       </select>
                     </TD>
                     <TD bg="#f6fef9">
-                      <select value={row.후중대성} onChange={e => updRow(i, "후중대성", e.target.value)} style={{ ...inSel, fontSize: 9, padding: "2px 0" }}>
+                      <select value={row.후중대성} onChange={e => updRow(i, "후중대성", e.target.value)} {...estHandlers("sev")} style={{ ...inSel, fontSize: 9, padding: "2px 0" }}>
                         {[["대(3)","3 사망/장애"],["중(2)","2 휴업필요"],["소(1)","1 치료불필요"]].map(([v,o]) => <option key={v} value={v}>{o}</option>)}
                       </select>
                     </TD>
