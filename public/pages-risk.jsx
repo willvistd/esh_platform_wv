@@ -4951,6 +4951,24 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     setEvalTemplate(e.evalId, !e.isTemplate);
     refreshList();
   };
+  // 정기/수시 평가를 '최초'로 복사하고 표준으로 지정(관리자급). 기존 최초 표준 시스템을 그대로 활용.
+  const copyToInitialTemplate = (src) => {
+    const siteName = src.사업장명 || getEvalSiteName(src) || "";
+    const year = src.year || new Date().getFullYear();
+    const date = src.date || new Date().toISOString().slice(0, 10);
+    const newEvalId = generateEvalId("initial", src.company, year, date, siteName);
+    const list = getEvalList();
+    let ctx = list.find(x => x.evalId === newEvalId);
+    const msg = ctx ? "같은 사업장의 최초 평가가 이미 있습니다. 내용을 덮어쓰고 표준으로 지정할까요?"
+                    : "이 평가를 '최초'로 복사하고 표준으로 지정합니다. 진행할까요?";
+    try { if (!window.confirm(msg)) return; } catch (e) {}
+    if (ctx) { ctx.isTemplate = true; ctx.type = "initial"; }
+    else { ctx = { evalId: newEvalId, type: "initial", company: src.company, year, date, 사유: "", 사업장명: siteName, siteId: src.siteId || "", isTemplate: true, createdAt: new Date().toISOString() }; list.push(ctx); }
+    saveEvalList(list);
+    cloneEvaluation(src.evalId, { evalId: newEvalId, company: src.company });
+    refreshList();
+    try { window.alert("최초 표준으로 복사했습니다. 위쪽 '최초'에서 ⭐표준으로 보입니다."); } catch (e) {}
+  };
   const openGenModal = () => {
     setGenSiteName(mySiteName || "");
     setGenTemplateId(initialTemplates.length === 1 ? initialTemplates[0].evalId : "");
@@ -5243,6 +5261,12 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
                           <button onClick={() => toggleTemplate(e)} title={e.isTemplate ? "표준 해제" : "표준으로 지정"}
                             style={{ padding: "8px 10px", background: e.isTemplate ? "#ffedd5" : "#fff", color: "#9a3412", border: "1px solid #fdba74", borderRadius: 6, fontSize: 12, cursor: "pointer", fontWeight: 700, whiteSpace: "nowrap" }}>
                             {e.isTemplate ? "⭐ 표준" : "표준 지정"}
+                          </button>
+                        )}
+                        {canTpl && selectedType.id !== "initial" && prog.allDone && (
+                          <button onClick={() => copyToInitialTemplate(e)} title="이 평가를 최초로 복사하고 표준으로 지정"
+                            style={{ padding: "8px 10px", background: "#fff", color: "#9a3412", border: "1px solid #fdba74", borderRadius: 6, fontSize: 12, cursor: "pointer", fontWeight: 700, whiteSpace: "nowrap" }}>
+                            최초 표준으로 복사
                           </button>
                         )}
                         <button onClick={() => handleDelete(e.evalId, label)}
