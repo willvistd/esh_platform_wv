@@ -116,6 +116,30 @@ if (!supabase) app.use('/uploads', express.static(uploadsDir));
 
 // ── 프론트엔드 정적 파일 서빙 ──
 const frontendDir = process.env.FRONTEND_DIR || path.join(__dirname, 'public');
+
+// ── 첫 화면(index.html)은 서버가 직접 만들어 보냄 ──
+//   배포할 때마다 화면 파일 주소(?v=...)를 자동으로 바꿔 준다.
+//   (손으로 버전을 올리는 걸 깜빡하거나 CDN이 옛 파일을 들고 있어서 '예전 화면'이 계속 보이던 문제 해결)
+const BUILD_ID = String(
+  process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || ''
+).slice(0, 10) || String(Date.now());
+let _indexHtml = null;
+app.get(['/', '/index.html'], (req, res, next) => {
+  try {
+    if (_indexHtml == null) {
+      let html = fs.readFileSync(path.join(frontendDir, 'index.html'), 'utf8');
+      // 모든 ?v=... 를 이번 배포 번호로 교체 + 화면 하단에 보이는 버전도 같은 값으로
+      html = html.replace(/\?v=[A-Za-z0-9._-]+/g, '?v=' + BUILD_ID);
+      html = html.replace(/window\.WV_BUILD\s*=\s*"[^"]*"/, 'window.WV_BUILD = "' + BUILD_ID + '"');
+      _indexHtml = html;
+    }
+    res.set('Cache-Control', 'no-store, must-revalidate');
+    res.type('html').send(_indexHtml);
+  } catch (e) {
+    console.error('index.html 생성 실패:', e.message);
+    next();
+  }
+});
 // .jsx/.js/.css/.html은 no-cache로 서빙 → 배포/수정 후 F5만 해도 최신 반영
 // (브라우저가 ETag로 재검증 → 변경 없으면 304, 변경 시 새 파일. 강력 새로고침 불필요)
 app.use(express.static(frontendDir, {
