@@ -992,7 +992,12 @@ window.WV_PERMS = {
     const explicitSiteIds = this.parseSiteIds(currentUser);
     // 현장대리인·사업 담당자 등은 지정된 담당 사업장만. 지정이 없으면 아무것도 안 보임(다른 사업장 노출 방지)
     if (scope === "assigned") {
-      return explicitSiteIds;
+      // 계정에 지정된 사업장 + 사업장 '담당자' 칸에 본인 이름이 적힌 곳
+      const nm = (v) => String(v || "").replace(/\s/g, "");
+      const me = nm(currentUser.name);
+      const byName = me ? allSites.filter(s =>
+        String(s.담당자 || s.manager || "").split(/[,·\/]/).map(nm).includes(me)).map(s => String(s.id)) : [];
+      return Array.from(new Set([...explicitSiteIds, ...byName]));
     }
     // 팀 공용·팀장: 소속 본부 전체 사업장(소유자 요청). 그 외 본부 범위 역할은 siteIds 명시되어 있으면 그 안에서만
     const hqIds = this.getAccessibleHQIds(currentUser, allHQs);
@@ -1222,7 +1227,7 @@ function App() {
     fetch("/api/me").then(r => r.ok ? r.json() : null).then(d => {
       const fresh = d && d.user;
       if (!fresh || String(fresh.id) !== String(uid)) return;
-      const keys = ["role", "dept", "hqId", "siteIds", "name", "status"];
+      const keys = ["role", "dept", "team", "hqId", "siteIds", "name", "status", "mustChangePw"];
       if (keys.some(k => String(fresh[k] ?? "") !== String(currentUserData[k] ?? ""))) {
         const merged = { ...currentUserData, ...fresh };
         setCurrentUserData(merged);

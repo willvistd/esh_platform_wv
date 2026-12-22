@@ -4400,14 +4400,21 @@ app.get('/api/sites', async (req, res) => {
     }
   }
   if (isSiteAgent(req) || r0 === 'biz_manager' || r0 === 'staff') {
-    let mine = [], dept = '';
+    let mine = [], dept = '', myName = '';
     try {
-      const u = await pool.query('SELECT "siteIds", dept FROM users WHERE id=$1', [req.session && req.session.uid]);
+      const u = await pool.query('SELECT "siteIds", dept, name FROM users WHERE id=$1', [req.session && req.session.uid]);
       mine = String((u.rows[0] && u.rows[0].siteIds) || '').split(',').map(x => x.trim()).filter(Boolean);
       dept = String((u.rows[0] && u.rows[0].dept) || '');
+      myName = String((u.rows[0] && u.rows[0].name) || '').replace(/\s/g, '');
     } catch (e) {}
     if (!(r0 === 'staff' && SUPPORT_SITE_DEPT_RE.test(dept))) {
-      result = { rows: result.rows.filter(r => mine.includes(String(r.id))) };
+      // 계정에 지정된 사업장 + 사업장 '담당자' 칸에 본인 이름이 적힌 곳
+      const isMine = (r) => {
+        if (mine.includes(String(r.id))) return true;
+        if (!myName) return false;
+        return String(r.manager || '').split(/[,·\/]/).map(x => x.replace(/\s/g, '')).includes(myName);
+      };
+      result = { rows: result.rows.filter(isMine) };
     }
   }
   // 최근(2024~) 급여기초 가져오기의 '실제 신규 등록 수'(마이그레이션 실행 시 기록된 값)
