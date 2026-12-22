@@ -175,6 +175,13 @@ const Dashboard = ({ role, currentUser, onNav }) => {
     const urgentCount = dueSoon.filter(p => p.days <= 7).length;
     // 지원부서·임원·열람 계정은 이행사항 담당이 아니므로 '마감 임박' 문구를 띄우지 않음(소유자 요청)
     if (isSupportRole) return { label: "안전보건 플랫폼", emph: currentUser?.name ? `${currentUser.name}님, 환영합니다` : "안전보건 플랫폼" };
+    // 마감 임박이 0건이면 숫자 문구를 띄우지 않음(소유자 요청)
+    if (!urgentCount) {
+      const label = isAdmin ? "전사 안전보건 통합 대시보드"
+        : isManager ? "본부 안전보건 현황"
+        : isSiteAgent ? "내 사업장 안전보건 현황" : "안전보건 플랫폼";
+      return { label, emph: currentUser?.name ? `${currentUser.name}님, 환영합니다` : "안전보건 플랫폼" };
+    }
     if (isAdmin) return { label: "전사 안전보건 통합 대시보드", emph: `${urgentCount}건의 이행사항 마감 임박` };
     if (isManager) return { label: "본부 안전보건 현황", emph: `${urgentCount}건의 이행사항 마감 임박` };
     if (isStaff) return { label: "내 담당 안전보건 업무", emph: `${urgentCount}건의 이행사항 마감 임박` };
@@ -260,7 +267,8 @@ const Dashboard = ({ role, currentUser, onNav }) => {
           </p>
         </div>
         <div className="dash-hero-stats">
-          {!isSupportRole && <Stat
+          {/* 마감 임박이 0건이면 숫자 타일도 띄우지 않음 */}
+          {!isSupportRole && dueSoon.filter(p => p.days <= 7).length > 0 && <Stat
             label={isAdmin ? "이번 주 마감" : "마감 임박"}
             value={dueSoon.filter(p => p.days <= 7).length} sub="건"
             tone="urgent"
