@@ -4247,6 +4247,7 @@ const riskSave = (key, data) => {
   const json = JSON.stringify(data);
   try { localStorage.setItem(key, json); } catch(e) {}
   riskPushServer(key, json);
+  try { window.dispatchEvent(new CustomEvent("wv-risk-changed", { detail: key })); } catch (e) {}
 };
 const riskLoad = (key) => {
   try { const d = localStorage.getItem(key); return d ? JSON.parse(d) : null; } catch { return null; }
@@ -4256,6 +4257,7 @@ const riskRemove = (key) => {
   if (RISK_OWNER && isSyncedRiskKey(key)) {
     try { fetch("/api/risk-store", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: RISK_OWNER, key }) }).catch(() => {}); } catch (e) {}
   }
+  try { window.dispatchEvent(new CustomEvent("wv-risk-changed", { detail: key })); } catch (e) {}
 };
 // 서버 저장 결과를 확인하는 버전(사진 등 용량 큰 저장의 성공/실패 판별용)
 const riskPushServerChecked = async (key, value) => {
@@ -4327,27 +4329,41 @@ window.__hydrateRiskStore = async (userId) => {
       });
       merged["wv_risk_evalList"] = JSON.stringify([...map.values()]);
     }
-    // 로컬 재구성 (동기화 키만 서버 기준으로 교체, 프리퍼런스·현재선택은 보존)
-    const toRemove = [];
-    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (isSyncedRiskKey(k)) toRemove.push(k); }
-    toRemove.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
-    Object.keys(merged).forEach(k => { if (isSyncedRiskKey(k)) { try { localStorage.setItem(k, merged[k]); } catch (e) {} } });
-    // 승격(이관): 레거시에만 있던 키 + 합쳐진 evalList를 공유 저장소로 올림
-    const sharedKeys = new Set(sharedItems.map(it => it.k));
-    Object.keys(merged).forEach(k => {
+    // ⚠️ 자료 유실 방지(안전장치): 로컬을 '지우고 서버로 교체'하지 않는다.
+    //    서버(merged)와 로컬을 합쳐, 어느 한쪽에만 있어도 보존한다.
+    //    - evalList: evalId 합집합(양쪽 모두 보존, 중복은 필드 병합)
+    //    - 그 외 단계/표: 저장시각(_savedAt)이 더 최신인 쪽 우선, 판단 불가면 서버 우선
+    //    로컬에만 있는 자료는 서버로 올려 다른 기기에서도 보이게 한다.
+    const savedAtOf = (v) => { try { const o = JSON.parse(v); return (o && o._savedAt) ? (Date.parse(o._savedAt) || 0) : 0; } catch { return 0; } };
+    const localMap = {};
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (isSyncedRiskKey(k)) { try { localMap[k] = localStorage.getItem(k); } catch (e) {} } }
+    const finalMap = {};
+    new Set([...Object.keys(merged), ...Object.keys(localMap)]).forEach(k => {
       if (!isSyncedRiskKey(k)) return;
-      if (!sharedKeys.has(k) || (k === "wv_risk_evalList" && legacyList)) riskPushServer(k, merged[k]);
+      const sv = merged[k], lv = localMap[k];
+      if (sv == null) { finalMap[k] = lv; return; }
+      if (lv == null) { finalMap[k] = sv; return; }
+      if (k === "wv_risk_evalList") {
+        const m = new Map();
+        [...parseList(lv), ...parseList(sv)].forEach(e => { if (e && e.evalId) m.set(e.evalId, { ...(m.get(e.evalId) || {}), ...e }); });
+        finalMap[k] = JSON.stringify([...m.values()]);
+      } else {
+        finalMap[k] = (savedAtOf(lv) > savedAtOf(sv)) ? lv : sv;
+      }
     });
-    // 레거시 데이터는 공유로 이관 후 삭제 (재로그인 때 재병합되어 '삭제된 평가가 되살아나는' 문제 방지)
+    // 로컬에 기록(절대 삭제하지 않음) + 서버와 값이 다른 것만 업로드(로컬 전용 자료 보존)
+    const sharedKeys = new Set(sharedItems.map(it => it.k));
+    Object.keys(finalMap).forEach(k => {
+      try { localStorage.setItem(k, finalMap[k]); } catch (e) {}
+      if (!sharedKeys.has(k) || finalMap[k] !== merged[k]) riskPushServer(k, finalMap[k]);
+    });
+    // 레거시 데이터는 공유로 이관 후 삭제(공유에 이미 합쳐 보존됨)
     if (legacyItems.length > 0 && legacyOwner && legacyOwner !== RISK_SHARED_OWNER) {
       legacyItems.forEach(it => {
         try { fetch("/api/risk-store", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: legacyOwner, key: it.k }) }).catch(() => {}); } catch (e) {}
       });
     }
-    // 공유·레거시 모두 비었으면 현재 로컬 데이터를 공유로 초기 업로드
-    if (sharedItems.length === 0 && legacyItems.length === 0) {
-      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (isSyncedRiskKey(k)) riskPushServer(k, localStorage.getItem(k)); }
-    }
+    try { window.dispatchEvent(new Event("wv-risk-changed")); } catch (e) {}
     return true;
   } catch (e) { return false; }
 };
@@ -4848,6 +4864,13 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   }, [accessibleCompanies, isCrossHQ, selectedCompany]);
 
   const refreshList = () => setEvalList(getEvalList());
+  // 0건 버그 방지: 저장/삭제/동기화 신호나 화면 복귀(focus) 때 목록을 다시 읽어 최신 상태 유지
+  React.useEffect(() => {
+    const h = () => refreshList();
+    window.addEventListener("wv-risk-changed", h);
+    window.addEventListener("focus", h);
+    return () => { window.removeEventListener("wv-risk-changed", h); window.removeEventListener("focus", h); };
+  }, []);
 
   // ── 최초평가 자동생성(한시, 2027-01-31까지) ──
   const canTpl = ["admin", "ceo", "hs_chief", "safety"].includes(currentUser?.role);
