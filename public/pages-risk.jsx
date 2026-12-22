@@ -6301,10 +6301,10 @@ const RiskSiteView = ({ onNav, currentUser }) => {
 const PHOTO_SHEET_CSS = `
   .mtgphoto-drop { border: 2px dashed #cbd5e1; border-radius: 12px; padding: 24px; text-align: center; color: #94a3b8; cursor: pointer; transition: all .15s; background: #f8fafc; }
   .mtgphoto-drop.drag-over { border-color: #3b82f6; background: #eff6ff; color: #1e40af; }
-  .mtgphoto-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 16px; }
+  .mtgphoto-grid { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 16px; }
   .mtgphoto-item { border: 1px solid #333; border-radius: 6px; overflow: hidden; background: #fff; display: flex; flex-direction: column; }
   .mtgphoto-item .img-wrap { background: #f5f5f5; display: flex; align-items: center; justify-content: center; min-height: 180px; position: relative; }
-  .mtgphoto-item img { max-width: 100%; max-height: 240px; object-fit: contain; display: block; }
+  .mtgphoto-item img { max-width: 100%; max-height: 360px; object-fit: contain; display: block; }
   .mtgphoto-item .caption-area { border-top: 1px solid #333; padding: 6px 10px; background: #fafafa; display: flex; align-items: center; gap: 6px; min-height: 20px; }
   .mtgphoto-item .caption-area input { flex: 1; border: none; background: transparent; outline: none; font-size: 12px; padding: 2px 0; font-family: inherit; }
   /* 출력(미리보기·인쇄) 사진대지: 한 페이지에 크게 2장 (1열 × 2행) */
