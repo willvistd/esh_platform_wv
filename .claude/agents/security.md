@@ -21,7 +21,7 @@ tools: Read, Grep, Glob, Bash
 - `password`, `passwd`, `pw`, `$2a$`, `$2b$` (암호 해시 모양) — **S1**
 - `phone`, `휴대폰`, `연락처`, `010-` — **S2** (노동부·공단 같은 기관 대표번호는 개인정보가 아니라 괜찮다)
 - `apiKey`, `API_KEY`, `token`, `secret`, `Bearer `, `DATABASE_URL` — **S5**
-- `gpgus8`, `@gmail.com` — **S3**
+- `@gmail.com`, `@naver.com`, `@daum.net` 등 **개인 메일 주소** — **S3** (회사 메일 `@willvil.co.kr` 는 업무용이라 괜찮다. 소유자 개인 메일은 CLAUDE.md 에 적힌 주소이며, 이 파일에는 그 값을 적지 않는다)
 - 실명과 연락처가 함께 든 표·엑셀 — **S4**
 
 ## 권한 구멍 검사 (새로 만들거나 고친 API 전부)

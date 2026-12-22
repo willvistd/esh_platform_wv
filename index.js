@@ -863,86 +863,14 @@ async function initDB() {
     console.log('[DB] 본부(HQ) 시드 6건 입력 완료');
   }
 
-  // ── 본부 명칭 표준화(매 부팅·멱등) — FM·HR·CRM·공항을 '윌앤비전 ○○사업본부' 하나로 통일 ──
-  //   · 짧은 이름(plain) 또는 중복 캐논 본부를 '윌앤비전 ○○사업본부' 한 행으로 병합
-  //     (붙어있던 사업장·계정 hqId 이전 후 중복 삭제, 없으면 개명)
-  //   · 캐논 본부가 아예 없으면 생성(= 산재 '목록 외' 표시 방지, 드롭다운에 항상 노출)
-  //   · 재해 데이터(accidents.hqName)의 짧은 이름도 캐논으로 통일
-  //   · 지사(부산/대구/광주/대전)·KBCI·동부캐리어 등은 별도 조직이므로 건드리지 않음
-  //   마커 없이 매번 실행하되 모두 멱등(정리 완료 후엔 no-op).
-  try {
-    const canonMap = [
-      ['공항사업본부', '윌앤비전 공항사업본부'],
-      ['FM사업본부',   '윌앤비전 FM사업본부'],
-      ['HR사업본부',   '윌앤비전 HR사업본부'],
-      ['CRM사업본부',  '윌앤비전 CRM사업본부'],
-      ['IT사업본부',   '윌앤비전 IT사업본부'],
-    ];
-    for (const [plain, canon] of canonMap) {
-      const rows = (await pool.query('SELECT id, name FROM hq WHERE name = ANY($1::text[]) ORDER BY id', [[plain, canon]])).rows;
-      const canons = rows.filter(r => r.name === canon);
-      const plains = rows.filter(r => r.name === plain);
-      let target = canons[0] || null;
-      let dups = [];
-      if (target) {
-        dups = [...canons.slice(1), ...plains];          // 중복 캐논 + 모든 plain
-      } else if (plains.length) {
-        target = plains[0];                               // 캐논이 없으면 plain 하나를 개명
-        await pool.query('UPDATE hq SET name = $1 WHERE id = $2', [canon, target.id]);
-        dups = plains.slice(1);
-      } else {
-        // 캐논도 plain도 없음 → 캐논 본부 신규 생성(드롭다운/산재 표시용)
-        const ins = await pool.query(
-          'INSERT INTO hq (name, "ownerDept", "sortOrder", status, "createdAt") VALUES ($1, $1, 50, \'active\', NOW()::TEXT) RETURNING id', [canon]
-        );
-        target = { id: ins.rows[0].id };
-      }
-      if (target && dups.length) {
-        const ids = dups.map(r => r.id);
-        await pool.query('UPDATE sites SET "hqId" = $1 WHERE "hqId" = ANY($2::int[])', [target.id, ids]);
-        await pool.query('UPDATE users SET "hqId" = $1 WHERE "hqId" = ANY($2::int[])', [target.id, ids]);
-        await pool.query('DELETE FROM hq WHERE id = ANY($1::int[])', [ids]);
-        console.log(`[DB] 본부 표준화: ${canon} — 중복 ${ids.length}개 병합`);
-      }
-      // 재해 데이터 본부명도 캐논으로 통일(멱등)
-      await pool.query('UPDATE accidents SET "hqName" = $1 WHERE "hqName" = $2', [canon, plain]);
-    }
-  } catch (e) {
-    console.error('본부 명칭 표준화 실패:', e);
-  }
-
-  // ── 지사 → 사업본부 병합(매 부팅·멱등) — '○○지사'를 '윌앤비전 ○○사업본부'로 통일하고 지사 제거 ──
-  //   (예: 대전지사 == 윌앤비전 대전사업본부 → 하나로 합침. 부산/대구/광주/대전 등 모든 '지사')
-  try {
-    const regionOf = (nm) => String(nm || '').replace(/^윌앤비전\s*/, '').replace(/지사$/, '').trim(); // '대전지사'→'대전'
-    const branchRows = (await pool.query("SELECT id, name FROM hq WHERE name LIKE '%지사%'")).rows;
-    const accBranch = (await pool.query("SELECT DISTINCT \"hqName\" FROM accidents WHERE \"hqName\" LIKE '%지사%'")).rows.map(r => r.hqName);
-    const regions = new Set();
-    branchRows.forEach(r => { const rg = regionOf(r.name); if (rg) regions.add(rg); });
-    accBranch.forEach(nm => { const rg = regionOf(nm); if (rg) regions.add(rg); });
-    for (const region of regions) {
-      const canon = `윌앤비전 ${region}사업본부`;
-      // 대상 사업본부 행 확보(없으면 '○○사업본부' 개명, 그래도 없으면 생성)
-      let target = (await pool.query('SELECT id FROM hq WHERE name = $1', [canon])).rows[0];
-      if (!target) {
-        const plain = `${region}사업본부`;
-        const pr = (await pool.query('SELECT id FROM hq WHERE name = $1', [plain])).rows[0];
-        if (pr) { await pool.query('UPDATE hq SET name = $1 WHERE id = $2', [canon, pr.id]); target = pr; }
-        else { target = (await pool.query('INSERT INTO hq (name, "ownerDept", "sortOrder", status, "createdAt") VALUES ($1, $1, 60, \'active\', NOW()::TEXT) RETURNING id', [canon])).rows[0]; }
-      }
-      const branchNames = [`${region}지사`, `윌앤비전 ${region}지사`];
-      const brIds = (await pool.query('SELECT id FROM hq WHERE name = ANY($1::text[])', [branchNames])).rows.map(r => r.id).filter(id => id !== target.id);
-      if (brIds.length) {
-        await pool.query('UPDATE sites SET "hqId" = $1 WHERE "hqId" = ANY($2::int[])', [target.id, brIds]);
-        await pool.query('UPDATE users SET "hqId" = $1 WHERE "hqId" = ANY($2::int[])', [target.id, brIds]);
-        await pool.query('DELETE FROM hq WHERE id = ANY($1::int[])', [brIds]);
-        console.log(`[DB] 지사 병합: ${region}지사 → ${canon} (${brIds.length}개)`);
-      }
-      await pool.query('UPDATE accidents SET "hqName" = $1 WHERE "hqName" = ANY($2::text[])', [canon, branchNames]);
-    }
-  } catch (e) {
-    console.error('지사 병합 실패:', e);
-  }
+  // ── 본부 명칭 표준화 · 지사 병합 (2026-12-22 삭제) ──
+  //   예전에 이 자리에 두 블록이 있었고, 마커 없이 매 부팅 실행됐다.
+  //     (1) 캐논 본부('윌앤비전 ○○사업본부')가 없으면 다시 만듦 → 소유자가 지운 본부(IT사업본부 등)가 되살아남
+  //     (2) 이름에 '지사'가 든 본부를 찾아 사업장·계정을 옮기고 그 본부를 DELETE → 새로 만든 지사가 사라짐
+  //   정리 작업 자체는 지난 배포들에서 이미 끝났고, 계속 두면 소유자가 화면에서 바꾼 본부를 매번 되돌리므로
+  //   코드를 통째로 삭제했다(예전 코드는 git 이력에 남아 있음).
+  //   ⚠ initDB 안에서 UPDATE·DELETE 로 데이터를 되돌리는 코드는 반드시 1회 실행 마커로 감쌀 것.
+  //     '멱등이라 괜찮다'는 틀렸다. 소유자가 화면에서 바꾼 것을 되돌리는 것도 멱등이기 때문이다.
 
   // ── IT본부 계정 바로잡기(1회) — 부서에 'IT'가 든 계정이 공항본부로 잘못 들어간 것을 IT본부로 이동 ──
   //   (일괄 등록 추정 로직은 이미 IT→IT본부로 넣지만, 예전에 등록돼 공항본부로 남은 계정을 교정)
@@ -1172,36 +1100,10 @@ async function initDB() {
     }
   } catch (e) { console.error('서웅 임원 지정 실패:', e); }
 
-  // ── 본부 드롭다운 정렬 정돈(매 부팅·멱등) ──
-  //   · '윌앤비전 ○○사업본부'는 모두 위쪽에 함께 묶이도록, 물류는 광주 바로 아래로.
-  //   · 그 외 조직(KBCI·동부캐리어·윌비모터스·위드윌 등)은 아래쪽에 가나다 순.
-  //   UPDATE만 하므로 정돈 완료 후엔 사실상 no-op.
-  try {
-    // 본부 표시 순서(소유자 지정): CRM→HR→FM→공항→부산→대구→대전→광주→물류 → KBCI→동부캐리어→윌비모터스→위드윌
-    const hqOrder = [
-      '윌앤비전 CRM사업본부',
-      '윌앤비전 HR사업본부',
-      '윌앤비전 FM사업본부',
-      '윌앤비전 공항사업본부',
-      '윌앤비전 IT사업본부',
-      '윌앤비전 부산사업본부',
-      '윌앤비전 대구사업본부',
-      '윌앤비전 대전사업본부',
-      '윌앤비전 광주사업본부',
-      '윌앤비전 물류사업본부',
-      'KBCI',
-      '동부캐리어',
-      '윌비모터스',
-      '위드윌',
-    ];
-    const allHq = (await pool.query('SELECT id, name FROM hq')).rows;
-    const idxOf = (nm) => { const i = hqOrder.indexOf(nm); return i < 0 ? 999 : i; };
-    allHq.sort((a, b) => idxOf(a.name) - idxOf(b.name) || String(a.name).localeCompare(String(b.name), 'ko'));
-    let so = 10;
-    for (const r of allHq) { await pool.query('UPDATE hq SET "sortOrder" = $1 WHERE id = $2', [so++, r.id]); }
-  } catch (e) {
-    console.error('본부 정렬 정돈 실패:', e);
-  }
+  // ── 본부 드롭다운 정렬 정돈 (2026-12-22 삭제) ──
+  //   예전에 이 자리에서 모든 본부의 "sortOrder" 를 코드에 박힌 순서로 매 부팅 덮어썼다.
+  //   그래서 소유자가 본부 편집 창에서 '표시 순서'를 바꿔도 다음 배포 때 되돌아갔고,
+  //   새로 만든 본부는 목록에 없어 맨 아래로 밀렸다. 순서는 화면에서 정하는 것이 맞으므로 삭제했다.
 
   // ── 사업장 담당자 정리(1회) ──
   // 예전엔 담당자 칸에 본부명·팀 공용계정명·사업장명(현장계정명)이 그대로 박혀 목록에서 중복 표시됐음.
