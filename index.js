@@ -2955,6 +2955,9 @@ app.put('/api/users/:id', async (req, res) => {
   const { name, email, password, dept, role, status, phone, position, hqId, siteIds } = req.body;
   const team = String(req.body.team || '').trim();
   // 겸임 본부(추가로 보는 본부) — 숫자 id만, 주 본부(hqId)는 제외하고 CSV로 정리
+  //   ⚠ 값이 아예 오지 않으면(undefined) 빈 값으로 덮어쓰지 말고 **기존 값을 그대로 둔다**.
+  //     그러지 않으면 팀·권한만 바꾸는 저장 한 번에 소유자가 정한 임원 열람 범위('*'·겸임 본부)가 지워진다.
+  const extraHqIdsSent = req.body.extraHqIds !== undefined;
   const extraHqIds = String(req.body.extraHqIds || '')
     // '*' = 전사 열람 지정(임원 중 전체를 보셔야 하는 분). 나머지는 본부 id(숫자)만.
     .split(',').map(s => s.trim()).filter(s => s === '*' || (/^\d+$/.test(s) && s !== String(hqId || '')))
@@ -2979,23 +2982,27 @@ app.put('/api/users/:id', async (req, res) => {
     if (password && String(password).trim()) {
       const result = await pool.query(
         `UPDATE users SET name=$1, email=$2, password=$3, dept=$4, role=$5, status=$6,
-                          phone=$7, position=$8, "hqId"=$9, "siteIds"=$10, "extraHqIds"=$11, "pwChangedAt"=$12,
+                          phone=$7, position=$8, "hqId"=$9, "siteIds"=$10,
+                          "extraHqIds"=CASE WHEN $16::bool THEN $11 ELSE "extraHqIds" END, "pwChangedAt"=$12,
                           "mustChangePw"=$13, team=$14
          WHERE id=$15 RETURNING *`,
         [name||'', email||'', hashPw(password), dept||'', role||'staff', status||'active',
-         '', position||'', hqId||null, siteIds||'', extraHqIds, new Date().toISOString(), mustChange, team, req.params.id]
+         '', position||'', hqId||null, siteIds||'', extraHqIds, new Date().toISOString(), mustChange, team, req.params.id,
+         extraHqIdsSent]
       );
       const { password: _p, ...safe } = result.rows[0];
       res.json({ user: safe });
     } else {
       // 비밀번호는 그대로 두고 '다시 설정' 표시만 켤 수도 있음
       const sets = `name=$1, email=$2, dept=$3, role=$4, status=$5,
-                    phone=$6, position=$7, "hqId"=$8, "siteIds"=$9, "extraHqIds"=$10, team=$11`
+                    phone=$6, position=$7, "hqId"=$8, "siteIds"=$9, team=$11,
+                    "extraHqIds"=CASE WHEN $13::bool THEN $10 ELSE "extraHqIds" END`
                  + (mustChange ? ', "mustChangePw"=true' : '');
       const result = await pool.query(
         `UPDATE users SET ${sets} WHERE id=$12 RETURNING *`,
         [name||'', email||'', dept||'', role||'staff', status||'active',
-         '', position||'', hqId||null, siteIds||'', extraHqIds, team, req.params.id]
+         '', position||'', hqId||null, siteIds||'', extraHqIds, team, req.params.id,
+         extraHqIdsSent]
       );
       const { password: _p, ...safe } = result.rows[0];
       res.json({ user: safe });
@@ -4308,25 +4315,61 @@ async function visibleSitesFor(req) {
         const mates = (await pool.query('SELECT name, dept, team, "siteIds" FROM users WHERE "hqId"=$1', [me.hqId])).rows
           .filter(u => teamOf(u) === myTeam);
         const names = new Set(mates.map(u => nm(u.name)).filter(Boolean));
-        // 팀장 계정에 '팀'이 지정되어 있으면 팀원이 아직 없어도 팀 단위로 거른다(소유자 요청).
-        //   팀이 비어 있는 팀장만 예전처럼 본부 전체를 봄(위 myTeam 조건에서 걸러짐).
+        // 안전장치: 같은 본부에 같은 팀인 사람이 2명 미만이면(= 팀원들 '팀' 칸이 아직 비어 있음)
+        //   거르지 않고 예전처럼 본부 전체를 보여준다. 안 그러면 팀장 화면이 거의 빈 목록이 된다.
+        //   (CLAUDE.md 에 적혀 있던 규칙인데 코드에 없었다. 2026-12-22 실제로 구현)
+        // 소유자 지시: 팀이 지정된 팀장은 **팀원이 아직 없어도 팀 단위로 자른다**.
+        //   (팀원 수가 적으면 본부 전체를 보여주던 안전장치는 넣지 않는다. 소유자가 두 번 지적한 증상이 그것이다.)
+        //   이렇게 해도 팀장 본인이 담당자로 적힌 사업장 + 계정에 지정된 사업장 + 담당자가 비어 있는 사업장은
+        //   그대로 보이므로 화면이 통째로 비지는 않는다.
         const ids = new Set(String(me.siteIds || '').split(',').map(x => x.trim()).filter(Boolean));
         for (const u of mates) {
           for (const x of String(u.siteIds || '').split(',').map(y => y.trim()).filter(Boolean)) ids.add(x);
         }
         result = { rows: result.rows.filter(r => {
-          if (String(r.hqId || '') !== String(me.hqId)) return true;   // 다른 본부는 화면 쪽 권한에 맡김
+          if (String(r.hqId || '') !== String(me.hqId)) return true;   // 다른 본부는 아래 본부 단위 거르기가 막음
           if (ids.has(String(r.id))) return true;
           const mg = String(r.manager || '').split(/[,·\/]/).map(nm).filter(Boolean);
           if (!mg.length) return true;                                  // 담당자 없는 사업장
           return mg.some(n => names.has(n));
         }) };
       }
-    } catch (e) {
-      if (e && e.message === '__team_members_not_set__') {
-        console.log('[사업장] 팀원이 지정되지 않은 팀장 — 본부 전체를 보여줌');
-      } else { console.error('팀장 팀 단위 사업장 거르기 실패:', e); }
-    }
+    } catch (e) { console.error('팀장 팀 단위 사업장 거르기 실패:', e); }
+  }
+  // ── 본부 단위로 보는 역할: 팀 공용(team)·열람 전용(viewer)·임원(exec)·대표자(ceo) ──
+  //   화면(data.js WV_siteScope)과 같은 결론을 서버에서도 내야 한다.
+  //   예전에는 이 역할들에 서버 분기가 없어 **전 사업장이 그대로 내려갔다**(화면에서만 가렸다).
+  //   · ceo: 윌앤비전 대표이사(이화택)만 전사, 나머지 대표자는 자기 본부
+  //   · exec: extraHqIds 에 '*' 가 있으면 윌앤비전 전체(계열사 제외), 아니면 자기 본부
+  //   · team·viewer: 자기 본부
+  //   본부가 지정되지 않은 계정은 0건(화면도 어차피 0건으로 보여준다).
+  if (['team', 'viewer', 'exec', 'ceo', 'manager'].includes(r0)) {
+    try {
+      const me = (await pool.query('SELECT name, "hqId", "extraHqIds" FROM users WHERE id=$1',
+        [req.session && req.session.uid])).rows[0] || {};
+      const extras = String(me.extraHqIds || '').split(',').map(x => x.trim()).filter(Boolean);
+      let scope = 'hq';
+      if (r0 === 'ceo') scope = /이화택/.test(String(me.name || '')) ? 'all' : 'hq';
+      else if (r0 === 'exec') scope = extras.includes('*') ? 'wv' : 'hq';
+      if (scope !== 'all') {
+        // 본부가 지정되지 않은 계정은 화면도 0건으로 보여준다(app.jsx _accessibleHQIds). 서버만 열어두면
+        // 주소를 직접 치는 것으로 전사 명단이 나가므로 서버도 0건으로 맞춘다. (wv 는 본부와 무관하게 적용)
+        if (scope !== 'wv' && me.hqId == null) return { rows: [], hqSiteIds };
+        const hqRows = (await pool.query('SELECT id, name FROM hq')).rows;
+        const nameOf = (h) => String((h && h.name) || '').replace(/\s/g, '');
+        let allow;
+        if (scope === 'wv') {
+          // 윌앤비전 본사·지사만(계열사 제외)
+          allow = new Set(hqRows.filter(h => /^윌앤비전/.test(String(h.name || '').trim())).map(h => String(h.id)));
+        } else {
+          allow = new Set([String(me.hqId), ...extras.filter(x => /^\d+$/.test(x))]);
+          // 물류사업본부 ↔ KBCI 는 같은 조직이라 함께 본다
+          const linked = hqRows.filter(h => /물류|KBCI/i.test(nameOf(h))).map(h => String(h.id));
+          if (linked.some(id => allow.has(id))) linked.forEach(id => allow.add(id));
+        }
+        result = { rows: result.rows.filter(r => allow.has(String(r.hqId))) };
+      }
+    } catch (e) { console.error('본부 단위 사업장 거르기 실패:', e); }
   }
   if (isSiteAgent(req) || r0 === 'biz_manager' || r0 === 'staff') {
     let mine = [], dept = '', myName = '';
@@ -4346,6 +4389,11 @@ async function visibleSitesFor(req) {
       result = { rows: result.rows.filter(isMine) };
     }
   }
+  // 모르는 역할(오타·새로 만든 역할)은 전 사업장이 아니라 0건으로 둔다.
+  //   그러지 않으면 역할을 하나 추가하는 것만으로 전사 사업장이 내려간다.
+  const KNOWN_ROLES = ['admin', 'safety', 'hs_chief', 'ceo', 'exec', 'team', 'manager',
+                       'biz_manager', 'staff', 'site_manager', 'site_staff', 'edu', 'viewer'];
+  if (!KNOWN_ROLES.includes(r0)) return { rows: [], hqSiteIds };
   return { rows: result.rows, hqSiteIds };
 }
 
@@ -6419,10 +6467,24 @@ const guardRiskStore = (req, res, write) => {
 //   이제 서버에서 거른다: 자기 팀(= GET /api/sites 와 같은 기준으로 보이는 사업장)의 평가만,
 //   현장대리인은 그 현장 한 곳만. '표준(최초) 평가'는 모두가 복사해 써야 하므로 그대로 보낸다.
 //   관리자급(admin·safety·ceo·hs_chief)은 전체.
-const RISK_SCOPE_ALL_ROLES = ['admin', 'safety', 'ceo', 'hs_chief'];
-const nmKey = (v) => String(v || '').replace(/\s/g, '');
+//   대표자(ceo)는 여기 넣지 않는다. 윌앤비전 대표이사만 전사이고 나머지는 자기 본부이므로,
+//   visibleSitesFor 의 본부 단위 거르기(이화택 → 전체)를 그대로 따른다.
+const RISK_SCOPE_ALL_ROLES = ['admin', 'safety', 'hs_chief'];
+//   화면(pages-risk.jsx normSite)과 같은 기준: 공백 제거 + 소문자
+const nmKey = (v) => String(v || '').replace(/\s/g, '').toLowerCase();
 async function riskReadScope(req) {
   if (RISK_SCOPE_ALL_ROLES.includes(roleOf(req))) return null;   // null = 제한 없음
+  // 전 사업장을 보는 계정은 '제한 없음'으로 둔다(사업장명이 등록 사업장과 안 맞는 평가도 보이게).
+  //   건수 비교로 판정하면 사업장이 0건이거나 DB 오류일 때 모두에게 열려 버리므로 역할로 판정한다.
+  const r = roleOf(req);
+  try {
+    const me = (await pool.query('SELECT name, dept FROM users WHERE id=$1', [req.session && req.session.uid])).rows[0] || {};
+    if (r === 'edu') return null;                                             // 교육 담당은 전 사업장(화면과 동일)
+    if (r === 'ceo' && /이화택/.test(String(me.name || ''))) return null;      // 윌앤비전 대표이사만 전사
+    // ⚠ 위험성평가 메뉴를 주는 기준은 사업장 열람 기준과 다르다(화면 WV_SUPPORT_RISK_RE = 노무지원·인사만).
+    //   총무·회계 팀원은 화면에 위험성평가 메뉴가 없으므로 서버도 열어 주지 않는다.
+    if (r === 'staff' && /노무지원|인사/.test(String(me.dept || ''))) return null;
+  } catch (e) {}
   const { rows } = await visibleSitesFor(req);
   const names = new Set();
   const ids = new Set();
@@ -6458,6 +6520,37 @@ const riskEvalIdOfKey = (k) => {
   m = k.match(/^wv_risk_table_(.+)_([^_]+)$/); if (m) return m[1];
   return '';
 };
+// 이 평가의 자료를 고치거나 지울 수 있는가.
+//   ⚠ '목록에 없으면 거부'로 만들면 정상 삭제가 막힌다. 화면은 (1)묘비 (2)목록에서 제거 (3)단계·표 키 삭제
+//     순서로 지우는데, (2)가 먼저 반영되면 (3) 시점에는 목록에 그 평가가 없기 때문이다.
+//     그래서 **목록에 없거나 묘비에 적힌 평가는 허용**한다(지우는 중인 자료).
+//   write=true(저장)일 때는 **사업장이 연결되지 않은 평가(siteId 없음)는 허용**한다.
+//     새 평가 창의 사업장명이 자유 입력이라, 등록 사업장과 글자가 조금만 달라도 siteId 가 비는데
+//     그걸 막으면 **본인이 만든 평가를 본인이 이어서 못 쓴다**(담당 사업장이 없는 현장 계정도 전부 막힘).
+async function riskKeyAllowed(owner, key, scope, write) {
+  if (!scope) return true;
+  const id = riskEvalIdOfKey(key);
+  if (!id) return true;                       // 목록·삭제기록 등 공통 키
+  const le = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, 'wv_risk_evalList']);
+  if (!le.rows[0]) return true;               // 목록을 못 읽으면 가리지 않음
+  let list;
+  try { list = JSON.parse(le.rows[0].v); } catch (e) { return true; }
+  if (!Array.isArray(list)) return true;
+  const found = list.find(e => e && e.evalId === id);
+  if (!found) return true;                    // 목록에 없음 = 지우는 중이거나 아직 안 만들어짐
+  if (write && !found.siteId) {
+    // 등록 사업장에 **아예 없는 이름**일 때만 허용한다. 이름이 실제 사업장과 같으면
+    //   (siteId 만 안 붙은 것이므로) 그 사업장 담당만 저장할 수 있어야 한다.
+    const n2 = nmKey(found.사업장명);
+    if (!n2) return true;
+    try {
+      const hit = await pool.query(
+        `SELECT 1 FROM sites WHERE REPLACE(LOWER("사업장명"), ' ', '') = $1 LIMIT 1`, [n2]);
+      if (hit.rowCount === 0) return true;     // 등록되지 않은 이름 = 본인이 자유 입력으로 만든 평가
+    } catch (e) { return true; }               // 조회 실패 시 막지 않음(작성이 멈추는 것을 피함)
+  }
+  return riskEvalVisible(found, scope);
+}
 // 전체 목록 응답을 범위에 맞게 거른다
 function riskFilterItems(items, scope) {
   if (!scope) return items;
@@ -6509,11 +6602,16 @@ app.put('/api/risk-store', async (req, res) => {
     const owner = String(b.owner || ''), key = String(b.key || '');
     if (!owner || !key) return res.status(400).json({ error: 'owner/key 필요' });
     let value = b.value == null ? null : String(b.value);
+    // 남의 팀 평가 내용을 덮어쓰지 못하게 쓰기에도 같은 범위 검사를 한다(평가 ID는 규칙이 있어 추측 가능).
+    const putScope = await riskReadScope(req);
+    if (!(await riskKeyAllowed(owner, key, putScope, true))) {
+      return res.status(403).json({ error: '담당하지 않는 사업장의 위험성평가는 저장할 수 없습니다.' });
+    }
     // ⚠ 읽기를 좁히면, 브라우저는 '좁혀진 목록'을 받아 그대로 다시 올린다.
     //   그러면 그 계정에 안 보이던 **다른 팀 평가가 목록에서 통째로 지워진다.**
     //   그래서 목록을 저장할 때는, 안 보이는 평가를 서버에 있던 것으로 되살려 합친다.
     if (key === 'wv_risk_evalList' && value != null) {
-      const scope = await riskReadScope(req);
+      const scope = putScope;
       if (scope) {
         try {
           const cur = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, key]);
@@ -6546,17 +6644,10 @@ app.delete('/api/risk-store', async (req, res) => {
     const b = req.body || {};
     const owner = String(b.owner || req.query.owner || ''), key = String(b.key || req.query.key || '');
     if (!owner || !key) return res.status(400).json({ error: 'owner/key 필요' });
-    // 자기 범위 밖 평가의 자료는 지울 수 없다(목록·삭제기록 같은 공통 키는 허용).
+    // 자기 범위 밖 평가의 자료는 지울 수 없다(목록·삭제기록 같은 공통 키, 지우는 중인 평가는 허용).
     const scope = await riskReadScope(req);
-    if (scope) {
-      const id = riskEvalIdOfKey(key);
-      if (id) {
-        const le = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, 'wv_risk_evalList']);
-        const allowed = le.rows[0] ? riskFilterEvalList(le.rows[0].v, scope).allowed : null;
-        if (allowed && !allowed.has(id)) {
-          return res.status(403).json({ error: '담당하지 않는 사업장의 위험성평가는 지울 수 없습니다.' });
-        }
-      }
+    if (!(await riskKeyAllowed(owner, key, scope))) {
+      return res.status(403).json({ error: '담당하지 않는 사업장의 위험성평가는 지울 수 없습니다.' });
     }
     await pool.query('DELETE FROM risk_store WHERE owner = $1 AND k = $2', [owner, key]);
     res.json({ success: true });

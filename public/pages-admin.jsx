@@ -2305,6 +2305,8 @@ const ManageUsersView = ({ currentUser }) => {
   const markDirty = (id) => setDirty(d => ({ ...d, [id]: true }));
   const setRole = (id, role) => { setUsers(us => us.map(u => u.id === id ? { ...u, role } : u)); markDirty(id); };
   const setStatus = (id, status) => { setUsers(us => us.map(u => u.id === id ? { ...u, status } : u)); markDirty(id); };
+  // 팀 칸: 목록에서 바로 고치고 「변경사항 저장」으로 한꺼번에 올린다(한 명씩 편집 창을 열지 않아도 됨)
+  const setTeam = (id, team) => { setUsers(us => us.map(u => u.id === id ? { ...u, team } : u)); markDirty(id); };
   const dirtyIds = Object.keys(dirty);
   const saveAll = async () => {
     setSavingAll(true);
@@ -2316,6 +2318,9 @@ const ManageUsersView = ({ currentUser }) => {
         const r = await window.WV_API.updateUser(u.id, {
           name: u.name, email: u.email, dept: u.dept, team: u.team || "", role: u.role, status: u.status,
           position: u.position, hqId: u.hqId, siteIds: u.siteIds,
+          // ⚠ extraHqIds(겸임 본부 · 전사 열람 '*')를 빼면 서버가 빈 값으로 덮어써서
+          //   소유자가 확정한 임원 열람 범위가 저장 한 번에 지워진다. 반드시 함께 보낼 것.
+          extraHqIds: u.extraHqIds || "",
         });
         if (!r || r.error) fails.push((u.name || u.email) + ": " + ((r && r.error) || "저장 실패"));
       } catch (e) { fails.push((u.name || u.email) + ": 서버 연결 실패"); }
@@ -2464,7 +2469,7 @@ const ManageUsersView = ({ currentUser }) => {
               <div>부서 / 소속</div>
               <div>아이디</div>
               <div>최근 접속</div>
-              <div>유효기간</div>
+              <div>팀</div>
               <div>상태</div>
               <div>권한</div>
               <div></div>
@@ -2493,7 +2498,11 @@ const ManageUsersView = ({ currentUser }) => {
                   </div>
                   <div className="mono" style={{ fontSize: 11.5, color: "var(--fg-3)" }}>{u.email}</div>
                   <div className="meta">{fmtDateTime(u.lastLoginAt)}{u.lastLoginIp && <div className="mono" style={{ fontSize: 10.5, color: "var(--fg-4)", marginTop: 1 }}>IP {u.lastLoginIp}</div>}</div>
-                  <div><span className="meta">-</span></div>
+                  <div onClick={e => e.stopPropagation()}>
+                    <input className="field-input" style={{ padding: "6px 8px", fontSize: 13 }}
+                      value={u.team || ""} placeholder="예: 운영3팀"
+                      onChange={e => setTeam(u.id, e.target.value)} />
+                  </div>
                   <div>
                     {u.status === "active"   && <span className="chip chip-success"><span className="chip-dot" /> 활성</span>}
                     {u.status === "dormant"  && <span className="chip chip-warning"><span className="chip-dot" /> 휴면</span>}
@@ -2843,10 +2852,9 @@ const ManageUsersView = ({ currentUser }) => {
           font-size: 13px;
         }
         @media (max-width: 1400px) {
-          /* 좁은 화면: 아이디(3)·유효기간(5)만 숨기고 '최근 접속'(4)은 유지 */
-          .acct-hd, .acct-row { grid-template-columns: 160px 1fr 130px 84px 100px 44px; }
-          .acct-row > div:nth-child(3), .acct-hd > div:nth-child(3),
-          .acct-row > div:nth-child(5), .acct-hd > div:nth-child(5) { display: none; }
+          /* 좁은 화면: 아이디(3)만 숨긴다. 팀(5)은 팀장 권한을 좌우하므로 노트북에서도 입력할 수 있어야 함 */
+          .acct-hd, .acct-row { grid-template-columns: 150px 1fr 84px 96px 92px 100px 44px; }
+          .acct-row > div:nth-child(3), .acct-hd > div:nth-child(3) { display: none; }
         }
         .acct-hd {
           background: var(--bg-sunk); color: var(--fg-4);
