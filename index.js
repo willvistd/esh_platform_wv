@@ -691,6 +691,7 @@ async function initDB() {
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "pwChangedAt" TEXT;`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "mustChangePw" BOOLEAN DEFAULT false;`);  // 최초 로그인 시 비밀번호 강제 변경
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "canAccident" BOOLEAN DEFAULT false;`);   // 산업재해 접근 허용(인사팀 일부 담당자만, 관리자는 항상 허용)
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS team TEXT DEFAULT '';`);            // 소속 팀(예: 운영3팀) — 팀장이 우리 팀 사업장만 보게 할 때 사용
   // 접속 이력(감사 로그) — 로그인마다 시간·IP·기기 기록, 이상 접속 표시
   await pool.query(`
     CREATE TABLE IF NOT EXISTS login_log (
@@ -1105,6 +1106,26 @@ async function initDB() {
         [JSON.stringify({ applied: ok, missed, at: new Date().toISOString() })]);
     }
   } catch (e) { console.error('임원 열람 범위 지정 실패:', e); }
+
+  // ── 팀장들의 소속 팀 미리 채우기(1회) — 소유자 조직도 기준 ──
+  //   팀원이 누구인지는 조직도에 없었으므로 팀장만 채운다. 나머지는 계정 편집의 '팀' 칸에서 지정.
+  try {
+    const mk = (await pool.query("SELECT 1 FROM app_settings WHERE key='user_team_v1'")).rows[0];
+    if (!mk) {
+      const TEAMS = [
+        ['이현미', '운영1팀'], ['김미화', '운영3팀'], ['강장훈', '운영4팀'],
+        ['노승우', 'HR2팀'], ['이월재', 'FM운영팀'], ['서웅', 'FM영업팀'],
+      ];
+      let n = 0;
+      for (const [nm, tm] of TEAMS) {
+        const r = await pool.query(
+          `UPDATE users SET team=$1 WHERE TRIM(name)=$2 AND COALESCE(team,'')='' RETURNING id`, [tm, nm]);
+        n += r.rowCount;
+      }
+      console.log('[DB] 팀장 소속 팀 채우기:', n, '명');
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('user_team_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) { console.error('팀장 소속 팀 채우기 실패:', e); }
 
   // ── 임원 열람 범위 추가 지정(1회) — 서웅 = FM사업본부만 ──
   try {
@@ -2992,9 +3013,10 @@ app.post('/api/users', async (req, res) => {
     }
     const nowIso = new Date().toISOString();
     const result = await pool.query(
-      `INSERT INTO users (name, email, password, dept, role, status, "hqId", "siteIds", phone, position, "joinedAt", "pwChangedAt", "mustChangePw")
-       VALUES ($1,$2,$3,$4,$5,'active',$6,$7,$8,$9,$10,$11,true) RETURNING *`,
-      [name, email, hashPw(password), dept, role, hqId||null, siteIds||'', '', position||'', nowIso, nowIso]
+      `INSERT INTO users (name, email, password, dept, role, status, "hqId", "siteIds", phone, position, "joinedAt", "pwChangedAt", "mustChangePw", team)
+       VALUES ($1,$2,$3,$4,$5,'active',$6,$7,$8,$9,$10,$11,true,$12) RETURNING *`,
+      [name, email, hashPw(password), dept, role, hqId||null, siteIds||'', '', position||'', nowIso, nowIso,
+       String(req.body.team || '').trim()]
     );
     const { password: _pw, ...safeUser } = result.rows[0];
     res.json({ user: safeUser });
@@ -3006,6 +3028,7 @@ app.post('/api/users', async (req, res) => {
 
 app.put('/api/users/:id', async (req, res) => {
   const { name, email, password, dept, role, status, phone, position, hqId, siteIds } = req.body;
+  const team = String(req.body.team || '').trim();
   // 겸임 본부(추가로 보는 본부) — 숫자 id만, 주 본부(hqId)는 제외하고 CSV로 정리
   const extraHqIds = String(req.body.extraHqIds || '')
     // '*' = 전사 열람 지정(임원 중 전체를 보셔야 하는 분). 나머지는 본부 id(숫자)만.
@@ -3032,22 +3055,22 @@ app.put('/api/users/:id', async (req, res) => {
       const result = await pool.query(
         `UPDATE users SET name=$1, email=$2, password=$3, dept=$4, role=$5, status=$6,
                           phone=$7, position=$8, "hqId"=$9, "siteIds"=$10, "extraHqIds"=$11, "pwChangedAt"=$12,
-                          "mustChangePw"=$13
-         WHERE id=$14 RETURNING *`,
+                          "mustChangePw"=$13, team=$14
+         WHERE id=$15 RETURNING *`,
         [name||'', email||'', hashPw(password), dept||'', role||'staff', status||'active',
-         '', position||'', hqId||null, siteIds||'', extraHqIds, new Date().toISOString(), mustChange, req.params.id]
+         '', position||'', hqId||null, siteIds||'', extraHqIds, new Date().toISOString(), mustChange, team, req.params.id]
       );
       const { password: _p, ...safe } = result.rows[0];
       res.json({ user: safe });
     } else {
       // 비밀번호는 그대로 두고 '다시 설정' 표시만 켤 수도 있음
       const sets = `name=$1, email=$2, dept=$3, role=$4, status=$5,
-                    phone=$6, position=$7, "hqId"=$8, "siteIds"=$9, "extraHqIds"=$10`
+                    phone=$6, position=$7, "hqId"=$8, "siteIds"=$9, "extraHqIds"=$10, team=$11`
                  + (mustChange ? ', "mustChangePw"=true' : '');
       const result = await pool.query(
-        `UPDATE users SET ${sets} WHERE id=$11 RETURNING *`,
+        `UPDATE users SET ${sets} WHERE id=$12 RETURNING *`,
         [name||'', email||'', dept||'', role||'staff', status||'active',
-         '', position||'', hqId||null, siteIds||'', extraHqIds, req.params.id]
+         '', position||'', hqId||null, siteIds||'', extraHqIds, team, req.params.id]
       );
       const { password: _p, ...safe } = result.rows[0];
       res.json({ user: safe });
@@ -4335,11 +4358,14 @@ app.get('/api/sites', async (req, res) => {
     try {
       const me = (await pool.query('SELECT dept, "hqId", "siteIds" FROM users WHERE id=$1',
         [req.session && req.session.uid])).rows[0] || {};
-      const teamOf = (d) => {
-        const part = String(d || '').split(/[\/·|,]/).map(x => x.trim()).find(x => /팀$/.test(x));
+      // 팀 이름: 계정의 '팀' 칸을 먼저 보고, 비어 있으면 부서 글자에서 '○○팀' 조각을 찾음
+      const teamOf = (u) => {
+        const t = String((u && u.team) || '').trim();
+        if (t) return t.replace(/\s/g, '');
+        const part = String((u && u.dept) || '').split(/[\/·|,]/).map(x => x.trim()).find(x => /팀$/.test(x));
         return part ? part.replace(/\s/g, '') : '';
       };
-      const myTeam = teamOf(me.dept);
+      const myTeam = teamOf(me);
       if (myTeam && me.hqId != null) {
         // 본부 박스에 '본부 전체' 숫자를 띄우기 위해 id만 추려 보냄
         hqSiteIds = {};
@@ -4350,9 +4376,11 @@ app.get('/api/sites', async (req, res) => {
           hqSiteIds[k].push(r.id);
         }
         const nm = (v) => String(v || '').replace(/\s/g, '');
-        const mates = (await pool.query('SELECT name, dept, "siteIds" FROM users WHERE "hqId"=$1', [me.hqId])).rows
-          .filter(u => teamOf(u.dept) === myTeam);
+        const mates = (await pool.query('SELECT name, dept, team, "siteIds" FROM users WHERE "hqId"=$1', [me.hqId])).rows
+          .filter(u => teamOf(u) === myTeam);
         const names = new Set(mates.map(u => nm(u.name)).filter(Boolean));
+        // 팀원이 아직 지정되지 않았으면(팀장 혼자) 화면이 텅 비므로 예전처럼 본부 전체를 보여줌
+        if (mates.length < 2) { hqSiteIds = null; throw new Error('__team_members_not_set__'); }
         const ids = new Set(String(me.siteIds || '').split(',').map(x => x.trim()).filter(Boolean));
         for (const u of mates) {
           for (const x of String(u.siteIds || '').split(',').map(y => y.trim()).filter(Boolean)) ids.add(x);
@@ -4365,7 +4393,11 @@ app.get('/api/sites', async (req, res) => {
           return mg.some(n => names.has(n));
         }) };
       }
-    } catch (e) { console.error('팀장 팀 단위 사업장 거르기 실패:', e); }
+    } catch (e) {
+      if (e && e.message === '__team_members_not_set__') {
+        console.log('[사업장] 팀원이 지정되지 않은 팀장 — 본부 전체를 보여줌');
+      } else { console.error('팀장 팀 단위 사업장 거르기 실패:', e); }
+    }
   }
   if (isSiteAgent(req) || r0 === 'biz_manager' || r0 === 'staff') {
     let mine = [], dept = '';

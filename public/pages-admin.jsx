@@ -2248,7 +2248,9 @@ const ManageUsersView = ({ currentUser }) => {
     if (statusFilter === "expiring") {
       if (!isExpiringSoon(u)) return false;
     } else if (statusFilter !== "all" && u.status !== statusFilter) return false;
-    if (search && !u.name.includes(search) && !u.dept.includes(search) && !u.email.toLowerCase().includes(search.toLowerCase())) return false;
+    if (search && !u.name.includes(search) && !u.dept.includes(search)
+        && !String(u.team || "").includes(search)
+        && !u.email.toLowerCase().includes(search.toLowerCase())) return false;
     return true;
   }).sort((a, b) => {
     const ra = roleOrder[a.role] ?? 99, rb = roleOrder[b.role] ?? 99;
@@ -2271,7 +2273,7 @@ const ManageUsersView = ({ currentUser }) => {
       if (!u) continue;
       try {
         const r = await window.WV_API.updateUser(u.id, {
-          name: u.name, email: u.email, dept: u.dept, role: u.role, status: u.status,
+          name: u.name, email: u.email, dept: u.dept, team: u.team || "", role: u.role, status: u.status,
           position: u.position, hqId: u.hqId, siteIds: u.siteIds,
         });
         if (!r || r.error) fails.push((u.name || u.email) + ": " + ((r && r.error) || "저장 실패"));
@@ -2424,7 +2426,10 @@ const ManageUsersView = ({ currentUser }) => {
                       <div className="meta">{u.position || ""}</div>
                     </div>
                   </div>
-                  <div style={{fontSize: 12.5, color: "var(--fg-2)"}}>{u.dept || <span style={{ color: "var(--fg-4)" }}>—</span>}</div>
+                  <div style={{fontSize: 12.5, color: "var(--fg-2)"}}>
+                    {u.dept || <span style={{ color: "var(--fg-4)" }}>부서 미지정</span>}
+                    {u.team && <span style={{ marginLeft: 6, fontSize: 11.5, fontWeight: 700, color: "var(--primary)" }}>{u.team}</span>}
+                  </div>
                   <div className="mono" style={{ fontSize: 11.5, color: "var(--fg-3)" }}>{u.email}</div>
                   <div className="meta">{fmtDateTime(u.lastLoginAt)}{u.lastLoginIp && <div className="mono" style={{ fontSize: 10.5, color: "var(--fg-4)", marginTop: 1 }}>IP {u.lastLoginIp}</div>}</div>
                   <div><span className="meta">—</span></div>
@@ -2822,6 +2827,7 @@ const EditUserModal = ({ user, onClose, onSave }) => {
     name: user.name || "",
     email: user.email || "",
     dept: user.dept || "",
+    team: user.team || "",
     position: user.position || "",
     role: user.role || "staff",
     status: user.status || "active",
@@ -2938,6 +2944,11 @@ const EditUserModal = ({ user, onClose, onSave }) => {
             <div className="field">
               <label className="field-label">부서</label>
               <input className="field-input" value={form.dept} onChange={e => upd("dept", e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="field-label">팀 <span style={{ color: "var(--fg-3)", fontWeight: 400 }}>(예: 운영3팀)</span></label>
+              <input className="field-input" value={form.team} onChange={e => upd("team", e.target.value)}
+                placeholder="소속 팀 이름" />
             </div>
             <div className="field">
               <label className="field-label">직책</label>
