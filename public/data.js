@@ -135,9 +135,10 @@ window.WV_DATA = (() => {
   const teamMenus = allMenus.filter(m => NOT_IA(m) && !SYS_ONLY.includes(m) && !ADMIN_ONLY.includes(m));
   const managerMenus = teamMenus;
   // 팀원(지원부서 개인 계정): 공통 메뉴만. 사업장관리 묶음·위험성평가는 제외
+  //   단 이행사항 제출현황은 연다(소유자 승인 2026-12-23): 본부별로 합친 현황만 보이고 사업장 이름은 서버가 보내지 않음
   //   (노무지원·인사·총무·회계팀은 부서에 따라 추가: window.WV_menusFor)
   const SITE_GROUP_MENUS = menuCatalog.filter(m => m.group === "사업장관리").map(m => m.id);
-  const staffMenus = teamMenus.filter(m => !SITE_GROUP_MENUS.includes(m) && m !== "cat:risk-assessment");
+  const staffMenus = teamMenus.filter(m => (m === "submissions" || !SITE_GROUP_MENUS.includes(m)) && m !== "cat:risk-assessment");
   // 현장대리인: 카테고리는 모두 노출 (자료실 접근 막을 이유 없음).
   // 단 관리자 전용 시스템 메뉴(계정/역할/카테고리/가입승인)는 제외.
   const siteManagerMenus = allMenus.filter(m =>

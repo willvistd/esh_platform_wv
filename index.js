@@ -4411,6 +4411,13 @@ app.get('/api/compliance-board', async (req, res) => {
   }
 });
 
+// 전사를 보는 역할이 아니면 보이는 사업장의 기록만 남긴다(지원부서 팀원 등에게 다른 사업장 이름이 내려가지 않게)
+async function onlyVisibleSites(req, rows) {
+  if (['admin', 'safety', 'hs_chief', 'edu'].includes(roleOf(req))) return rows;
+  const vis = new Set((await visibleSitesFor(req)).rows.map(x => String(x.id)));
+  return rows.filter(x => vis.has(String(x.siteId)));
+}
+
 // ── Compliance Submissions (이행사항 제출) ──
 app.get('/api/compliance-submissions', async (req, res) => {
   try {
@@ -4421,10 +4428,10 @@ app.get('/api/compliance-submissions', async (req, res) => {
     const result = period
       ? await pool.query(sql, [period])
       : await pool.query(sql);
-    res.json({ submissions: result.rows });
+    res.json({ submissions: await onlyVisibleSites(req, result.rows) });
   } catch (e) {
     console.error('GET /api/compliance-submissions 오류:', e);
-    res.status(500).json({ error: e.message });
+    res.status(500).json({ error: '제출 내역을 불러오지 못했습니다.' });
   }
 });
 
@@ -5405,9 +5412,8 @@ app.get('/api/drill-reports', async (req, res) => {
   try {
     const scope = await drillSiteScope(req);
     const r = await pool.query(`SELECT ${drillLight} FROM drill_reports ORDER BY "trainDate" DESC NULLS LAST, id DESC`);
-    const rows = scope ? r.rows.filter(x => scope.includes(Number(x.siteId))) : r.rows;
-    res.json({ items: rows });
-  } catch (e) { console.error('GET /api/drill-reports', e.message); res.status(500).json({ error: e.message }); }
+    res.json({ items: await onlyVisibleSites(req, scope ? r.rows.filter(x => scope.includes(Number(x.siteId))) : r.rows) });
+  } catch (e) { console.error('GET /api/drill-reports', e.message); res.status(500).json({ error: '서버 연결이 원활하지 않습니다' }); }
 });
 app.get('/api/drill-reports/:id', async (req, res) => {
   try {
