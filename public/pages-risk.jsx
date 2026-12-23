@@ -5287,11 +5287,6 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
           <div style={{ padding: "18px 22px", background: "var(--bg-sunk)", borderRadius: 12, marginBottom: 24 }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: "var(--fg-2)", marginBottom: 12, display: "flex", alignItems: "center", gap: 8 }}>
               📋 사업장(본부) 선택
-              {!isCrossHQ && (
-                <span style={{ fontSize: 11, fontWeight: 500, color: "var(--fg-3)", padding: "2px 8px", background: "var(--card-bg)", borderRadius: 4, border: "1px solid var(--line)" }}>
-                  본인 본부만 표시
-                </span>
-              )}
             </div>
             <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
               {/* 전체 보기 — 여러 본부 접근 가능한 사용자에게만 */}

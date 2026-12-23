@@ -584,6 +584,15 @@ const api = {
     });
     return await res.json();
   },
+  // ── 최초 로그인 상태로 되돌리기 (password 는 초기 비밀번호를 처음 정하거나 바꿀 때만) ──
+  async resetUserInitial(rowId, password) {
+    const res = await fetch(`${ENDPOINTS.users}/${rowId}/reset-initial`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(password ? { password } : {}),
+    });
+    return await res.json();
+  },
   // ── 본인 비밀번호 변경 (최초 로그인 강제 변경 포함) ──
   async changeMyPassword(newPassword) {
     const res = await fetch(API_BASE + "/me/change-password", {
