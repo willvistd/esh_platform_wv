@@ -3142,6 +3142,7 @@ app.post('/api/users/bulk', async (req, res) => {
       );
       created++;
     }
+    if (created) { try { await saveInitialPwHash(hash); } catch (e) { console.warn('초기 비밀번호 보관 실패:', e.message); } }   // 되돌리기 버튼이 같은 값을 쓰도록
     res.json({ created, skipped });
   } catch (e) { console.error('POST /api/users/bulk 오류:', e); res.status(500).json({ error: e.message }); }
 });
@@ -3268,6 +3269,42 @@ app.post('/api/users/:id/reset-password', async (req, res) => {
   } catch (e) {
     console.error('POST /api/users/:id/reset-password 오류:', e);
     res.status(500).json({ error: e.message });
+  }
+});
+
+// ── 최초 로그인 상태로 되돌리기 (시스템 관리자 전용) ──
+//   초기 비밀번호는 코드에 적지 않는다. 관리자가 화면에서 한 번 정하면(또는 일괄 등록 때 쓴 값) 해시만 보관하고, 다음부터는 버튼만 누르면 된다.
+//   초기 비밀번호는 여러 사람이 아는 값이라 시스템 관리자 계정과 본인 계정에는 쓸 수 없다.
+const INITIAL_PW_KEY = 'initial_pw_hash';   // /api/settings 로는 읽고 쓸 수 없다(SECRET_SETTINGS)
+async function saveInitialPwHash(hash) {
+  const v = JSON.stringify(hash);
+  const u = await pool.query('UPDATE app_settings SET value=$2 WHERE key=$1', [INITIAL_PW_KEY, v]);
+  if (u.rowCount === 0) await pool.query('INSERT INTO app_settings (key, value) VALUES ($1, $2)', [INITIAL_PW_KEY, v]);
+}
+app.post('/api/users/:id/reset-initial', async (req, res) => {
+  if (deny(roleOf(req) === 'admin', res, '최초 로그인 상태로 되돌리기는 시스템 관리자만 할 수 있습니다.')) return;
+  try {
+    const id = String(req.params.id);
+    if (!/^\d+$/.test(id)) return res.status(400).json({ error: '계정 번호가 올바르지 않습니다.' });
+    if (id === String(req.session && req.session.uid)) return res.status(400).json({ error: '지금 로그인한 본인 계정은 되돌릴 수 없습니다.' });
+    const t = (await pool.query('SELECT role FROM users WHERE id=$1', [id])).rows[0];
+    if (!t) return res.status(404).json({ error: '해당 사용자가 없습니다.' });
+    if (t.role === 'admin') return res.status(403).json({ error: '시스템 관리자 계정은 초기 비밀번호로 되돌릴 수 없습니다. 「임시 비번 재발급」을 이용해 주세요.' });
+    const typed = String((req.body && req.body.password) || '').trim();
+    if (typed && typed.length < 6) return res.status(400).json({ error: '초기 비밀번호는 6자 이상이어야 합니다.' });
+    let hash = '';
+    if (typed) { hash = hashPw(typed); await saveInitialPwHash(hash); }
+    else {
+      const s = (await pool.query('SELECT value FROM app_settings WHERE key=$1', [INITIAL_PW_KEY])).rows[0];
+      try { hash = s ? JSON.parse(s.value) : ''; } catch (e) { hash = ''; }
+      if (!isHashed(hash)) return res.status(409).json({ needInitial: true, error: '초기 비밀번호를 먼저 정해 주세요.' });
+    }
+    // sessionToken 을 비워 지금 로그인된 화면도 로그아웃시킨다 → 다시 로그인하면 비밀번호 설정 화면이 나온다
+    await pool.query('UPDATE users SET password=$1, "pwChangedAt"=$2, "mustChangePw"=true, "sessionToken"=NULL WHERE id=$3', [hash, new Date().toISOString(), id]);
+    res.json({ success: true });
+  } catch (e) {
+    console.error('POST /api/users/:id/reset-initial 오류:', e);
+    res.status(500).json({ error: (isDbBusy(e) || e.code === 'DB_BUSY') ? DB_BUSY_MSG : '서버 오류로 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.' });
   }
 });
 
@@ -3958,7 +3995,10 @@ app.delete('/api/banners/:id', async (req, res) => {
 });
 
 // ── 앱 설정 저장소 (key-value JSON). 하위메뉴 이름/순서/표시여부 등 ──
+// 이 통로로 읽거나 쓰면 안 되는 설정(비밀번호 해시 등)
+const SECRET_SETTINGS = new Set(['initial_pw_hash']);
 app.get('/api/settings/:key', async (req, res) => {
+  if (deny(!SECRET_SETTINGS.has(req.params.key), res, '볼 수 없는 설정입니다.')) return;
   try {
     const r = await pool.query('SELECT value FROM app_settings WHERE key = $1', [req.params.key]);
     res.json({ value: r.rows[0] ? JSON.parse(r.rows[0].value) : null });
@@ -3968,6 +4008,7 @@ app.get('/api/settings/:key', async (req, res) => {
   }
 });
 app.put('/api/settings/:key', async (req, res) => {
+  if (deny(!SECRET_SETTINGS.has(req.params.key), res, '바꿀 수 없는 설정입니다.')) return;
   // 위험성평가 규정의 본사 검토자·승인자 설정은 관리자급만 변경
   if (req.params.key === 'risk_rule_base' && deny(isAdminLevel(req), res, '본사 설정은 관리자만 변경할 수 있습니다.')) return;
   try {

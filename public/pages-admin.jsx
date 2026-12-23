@@ -2107,6 +2107,7 @@ const ManageUsersView = ({ currentUser }) => {
   const [permEdit, setPermEdit] = React.useState(null);
   const [editing, setEditing] = React.useState(null);  // 전체 정보 편집 모달용
   const [resetResult, setResetResult] = React.useState(null);   // {name, email, newPassword}
+  const [initReset, setInitReset] = React.useState(null);       // 최초 로그인 상태로 되돌릴 계정
   const [handover, setHandover] = React.useState(null);         // 담당자 교체 대상(퇴사자)
   const [search, setSearch] = React.useState("");
   const [typeFilter, setTypeFilter] = React.useState("all");
@@ -2696,6 +2697,7 @@ const ManageUsersView = ({ currentUser }) => {
           onDelete={() => handleDeleteUser(detail)}
           onResetPassword={() => handleResetPassword(detail)}
           onHandover={() => { setHandover(detail); setDetail(null); }}
+          onResetInitial={currentUser?.role === "admin" ? () => { setInitReset(detail); setDetail(null); } : null}
         />
       )}
 
@@ -2706,6 +2708,15 @@ const ManageUsersView = ({ currentUser }) => {
           allUsers={users}
           onClose={() => setHandover(null)}
           onConfirm={(successorId) => handleHandoverConfirm(handover, successorId)}
+        />
+      )}
+
+      {/* 최초 로그인 상태로 되돌리기 */}
+      {initReset && (
+        <InitialResetModal
+          user={initReset}
+          onClose={() => setInitReset(null)}
+          onDone={(id) => setUsers(us => us.map(u => u.id === id ? { ...u, mustChangePw: true, pwChangedAt: new Date().toISOString() } : u))}
         />
       )}
 
@@ -3001,14 +3012,14 @@ const EditUserModal = ({ user, onClose, onSave }) => {
           </div>
           <div className="field">
             <label className="field-label">새 비밀번호 <span style={{ color: "var(--fg-3)", fontWeight: 400 }}>(비워두면 기존 유지)</span></label>
-            <input className="field-input" type="text" value={form.password} onChange={e => upd("password", e.target.value)} placeholder="••••••" />
+            <input className="field-input" type="text" value={form.password} onChange={e => upd("password", e.target.value)} placeholder="바꿀 때만 입력하세요" />
             <label style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 8, fontSize: 13, cursor: "pointer" }}>
               <input type="checkbox" checked={!!form.mustChangePw}
                 onChange={e => upd("mustChangePw", e.target.checked)} />
               <span>이 사람이 다음에 로그인하면 <b>비밀번호 설정 화면</b>을 다시 띄우기</span>
             </label>
-            <div style={{ fontSize: 12, color: "var(--fg-3)", marginTop: 4, paddingLeft: 23 }}>
-              테스트로 비밀번호를 바꿔둔 계정을 처음 상태로 되돌릴 때 쓰세요. 위에 초기 비밀번호를 적고 함께 체크하면 됩니다.
+            <div style={{ fontSize: 13, color: "var(--fg-3)", marginTop: 4, paddingLeft: 23 }}>
+              위 칸을 비워 두고 체크하면 비밀번호는 그대로이고 설정 화면만 나옵니다. 초기 비밀번호로 되돌리려면 이 창을 닫고 「최초 로그인 상태로 되돌리기」를 누르세요.
             </div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -3147,7 +3158,89 @@ const EditUserModal = ({ user, onClose, onSave }) => {
   );
 };
 
-const AccountDetailModal = ({ user, onClose, onSetStatus, onExtend, onEditPerm, onEditAll, onDelete, onResetPassword, onHandover, currentUserId }) => {
+// ─── 최초 로그인 상태로 되돌리기 창
+//   초기 비밀번호는 처음 한 번만 입력받는다(서버가 해시로 보관, 다시 볼 수 없음).
+const InitialResetModal = ({ user, onClose, onDone }) => {
+  const [askPw, setAskPw] = React.useState(false);
+  const [first, setFirst] = React.useState(false);   // 초기 비밀번호가 아직 정해지지 않은 상태
+  const [pw, setPw] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [err, setErr] = React.useState("");
+  const [done, setDone] = React.useState(false);
+  const name = user.name || user.email;
+  const run = async () => {
+    if (busy) return;
+    if (askPw && pw.trim().length < 6) { setErr("초기 비밀번호를 6자 이상 입력해 주세요."); return; }
+    setBusy(true); setErr("");
+    try {
+      const r = await window.WV_API.resetUserInitial(user.id, askPw ? pw.trim() : "");
+      if (r && r.success) { setDone(true); setPw(""); onDone(user.id); }
+      else if (r && r.needInitial) { setFirst(true); setAskPw(true); }
+      else setErr("되돌리지 못했습니다. " + ((r && r.error) || "잠시 뒤 다시 시도해 주세요."));
+    } catch (e) { setErr("되돌렸는지 확인하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요."); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="modal-overlay" onClick={busy ? undefined : onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 480, color: "var(--fg)" }}>
+        <div className="modal-hd">
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>최초 로그인 상태로 되돌리기</h2>
+          <button className="btn btn-ghost btn-sm" onClick={onClose} disabled={busy} aria-label="닫기"><Icon name="x" size={14} /></button>
+        </div>
+        <div className="modal-bd" style={{ fontSize: 14, lineHeight: 1.7 }}>
+          {done ? (
+            <div role="status">
+              <p style={{ margin: "0 0 8px" }}><b>{name}</b> ({user.email}) 계정을 되돌렸습니다.</p>
+              <p style={{ margin: 0 }}>초기 비밀번호로 로그인하면 비밀번호를 바꾸는 화면이 나옵니다. 초기 비밀번호는 여러 사람이 알 수 있으니 바로 로그인해 바꾸게 해 주세요.</p>
+              {user.status !== "active" && <p style={{ margin: "8px 0 0", paddingLeft: 10, borderLeft: "3px solid var(--danger)" }}>지금은 사용 중인 계정이 아니라 로그인할 수 없습니다. 상태를 활성으로 바꿔 주세요.</p>}
+            </div>
+          ) : (
+            <>
+              <p style={{ margin: "0 0 8px" }}><b>{name}</b> ({user.email}) 계정을 처음 만들었을 때처럼 되돌립니다.</p>
+              <ul style={{ margin: "0 0 12px", paddingLeft: 20 }}>
+                <li>비밀번호가 초기 비밀번호로 바뀝니다. 지금 쓰는 비밀번호는 쓸 수 없습니다.</li>
+                <li>로그인되어 있으면 로그아웃됩니다.</li>
+                <li>다음에 로그인하면 비밀번호를 바꾸는 화면이 나옵니다.</li>
+                <li>권한, 담당 사업장, 작성한 자료는 그대로입니다.</li>
+              </ul>
+              {err && <p role="alert" style={{ margin: "0 0 10px", paddingLeft: 10, borderLeft: "3px solid var(--danger)", fontWeight: 600 }}>{err}</p>}
+              {askPw ? (
+                <div className="field">
+                  {first && (
+                    <p role="status" style={{ margin: "0 0 10px", fontWeight: 600 }}>
+                      아직 되돌리지 않았습니다. 초기 비밀번호가 정해져 있지 않으니 아래에 입력하고 「되돌리기」를 다시 눌러 주세요.
+                    </p>
+                  )}
+                  <label className="field-label" htmlFor="init-pw">초기 비밀번호</label>
+                  <input id="init-pw" className="field-input" type="text" autoComplete="off" autoFocus value={pw}
+                    onChange={e => setPw(e.target.value)} onKeyDown={e => { if (e.key === "Enter") run(); }} placeholder="6자 이상 입력" />
+                  <div style={{ fontSize: 13, color: "var(--fg-3)", marginTop: 6 }}>
+                    여기서 정한 값은 다음에 되돌리는 모든 계정에 똑같이 쓰이고, 다시 입력하지 않아도 됩니다. 저장된 값은 다시 볼 수 없으니 기억해 주세요.
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p style={{ margin: "0 0 6px", fontSize: 13, color: "var(--fg-3)" }}>여기서 정한 값과 엑셀 일괄 등록 때 쓴 값 가운데 마지막 것이 초기 비밀번호로 쓰입니다.</p>
+                  <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => { setAskPw(true); setErr(""); }}>초기 비밀번호 바꾸기</button>
+                </>
+              )}
+            </>
+          )}
+        </div>
+        <div className="modal-ft" style={{ gap: 8 }}>
+          {done ? <button className="btn btn-primary" onClick={onClose}>확인</button> : (
+            <>
+              <button className="btn btn-secondary" onClick={onClose} disabled={busy}>취소</button>
+              <button className="btn btn-primary" onClick={run} disabled={busy}>{busy ? "되돌리는 중..." : "되돌리기"}</button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const AccountDetailModal = ({ user, onClose, onSetStatus, onExtend, onEditPerm, onEditAll, onDelete, onResetPassword, onHandover, onResetInitial, currentUserId }) => {
   const D = window.WV_DATA;
   const today = D && D.today;
   const role = D && D.roles && D.roles.find(r => r.id === user?.role);
@@ -3225,6 +3318,12 @@ const AccountDetailModal = ({ user, onClose, onSetStatus, onExtend, onEditPerm, 
             </button>
           )}
           <div style={{flex: 1}} />
+          {/* 최초 로그인 상태로 되돌리기: 시스템 관리자만, 본인과 다른 시스템 관리자 계정 제외 */}
+          {onResetInitial && !isSelf && user.role !== "admin" && (
+            <button className="btn btn-secondary btn-sm" onClick={onResetInitial} title="초기 비밀번호로 바꾸고 다음 로그인 때 비밀번호 설정 화면을 띄웁니다.">
+              <Icon name="refresh" size={12} /> 최초 로그인 상태로 되돌리기
+            </button>
+          )}
           {/* 임시 비밀번호 재발급 */}
           {onResetPassword && (
             <button className="btn btn-secondary btn-sm" onClick={onResetPassword} title="임시 비밀번호를 발급합니다.">
