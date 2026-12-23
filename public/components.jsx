@@ -110,6 +110,7 @@ window.WV_TOPNAV_CHILDREN = {
     { id: "manage-approvals", label: "가입 승인 관리" },
     { id: "manage-users", label: "계정 목록 관리" },
     { id: "manage-roles", label: "권한 역할 관리" },
+    { id: "staff-help", label: "직원 문의 해결" },
   ],
 };
 
@@ -489,6 +490,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, onUpdateProfile, ca
     "manage-approvals": (allow("manage-approvals") && vis("manage-approvals")) && { id: "manage-approvals", label: lbl("manage-approvals", "가입 승인 관리"), go: () => onNav({ name: "manage-approvals" }), on: on("manage-approvals") },
     "manage-users": (allow("manage-users") && vis("manage-users")) && { id: "manage-users", label: lbl("manage-users", "계정 목록 관리"), go: () => onNav({ name: "manage-users" }), on: on("manage-users") },
     "manage-roles": (allow("manage-roles") && vis("manage-roles")) && { id: "manage-roles", label: lbl("manage-roles", "권한 역할 관리"), go: () => onNav({ name: "manage-roles" }), on: on("manage-roles") },
+    "staff-help": (role === "admin" && vis("staff-help")) && { id: "staff-help", label: lbl("staff-help", "직원 문의 해결"), go: () => onNav({ name: "staff-help" }), on: on("staff-help") },
   };
   // 관리자가 옮긴 설정(menu_moves) 적용 → 각 상단 메뉴에 들어갈 고정 항목 계산
   const FXP = window.WV_FIXED_PARENT || {};
@@ -496,7 +498,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, onUpdateProfile, ca
   const movesObj = (menuMoves && typeof menuMoves === "object") ? menuMoves : {};
   const parentOfFixed = (id) => movesObj[id] || FXP[id];
   // 관리 화면(카테고리·배너·가입 승인·계정·권한)은 시스템 관리자만 — 개별 권한이나 메뉴 이동 설정과 상관없이 적용
-  const SYS_ADMIN_ONLY = ["manage-categories", "manage-banners", "manage-approvals", "manage-users", "manage-roles"];
+  const SYS_ADMIN_ONLY = ["manage-categories", "manage-banners", "manage-approvals", "manage-users", "manage-roles", "staff-help"];
   // 관리자가 끌어서 정한 메뉴 안 순서(menu_moves.__order[메뉴id] = [항목id...]) — 없는 항목은 기본 순서로 뒤에 붙음
   const orderMap = (movesObj.__order && typeof movesObj.__order === "object") ? movesObj.__order : {};
   const sortByOrder = (topId, arr) => {

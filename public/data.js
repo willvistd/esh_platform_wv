@@ -82,6 +82,7 @@ window.WV_DATA = (() => {
     { id: "manage-approvals",    name: "가입 승인 관리",     group: "관리" },
     { id: "manage-users",        name: "계정 목록 관리",     group: "관리" },
     { id: "manage-roles",        name: "권한 역할 관리",     group: "관리" },
+    { id: "staff-help",          name: "직원 문의 해결",     group: "관리" },
   ];
 
   // 개별 설정(menuOverrides)에 새 권한 항목(게시판·산업재해·중대재해·홈배너)이 들어간 이후 저장분 표시.
@@ -124,7 +125,7 @@ window.WV_DATA = (() => {
 
   // ─── 역할별 기본 접근 메뉴 ───
   const allMenus = menuCatalog.map(m => m.id);
-  const SYS_ONLY = ["manage-categories", "manage-banners", "manage-approvals", "manage-users", "manage-roles"];   // 시스템 관리자 전용 화면
+  const SYS_ONLY = ["manage-categories", "manage-banners", "manage-approvals", "manage-users", "manage-roles", "staff-help"];   // 시스템 관리자 전용 화면
   const adminMenus = allMenus;
   const NOT_IA = (m) => m !== "industrial-accident";   // 산업재해 관리는 관리자·대표자·안전보건관리책임자·안전관리자만(예전 고정 규칙)
   const ADMIN_ONLY = ["legal-qa"];   // 질의회시 DB는 시스템 관리자만(소유자 요청)
@@ -141,7 +142,7 @@ window.WV_DATA = (() => {
   // 단 관리자 전용 시스템 메뉴(계정/역할/카테고리/가입승인)는 제외.
   const siteManagerMenus = allMenus.filter(m =>
     NOT_IA(m) && !ADMIN_ONLY.includes(m) &&
-    !["manage-categories", "manage-banners", "manage-users", "manage-roles", "manage-approvals"].includes(m)
+    !["manage-categories", "manage-banners", "manage-users", "manage-roles", "manage-approvals", "staff-help"].includes(m)
   );
   // site_staff = site_manager 와 동일 권한 (현장대리인으로 통합)
   const siteStaffMenus = siteManagerMenus;
