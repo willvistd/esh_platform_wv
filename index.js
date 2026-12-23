@@ -293,6 +293,8 @@ const splitDeptTeam = (dept, team) => {
   if (given && !sameTeam(given, teams[0])) return { dept: String(dept || ''), team: given };
   return { dept: pieces.filter(x => x !== teams[0]).join(' / '), team: given || noSpace(teams[0]) };
 };
+// 부서 글자의 '○○팀' 조각(팀 칸이 비었을 때 팀장 범위를 정하는 기준과 같다)
+const deptTeamPart = (d) => noSpace(String(d || '').split(/[\/·|,]/).map(x => x.trim()).find(x => /팀$/.test(x)) || '');
 // ok가 false면 403 응답 후 true 반환 → 호출부에서 `if (deny(...)) return;`
 const deny = (ok, res, msg) => { if (!ok) { res.status(403).json({ error: msg || '권한이 없습니다.' }); return true; } return false; };
 
@@ -2955,12 +2957,53 @@ const canTouchRole = (req, r) => {
   if (me === 'site_manager') return r === 'site_staff';
   return false;
 };
-async function guardUserWrite(req, res, targetId, newRole) {
+const csvIds = (v) => String(v || '').split(',').map(s => s.trim()).filter(Boolean);
+// 이 계정이 다룰 수 있는 사업장 번호 모음(보이는 사업장과 같은 기준). 사업장 수정·담당 지정·현장 계정 관리가 함께 쓴다.
+async function editableSiteIds(req) {
+  return new Set((await visibleSitesFor(req)).rows.map(r => String(r.id)));
+}
+// newSiteIds 를 주면, 관리자급이 아닌 계정이 자기 범위 밖 사업장을 계정에 새로 붙이지 못하게 한다.
+// 내 소속 본부 번호(겸임 포함, 물류·KBCI 는 한 조직이라 함께)와 이름
+async function myHqs(req) {
+  const me = (await pool.query('SELECT "hqId", "extraHqIds", dept, team FROM users WHERE id=$1', [req.session && req.session.uid])).rows[0] || {};
+  const seesAll = roleOf(req) === 'staff' && SUPPORT_SITE_DEPT_RE.test(deptTeamText(me));   // 노무지원·인사·총무·회계
+  const hq = (await pool.query('SELECT id, name FROM hq')).rows;
+  const ids = new Set([String(me.hqId || ''), ...csvIds(me.extraHqIds)].filter(x => /^\d+$/.test(x)));
+  const linked = hq.filter(h => /물류|KBCI/i.test(noSpace(h.name))).map(h => String(h.id));
+  if (linked.some(x => ids.has(x))) linked.forEach(x => ids.add(x));
+  return { ids, seesAll, names: new Set(hq.filter(h => ids.has(String(h.id))).map(h => noSpace(h.name).toLowerCase())) };
+}
+// 이미 지워진 사업장 번호는 빼고 돌려준다(옛 번호 때문에 정상 계정 관리가 막히지 않게)
+async function liveSiteIds(ids) {
+  if (!ids.length) return [];
+  return (await pool.query('SELECT id FROM sites WHERE id::text = ANY($1::text[])', [ids])).rows.map(x => String(x.id));
+}
+async function guardUserWrite(req, res, targetId, newRole, newSiteIds, newHqId) {
+  let curIds = [], tgtHq = '';
   if (targetId != null) {
-    const t = await pool.query('SELECT role FROM users WHERE id=$1', [targetId]);
+    const t = await pool.query('SELECT role, "siteIds", "hqId" FROM users WHERE id=$1', [targetId]);
+    if (t.rowCount) tgtHq = String(t.rows[0].hqId || '');
+    curIds = csvIds(t.rows[0] && t.rows[0].siteIds);
     if (t.rowCount && !canTouchRole(req, t.rows[0].role || 'staff')) { res.status(403).json({ error: '이 계정을 바꿀 권한이 없습니다.' }); return false; }
   }
   if (newRole !== undefined && !canTouchRole(req, String(newRole || 'staff'))) { res.status(403).json({ error: '이 역할을 지정할 권한이 없습니다.' }); return false; }
+  if (!isAdminLevel(req)) {
+    const scope = await editableSiteIds(req);
+    // 다른 팀 현장 계정을 고치거나 비밀번호를 새로 발급해 그 계정으로 들어가는 것을 막는다. 일부만 겹쳐도 안 된다(모두 내 범위여야 함)
+    const live = await liveSiteIds(curIds);
+    if (live.some(x => !scope.has(x))) { res.status(403).json({ error: '담당하지 않는 사업장의 계정입니다.' }); return false; }
+    // 계정의 본부도 확인한다. 그 본부 직원 이름이 보이기 때문. 내 본부이거나, 내가 맡은 사업장의 본부이거나, 전 사업장을 보는 지원부서면 된다.
+    const { ids: hqs, seesAll } = await myHqs(req);
+    const mySites = csvIds(newSiteIds).filter(x => scope.has(x));
+    const siteHqs = new Set(mySites.length ? (await pool.query('SELECT "hqId" FROM sites WHERE id::text = ANY($1::text[])', [mySites])).rows.map(x => String(x.hqId || '')) : []);
+    const hqOk = (h) => seesAll || hqs.has(h) || siteHqs.has(h);
+    if (newHqId && String(newHqId) !== tgtHq && !hqOk(String(newHqId))) { res.status(403).json({ error: '다른 본부로는 지정할 수 없습니다.' }); return false; }
+    // 사업장이 아직 지정되지 않은 현장 계정은 본부로 확인한다
+    if (targetId != null && !live.length && !(tgtHq ? (seesAll || hqs.has(tgtHq)) : (seesAll || hqs.size || scope.size))) {
+      res.status(403).json({ error: '다른 본부의 계정입니다.' }); return false;
+    }
+    if (csvIds(newSiteIds).some(x => !scope.has(x) && !curIds.includes(x))) { res.status(403).json({ error: '담당하지 않는 사업장은 지정할 수 없습니다.' }); return false; }
+  }
   return true;
 }
 
@@ -3060,7 +3103,7 @@ app.post('/api/users', async (req, res) => {
   try {
     const { name, email, password, role, hqId, siteIds, phone, position } = req.body;
     const { dept, team } = splitDeptTeam(req.body.dept, req.body.team);
-    if (!(await guardUserWrite(req, res, null, role || 'staff'))) return;
+    if (!(await guardUserWrite(req, res, null, role || 'staff', siteIds, hqId))) return;
     // 입력 검증
     if (!name || !String(name).trim()) return res.status(400).json({ error: '이름을 입력해주세요.' });
     if (!email || !String(email).trim()) return res.status(400).json({ error: '아이디를 입력해주세요.' });
@@ -3093,13 +3136,14 @@ app.put('/api/users/:id', async (req, res) => {
   // 겸임 본부(추가로 보는 본부) — 숫자 id만, 주 본부(hqId)는 제외하고 CSV로 정리
   //   ⚠ 값이 아예 오지 않으면(undefined) 빈 값으로 덮어쓰지 말고 **기존 값을 그대로 둔다**.
   //     그러지 않으면 팀·권한만 바꾸는 저장 한 번에 소유자가 정한 임원 열람 범위('*'·겸임 본부)가 지워진다.
-  const extraHqIdsSent = req.body.extraHqIds !== undefined;
+  //   겸임 본부는 볼 수 있는 범위를 넓히므로 관리자급이 보낸 것만 반영한다.
+  const extraHqIdsSent = req.body.extraHqIds !== undefined && isAdminLevel(req);
   const extraHqIds = String(req.body.extraHqIds || '')
     // '*' = 전사 열람 지정(임원 중 전체를 보셔야 하는 분). 나머지는 본부 id(숫자)만.
     .split(',').map(s => s.trim()).filter(s => s === '*' || (/^\d+$/.test(s) && s !== String(hqId || '')))
     .filter((v, i, a) => a.indexOf(v) === i).join(',');
   try {
-    if (!(await guardUserWrite(req, res, req.params.id, role || 'staff'))) return;
+    if (!(await guardUserWrite(req, res, req.params.id, role || 'staff', siteIds, hqId))) return;
     // 입력 검증
     if (!name || !String(name).trim()) return res.status(400).json({ error: '이름을 입력해주세요.' });
     if (!email || !String(email).trim()) return res.status(400).json({ error: '아이디를 입력해주세요.' });
@@ -3340,7 +3384,7 @@ app.put('/api/users/:id/sites', async (req, res) => {
     if (!(isAdminLevel(req) || ['manager', 'team'].includes(me))) {
       return res.status(403).json({ error: '담당 사업장을 지정할 권한이 없습니다.' });
     }
-    const t = (await pool.query('SELECT id, role, "hqId" FROM users WHERE id=$1', [req.params.id])).rows[0];
+    const t = (await pool.query('SELECT id, role, "hqId", "siteIds" FROM users WHERE id=$1', [req.params.id])).rows[0];
     if (!t) return res.status(404).json({ error: '계정을 찾을 수 없습니다.' });
     // 바꿀 수 있는 대상 역할 — 관리자·대표자·임원 계정은 건드릴 수 없음
     const TARGET_OK = ['biz_manager', 'staff', 'team', 'manager', 'site_manager', 'site_staff'];
@@ -3363,8 +3407,18 @@ app.put('/api/users/:id/sites', async (req, res) => {
       const r = await pool.query('SELECT id FROM sites WHERE id = ANY($1::int[])', [want.map(Number)]);
       ids = r.rows.map(x => String(x.id));
     }
+    const oneSite = ['site_manager', 'site_staff'].includes(String(t.role || ''));
+    if (!isAdminLevel(req)) {
+      // 내가 볼 수 있는 사업장만 새로 붙일 수 있다(자기 계정에 다른 팀 사업장을 붙여 여는 것을 막음)
+      const scope = await editableSiteIds(req), cur = csvIds(t.siteIds);
+      if (ids.some(x => !scope.has(x) && !cur.includes(x)) || (oneSite && (await liveSiteIds(cur)).some(x => !scope.has(x)))) {
+        return res.status(403).json({ error: '담당하지 않는 사업장은 지정할 수 없습니다.' });
+      }
+      // 화면에 안 보이는 기존 지정 사업장은 그대로 둔다(보이는 것만 저장하다가 떼이지 않게)
+      if (!oneSite) ids = [...new Set([...ids, ...cur.filter(x => !scope.has(x))])];
+    }
     // 현장대리인 계정은 한 곳만
-    if (['site_manager', 'site_staff'].includes(String(t.role || '')) && ids.length > 1) ids = ids.slice(0, 1);
+    if (oneSite && ids.length > 1) ids = ids.slice(0, 1);
     const out = await pool.query(
       'UPDATE users SET "siteIds"=$1 WHERE id=$2 RETURNING id, name, "siteIds"',
       [ids.join(',') || null, req.params.id]);
@@ -3388,6 +3442,10 @@ app.put('/api/users/:id/self', async (req, res) => {
     const words = (v) => noSpace(v).match(/노무지원|인사|총무|회계/g) || [];
     if (roleOf(req) !== 'admin' && words(dept).some(w => !words(deptTeamText(mine)).includes(w))) {
       return res.status(403).json({ error: '이 부서로는 직접 바꿀 수 없습니다. 시스템 관리자에게 문의해 주세요.' });
+    }
+    // 팀 칸이 빈 팀장은 부서 글자로 팀을 정하므로, 본인이 다른 팀으로 바꿔 적을 수 없다
+    if (roleOf(req) === 'manager' && !String(mine.team || '').trim() && deptTeamPart(dept) !== deptTeamPart(mine.dept)) {
+      return res.status(403).json({ error: '팀은 직접 바꿀 수 없습니다. 시스템 관리자에게 문의해 주세요.' });
     }
     // 연락처는 저장하지 않음(직원 개인정보 보호) — 부서만 갱신
     const result = await pool.query(
@@ -4470,7 +4528,7 @@ async function visibleSitesFor(req) {
           hqSiteIds[k].push(r.id);
         }
         const nm = (v) => String(v || '').replace(/\s/g, '');
-        const mates = (await pool.query('SELECT name, dept, team, "siteIds" FROM users WHERE "hqId"=$1', [me.hqId])).rows
+        const mates = (await pool.query('SELECT name, dept, team, "siteIds" FROM users WHERE "hqId"=$1 AND role NOT IN (\'site_manager\',\'site_staff\') AND COALESCE(status,\'active\') <> \'pending\'', [me.hqId])).rows   // 현장 계정은 팀원이 아님(이름·팀을 아무나 적을 수 있음)
           .filter(u => sameTeam(teamOf(u), myTeam));   // 운영4팀 = CRM4팀(같은 본부 안)
         const names = new Set(mates.map(u => nm(u.name)).filter(Boolean));
         // 안전장치: 같은 본부에 같은 팀인 사람이 2명 미만이면(= 팀원들 '팀' 칸이 아직 비어 있음)
@@ -4492,7 +4550,7 @@ async function visibleSitesFor(req) {
           return mg.some(n => names.has(n));
         }) };
       }
-    } catch (e) { console.error('팀장 팀 단위 사업장 거르기 실패:', e); }
+    } catch (e) { console.error('팀장 팀 단위 사업장 거르기 실패:', e); throw e; }   // 못 거르면 더 보여주지 않고 실패로 돌린다
   }
   // ── 본부 단위로 보는 역할: 팀 공용(team)·열람 전용(viewer)·임원(exec)·대표자(ceo) ──
   //   화면(data.js WV_siteScope)과 같은 결론을 서버에서도 내야 한다.
@@ -4527,7 +4585,7 @@ async function visibleSitesFor(req) {
         }
         result = { rows: result.rows.filter(r => allow.has(String(r.hqId))) };
       }
-    } catch (e) { console.error('본부 단위 사업장 거르기 실패:', e); }
+    } catch (e) { console.error('본부 단위 사업장 거르기 실패:', e); throw e; }
   }
   if (isSiteAgent(req) || r0 === 'biz_manager' || r0 === 'staff') {
     let mine = [], dept = '', myName = '';
@@ -4536,12 +4594,12 @@ async function visibleSitesFor(req) {
       mine = String((u.rows[0] && u.rows[0].siteIds) || '').split(',').map(x => x.trim()).filter(Boolean);
       dept = deptTeamText(u.rows[0]);   // 부서와 팀을 함께 봐야 인사팀 등의 권한이 유지된다
       myName = String((u.rows[0] && u.rows[0].name) || '').replace(/\s/g, '');
-    } catch (e) {}
+    } catch (e) { console.error('담당 사업장 조회 실패:', e); throw e; }
     if (!(r0 === 'staff' && SUPPORT_SITE_DEPT_RE.test(dept))) {
       // 계정에 지정된 사업장 + 사업장 '담당자' 칸에 본인 이름이 적힌 곳
       const isMine = (r) => {
         if (mine.includes(String(r.id))) return true;
-        if (!myName) return false;
+        if (!myName || isSiteAgent(req)) return false;   // 현장 계정은 지정된 사업장만. 이름은 만드는 사람이 정하므로 믿지 않는다
         return String(r.manager || '').split(/[,·\/]/).map(x => x.replace(/\s/g, '')).includes(myName);
       };
       result = { rows: result.rows.filter(isMine) };
@@ -4557,7 +4615,10 @@ async function visibleSitesFor(req) {
 
 // ── Sites ──
 app.get('/api/sites', async (req, res) => {
-  const { rows, hqSiteIds } = await visibleSitesFor(req);
+  let scoped;
+  try { scoped = await visibleSitesFor(req); }
+  catch (e) { return res.status(500).json({ error: '사업장 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' }); }
+  const { rows, hqSiteIds } = scoped;
   const result = { rows };
   // 최근(2024~) 급여기초 가져오기의 '실제 신규 등록 수'(마이그레이션 실행 시 기록된 값)
   let recentImport = null;
@@ -4619,13 +4680,24 @@ async function syncManagerSiteLinks(pairs) {
   return { added, removed, users: touched.size };
 }
 
-async function syncSiteAssignees(siteId, assigneeIds) {
+//   담당 '직원'만 붙이고 뗀다. 현장 계정은 화면 후보에도 없으므로 건드리지 않는다(예전에는 담당 직원을 고르면 현장 계정이 떼일 수 있었다).
+//   관리자급이 아니면 그 사업장과 같은 본부(물류·KBCI 는 함께)의 담당 역할만. 현장 계정이 저장하면 아무것도 바꾸지 않는다.
+async function syncSiteAssignees(req, siteId, assigneeIds, hqId, prevHqId) {   // prevHqId: 본부를 옮길 때 옛 본부 직원도 떼기 위함
+  if (isSiteAgent(req)) return;
+  const adm = isAdminLevel(req);
+  const hqs = new Set([String(hqId || ''), String(prevHqId || '')].filter(Boolean));
+  if (!adm) {
+    const linked = (await pool.query('SELECT id, name FROM hq')).rows.filter(h => /물류|KBCI/i.test(String(h.name || '').replace(/\s/g, ''))).map(h => String(h.id));
+    if (linked.some(x => hqs.has(x))) linked.forEach(x => hqs.add(x));
+  }
   const sid = String(siteId);
   const wantIds = (assigneeIds || []).map(String);
 
   // 모든 사용자 중 (1) siteIds에 sid 가진 자 + (2) 새 담당자 후보
-  const allUsers = await pool.query('SELECT id, "siteIds" FROM users');
+  const allUsers = await pool.query('SELECT id, role, "hqId", "siteIds" FROM users');
   for (const u of allUsers.rows) {
+    if (['site_manager', 'site_staff'].includes(u.role)) continue;
+    if (!adm && !(['manager', 'team', 'biz_manager', 'staff'].includes(u.role) && u.hqId != null && hqs.has(String(u.hqId)))) continue;
     const curIds = String(u.siteIds || '').split(',').map(s => s.trim()).filter(Boolean);
     const hasIt = curIds.includes(sid);
     const shouldHave = wantIds.includes(String(u.id));
@@ -4654,11 +4726,36 @@ const applyDefaultMgmtNo = (hqId, provided, wvSet) => {
   return '';                                                 // 계열사 등은 비움
 };
 
+// 이름이 같은 '담당 밖' 사업장이 있는가. 남의 사업장과 같은 이름을 붙이면 이름으로 연결된 위험성평가가 열리므로 막는다.
+async function siteNameTaken(name, scope, req) {
+  const n = String(name || '').replace(/\s/g, '').toLowerCase();
+  if (!n) return false;
+  const r = await pool.query(`SELECT id FROM sites WHERE LOWER(REGEXP_REPLACE(name, '\\s', '', 'g')) = $1`, [n]);
+  if (r.rows.some(x => !scope.has(String(x.id)))) return true;
+  // 등록 안 된 이름으로 쓴 남의 평가와 같은 이름으로 사업장을 등록해 그 평가를 여는 것도 막는다
+  const le = (await pool.query("SELECT v FROM risk_store WHERE k='wv_risk_evalList'")).rows;
+  const rs = await riskReadScope(req);
+  if (!rs) return false;
+  return le.some(x => { let l; try { l = JSON.parse(x.v); } catch (e) { return false; }
+    return Array.isArray(l) && l.some(e => e && !e.isTemplate && nmKey(e.사업장명) === nmKey(name) && !(e.siteId && rs.allIds.has(String(e.siteId))) && !riskEvalWritable({ ...e, siteId: '' }, rs, false)); });
+}
+// 관리자급이 아니면 사업장을 내 본부(겸임·물류↔KBCI 포함)에만 둘 수 있다. 본부를 바꿔 다른 본부 계정을 만드는 것을 막음
+async function siteHqAllowed(req, hqId, curHqId) {
+  if (isAdminLevel(req)) return true;
+  if (!hqId || String(hqId) === String(curHqId || '')) return true;
+  const { ids, seesAll } = await myHqs(req);
+  return seesAll || ids.has(String(hqId));
+}
+const SITE_HQ_MSG = '다른 본부의 사업장으로는 등록하거나 옮길 수 없습니다. 본사 관리자에게 문의해 주세요.';
+const SITE_NAME_TAKEN_MSG = '같은 이름의 사업장이 이미 다른 담당으로 등록되어 있습니다. 본사 관리자에게 문의해 주세요.';
+
 app.post('/api/sites', async (req, res) => {
   if (deny(isSiteMgrLevel(req), res, '사업장 추가 권한이 없습니다.')) return;
   try {
     const { name, region, client, manager, phone, status, hqId, address, assigneeIds, expiresAt,
             orgType, affiliateName, mgmtNo, openNo, workType, contractType, startAt, openDate } = req.body;
+    if (!(await siteHqAllowed(req, hqId))) return res.status(403).json({ error: SITE_HQ_MSG });
+    if (!isAdminLevel(req) && await siteNameTaken(name, await editableSiteIds(req), req)) return res.status(409).json({ error: SITE_NAME_TAKEN_MSG });
     const mgmtNoFinal = applyDefaultMgmtNo(hqId, mgmtNo, await wvHqIdSet());
     const result = await pool.query(
       `INSERT INTO sites (name, region, client, manager, phone, status, "hqId", address, "expiresAt",
@@ -4670,7 +4767,7 @@ app.post('/api/sites', async (req, res) => {
     const site = result.rows[0];
     // 담당자 동기화 (배열로 들어왔을 때만)
     if (Array.isArray(assigneeIds)) {
-      await syncSiteAssignees(site.id, assigneeIds);
+      await syncSiteAssignees(req, site.id, assigneeIds, site.hqId);
     }
     // 팀 공용계정(manager/staff)이 사업장을 직접 추가하면 그 계정의 담당 사업장(siteIds)에 자동 연결.
     // ⚠️ 이미 siteIds가 지정된(=팀 단위로 스코프된) 계정에만 적용.
@@ -4716,6 +4813,8 @@ app.post('/api/sites/bulk', async (req, res) => {
     if (rows.length > 2000) return res.status(400).json({ error: '한 번에 최대 2000행까지 등록할 수 있습니다.' });
 
     const wvSet = await wvHqIdSet();   // 윌앤비전 본사/지사 hqId 집합(관리번호 자동기입용)
+    const scope = isAdminLevel(req) ? null : await editableSiteIds(req);   // 관리자급이 아니면 담당 사업장만 갱신
+    const OUT_MSG = '다른 담당의 사업장이라 바꾸지 않았습니다';
     // 담당자 자동 연결용 — 일괄 등록 전 담당자 상태를 찍어둔다(끝나고 바뀐 것만 반영)
     const mgrBefore = new Map();
     try {
@@ -4731,7 +4830,10 @@ app.post('/api/sites/bulk', async (req, res) => {
     // 기존 사업장명 → id 목록 (중복 방지 + 본부 갱신용). 정확 매칭과 접미사 제거 매칭 둘 다 보관.
     const existingMap = new Map();     // 정확 norm → ids
     const existingStripMap = new Map(); // 접미사 제거 → ids
-    for (const row of (await pool.query('SELECT id, name FROM sites')).rows) {
+    const siteNameById = new Map(), siteHqById = new Map();
+    for (const row of (await pool.query('SELECT id, name, "hqId" FROM sites')).rows) {
+      siteHqById.set(String(row.id), row.hqId);
+      siteNameById.set(String(row.id), row.name || '');
       const k = norm(row.name); if (k) { if (!existingMap.has(k)) existingMap.set(k, []); existingMap.get(k).push(row.id); }
       const sk = strip(row.name); if (sk) { if (!existingStripMap.has(sk)) existingStripMap.set(sk, []); existingStripMap.get(sk).push(row.id); }
     }
@@ -4758,10 +4860,16 @@ app.post('/api/sites/bulk', async (req, res) => {
       // ── ID가 있으면 'ID로 정확히 그 사업장을 갱신' — 이름이 어떻든 중복 생성 불가(내보내기→수정→업로드 라운드트립 안전) ──
       //   단, 파일의 ID가 DB에 없으면(=파일에 새로 추가한 사업장) 실패 처리하지 않고
       //   아래 '이름 매칭 → 신규 등록' 경로로 넘어간다.
+      // 번호가 없으면 이름으로 찾은 내 사업장(한 곳일 때)의 현재 본부와 비교한다(다른 본부 사업장을 맡은 담당자)
+      const mineByName = scope && !siteNameById.has(String(r.id)) ? (matchExisting(name) || []).filter(x => scope.has(String(x))) : [];
+      const curSiteId = scope && siteNameById.has(String(r.id)) ? r.id : (mineByName.length === 1 ? mineByName[0] : '');
+      if (scope && r.hqId && !(await siteHqAllowed(req, r.hqId, siteHqById.get(String(curSiteId))))) { errors.push({ row: i + 1, name, reason: '다른 본부의 사업장은 등록할 수 없습니다' }); continue; }
       r.openNo = cleanOpenNo(r.openNo);
       const rid = parseInt(r.id);
-      if (Number.isInteger(rid) && rid > 0) {
+      if (scope && siteNameById.has(String(rid)) && !scope.has(String(rid))) { errors.push({ row: i + 1, name, reason: OUT_MSG }); continue; }
+      if (Number.isInteger(rid) && rid > 0 && (!scope || scope.has(String(rid)))) {   // 이 파일에서 방금 생긴 번호를 짐작해 적어도 이름 확인으로 보낸다
         try {
+          if (scope && name && name !== siteNameById.get(String(rid)) && await siteNameTaken(name, scope, req)) { errors.push({ row: i + 1, name, reason: '같은 이름의 사업장이 다른 담당으로 있습니다' }); continue; }
           const fields = [['name', name], ['manager', r.manager], ['openNo', r.openNo], ['mgmtNo', r.mgmtNo],
                           ['workType', r.workType], ['contractType', r.contractType], ['address', r.address],
                           ['startAt', r.startAt], ['openDate', r.openDate], ['status', r.status], ['altNames', r.altNames]];
@@ -4777,7 +4885,12 @@ app.post('/api/sites/bulk', async (req, res) => {
         } catch (e) { errors.push({ row: i + 1, name, reason: e.message }); continue; }
       }
       if (!name) { errors.push({ row: i + 1, name: '', reason: '사업장명 비어있음' }); continue; }
-      const ids = matchExisting(name);
+      let ids = matchExisting(name);
+      if (scope && !ids && await siteNameTaken(name, scope, req)) { errors.push({ row: i + 1, name, reason: '같은 이름의 사업장이 다른 담당으로 있습니다' }); continue; }
+      if (ids && scope) {
+        ids = ids.filter(x => x === -1 || scope.has(String(x)));   // -1 = 이 파일에서 방금 등록한 행
+        if (!ids.length) { errors.push({ row: i + 1, name, reason: OUT_MSG }); continue; }
+      }
       if (ids) {
         // 기존 사업장(정확 또는 접미사 제거 매칭): 본부 갱신 옵션 시 hqId 갱신 + 업로드에 '값이 있는' 필드만 갱신.
         let touched = false;
@@ -4845,11 +4958,14 @@ app.post('/api/sites/rename-bulk', async (req, res) => {
     if (renames.length > 3000) return res.status(400).json({ error: '한 번에 최대 3000건까지 변경할 수 있습니다.' });
     let updated = 0;
     const errors = [];
+    const scope = isAdminLevel(req) ? null : await editableSiteIds(req);
     for (const r of renames) {
       const id = r && r.id;
       const name = String((r && r.name) || '').trim();
       if (!id || !name) { errors.push({ id, reason: 'id 또는 name 누락' }); continue; }
       try {
+        if (scope && !scope.has(String(id))) { errors.push({ id, name, reason: '다른 담당의 사업장이라 바꾸지 않았습니다' }); continue; }
+        if (scope && name !== String((await pool.query('SELECT name FROM sites WHERE id=$1', [id])).rows[0]?.name || '') && await siteNameTaken(name, scope, req)) { errors.push({ id, name, reason: '같은 이름의 사업장이 다른 담당으로 있습니다' }); continue; }
         const rr = await pool.query('UPDATE sites SET name=$1 WHERE id=$2', [name, id]);
         if (rr.rowCount) updated++; else errors.push({ id, name, reason: '해당 사업장 없음' });
       } catch (e) {
@@ -4864,7 +4980,8 @@ app.post('/api/sites/rename-bulk', async (req, res) => {
 });
 
 app.put('/api/sites/:id', async (req, res) => {
-  // 사업장 관리자급은 허용. 현장대리인은 '본인 담당 사업장'만 수정 가능.
+  // 관리자급은 전부, 그 밖의 사업장 관리 역할은 '보이는 사업장'만, 현장대리인은 계정에 지정된 사업장만 수정 가능.
+  //   (예전에는 아무 사업장이나 담당자를 본인으로 바꿔 열 수 있었다)
   if (!isSiteMgrLevel(req)) {
     let allowed = false;
     if (isSiteAgent(req) && req.session && req.session.uid) {
@@ -4877,6 +4994,13 @@ app.put('/api/sites/:id', async (req, res) => {
     if (deny(allowed, res, '이 사업장을 수정할 권한이 없습니다.')) return;
   }
   try {
+    if (!isAdminLevel(req)) {
+      const scope = await editableSiteIds(req);
+      if (deny(scope.has(String(req.params.id)), res, '담당하지 않는 사업장은 수정할 수 없습니다.')) return;
+      const cur = (await pool.query('SELECT name, "hqId" FROM sites WHERE id=$1', [req.params.id])).rows[0] || {};
+      if (!(await siteHqAllowed(req, req.body.hqId, cur.hqId))) return res.status(403).json({ error: SITE_HQ_MSG });
+      if (String(cur.name || '') !== String(req.body.name || '') && await siteNameTaken(req.body.name, scope, req)) return res.status(409).json({ error: SITE_NAME_TAKEN_MSG });
+    }
     const { name, region, client, manager, phone, status, hqId, address, assigneeIds, expiresAt,
             orgType, affiliateName, mgmtNo, openNo, workType, contractType, startAt, openDate } = req.body;
     // 계약 종료일(expiresAt)은 본사 관리자·안전관리자·팀 공용계정만 변경 가능.
@@ -4889,7 +5013,7 @@ app.put('/api/sites/:id', async (req, res) => {
     }
     const mgmtNoFinal = applyDefaultMgmtNo(hqId, mgmtNo, await wvHqIdSet());  // 윌앤비전이면 비어있을 때 자동 기입
     // 담당자가 바뀌었는지 보려고 수정 전 값을 읽어둠
-    const prevRow = (await pool.query('SELECT manager FROM sites WHERE id=$1', [req.params.id])).rows[0] || {};
+    const prevRow = (await pool.query('SELECT manager, "hqId" FROM sites WHERE id=$1', [req.params.id])).rows[0] || {};
     const result = await pool.query(
       `UPDATE sites SET name=$1, region=$2, client=$3, manager=$4, phone=$5, status=$6, "hqId"=$7, address=$8, "expiresAt"=$9,
         "orgType"=$10, "affiliateName"=$11, "mgmtNo"=$12, "openNo"=$13, "workType"=$14, "contractType"=$15, "startAt"=$16, "openDate"=$17
@@ -4898,7 +5022,7 @@ app.put('/api/sites/:id', async (req, res) => {
        orgType||'본사', affiliateName||'', mgmtNoFinal, openNo||'', workType||'', contractType||'', startAt||null, openDate||'', req.params.id]
     );
     if (Array.isArray(assigneeIds)) {
-      await syncSiteAssignees(req.params.id, assigneeIds);
+      await syncSiteAssignees(req, req.params.id, assigneeIds, (result.rows[0] || {}).hqId, prevRow.hqId);
     }
     // 담당자 이름이 바뀌었으면 직원 계정의 담당 사업장도 따라서 바꿈
     try {
@@ -6629,7 +6753,7 @@ const guardRiskStore = (req, res, write) => {
 //   visibleSitesFor 의 본부 단위 거르기(이화택 → 전체)를 그대로 따른다.
 const RISK_SCOPE_ALL_ROLES = ['admin', 'safety', 'hs_chief'];
 //   화면(pages-risk.jsx normSite)과 같은 기준: 공백 제거 + 소문자
-const nmKey = (v) => String(v || '').replace(/\s/g, '').toLowerCase();
+const nmKey = (v) => String(typeof v === 'string' || typeof v === 'number' ? v : '').replace(/\s/g, '').toLowerCase();
 async function riskReadScope(req) {
   if (RISK_SCOPE_ALL_ROLES.includes(roleOf(req))) return null;   // null = 제한 없음
   // 전 사업장을 보는 계정은 '제한 없음'으로 둔다(사업장명이 등록 사업장과 안 맞는 평가도 보이게).
@@ -6651,8 +6775,10 @@ async function riskReadScope(req) {
     if (r.id != null) ids.add(String(r.id));
   }
   // 실제로 있는 사업장 번호 전체: siteId 가 이 안에 있으면 이름이 아니라 번호로만 판정한다
-  const allIds = new Set((await pool.query('SELECT id FROM sites')).rows.map(r => String(r.id)));
-  return { names, ids, allIds };
+  const all = (await pool.query('SELECT id, name FROM sites')).rows;
+  const allIds = new Set(all.map(r => String(r.id)));
+  const hq = await myHqs(req);
+  return { names, ids, allIds, allNames: new Set(all.map(r => nmKey(r.name))), hqIds: hq.ids, hqNames: hq.names };
 }
 // 평가 한 건이 이 계정에 보여도 되는가
 const riskEvalVisible = (e, scope) => {
@@ -6666,6 +6792,18 @@ const riskEvalVisible = (e, scope) => {
   if (n && scope.names.has(n)) return true;
   if (!n && !e.siteId) return true;                    // 사업장이 비어 있는 옛 자료는 가리지 않음(화면 권한에 맡김)
   return false;
+};
+// 평가 한 건을 이 계정이 고치거나 지워도 되는가 (표준은 모두 읽지만 관리자급만 고친다. 화면 canTpl 과 같은 역할)
+const riskHqKey = (v) => nmKey(v).replace(/^윌앤비전/, '');
+//   등록되지 않은 사업장 이름으로 만든 평가는 어느 담당 범위에도 안 걸리므로, 같은 본부 계정이면 고치고 지울 수 있게 한다.
+const riskEvalWritable = (e, scope, adminLevel) => {
+  if (e && e.isTemplate) return !!adminLevel;
+  if (riskEvalVisible(e, scope)) return true;
+  const n = nmKey(e && e.사업장명);
+  if (!e || e.siteId || !n || scope.allNames.has(n)) return false;
+  if (e.ownerHq) return scope.hqIds.has(String(e.ownerHq));   // 만들 때 서버가 적어 둔 작성자 본부
+  // 작성자 본부가 없는 예전 평가는 고른 공정표의 본부 이름으로 본다. 표가 없는 본부(부산·대구 등)의 예전 것은 관리자급이 지운다.
+  return [...scope.hqNames].map(riskHqKey).includes(riskHqKey(e.company));
 };
 // 평가 목록(JSON 문자열)에서 보여도 되는 것만 남기고, 허용된 evalId 집합을 돌려준다
 function riskFilterEvalList(raw, scope) {
@@ -6689,8 +6827,8 @@ const riskEvalIdOfKey = (k) => {
 //   write=true(저장)일 때는 **사업장이 연결되지 않은 평가(siteId 없음)는 허용**한다.
 //     새 평가 창의 사업장명이 자유 입력이라, 등록 사업장과 글자가 조금만 달라도 siteId 가 비는데
 //     그걸 막으면 **본인이 만든 평가를 본인이 이어서 못 쓴다**(담당 사업장이 없는 현장 계정도 전부 막힘).
-async function riskKeyAllowed(owner, key, scope, write) {
-  if (!scope) return true;
+async function riskKeyAllowed(owner, key, scope, write, adminLevel) {
+  if (!scope && adminLevel) return true;
   const id = riskEvalIdOfKey(key);
   if (!id) return true;                       // 목록·삭제기록 등 공통 키
   const le = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, 'wv_risk_evalList']);
@@ -6700,6 +6838,8 @@ async function riskKeyAllowed(owner, key, scope, write) {
   if (!Array.isArray(list)) return true;
   const found = list.find(e => e && e.evalId === id);
   if (!found) return true;                    // 목록에 없음 = 지우는 중이거나 아직 안 만들어짐
+  if (found.isTemplate) return !!adminLevel;  // 표준 평가는 여러 사업장이 복사해 쓰므로 관리자급만 고치고 지운다
+  if (!scope) return true;
   if (write && !found.siteId) {
     // 등록 사업장에 **아예 없는 이름**일 때만 허용한다. 이름이 실제 사업장과 같으면
     //   (siteId 만 안 붙은 것이므로) 그 사업장 담당만 저장할 수 있어야 한다.
@@ -6708,10 +6848,37 @@ async function riskKeyAllowed(owner, key, scope, write) {
     try {
       const hit = await pool.query(
         `SELECT 1 FROM sites WHERE LOWER(REGEXP_REPLACE(name, '\\s', '', 'g')) = $1 LIMIT 1`, [n2]);
-      if (hit.rowCount === 0) return true;     // 등록되지 않은 이름 = 본인이 자유 입력으로 만든 평가
+      if (hit.rowCount === 0) return !found.ownerHq || scope.hqIds.has(String(found.ownerHq));     // 등록되지 않은 이름 = 본인이 자유 입력으로 만든 평가
     } catch (e) { console.error('위험성평가 사업장명 확인 실패:', e.message); }   // 아래 범위 검사로 판정(예전에는 오류가 나면 누구나 저장됐다)
   }
-  return riskEvalVisible(found, scope);
+  return riskEvalWritable(found, scope, adminLevel);
+}
+// 삭제·되살림 기록 저장: 평가별로 더 나중 시각만 남긴다. 형식이 틀리면 null.
+//   화면은 서버에서 받은 기록까지 통째로 다시 올리므로, 남의 평가 기록이 섞여 있는 것은 정상이다(시각이 같아 그대로 유지됨).
+const RISK_TOMB_KEYS = ['wv_risk_deletedEvals', 'wv_risk_undeletedEvals'];
+const riskStampMap = (raw) => {
+  let o; try { o = JSON.parse(raw); } catch (e) { return null; }
+  if (Array.isArray(o)) o = Object.fromEntries(o.filter(Boolean).map(id => [String(id), '1970-01-01T00:00:00.000Z']));   // 옛 배열 형태
+  if (!o || typeof o !== 'object') return null;
+  return new Map(Object.entries(o).filter(([, v]) => typeof v === 'string' && !Number.isNaN(Date.parse(v))));
+};
+async function riskMergeStamps(owner, key, raw, scope, adminLevel) {
+  const sent = riskStampMap(raw);
+  if (!sent) return null;
+  const r = await pool.query('SELECT k, v FROM risk_store WHERE owner=$1 AND k = ANY($2::text[])', [owner, [key, 'wv_risk_evalList']]);
+  const rowOf = (k) => (r.rows.find(x => x.k === k) || {}).v;
+  const out = riskStampMap(rowOf(key)) || new Map();
+  let list = []; try { const l = JSON.parse(rowOf('wv_risk_evalList')); if (Array.isArray(l)) list = l; } catch (e) {}
+  const byId = new Map(list.filter(e => e && e.evalId).map(e => [String(e.evalId), e]));
+  const now = Date.now();
+  for (const [id, v] of sent) {
+    const t = Math.min(Date.parse(v), now);   // 미래 시각을 적어 두고 나중 작업을 무효로 만드는 것을 막음
+    if (out.has(id) && Date.parse(out.get(id)) >= t) continue;
+    const e = byId.get(id);
+    if (e && !riskEvalWritable(e, scope, adminLevel)) continue;
+    out.set(id, new Date(t).toISOString());
+  }
+  return JSON.stringify(Object.fromEntries(out));
 }
 // 지워진 평가 ID 모음 = 지운 시각이 되살린 시각보다 나중인 것 (화면 getDeletedEvals 와 같은 규칙)
 async function riskDeletedIds(owner) {
@@ -6780,7 +6947,7 @@ app.put('/api/risk-store', async (req, res) => {
     let value = b.value == null ? null : String(b.value);
     // 남의 팀 평가 내용을 덮어쓰지 못하게 쓰기에도 같은 범위 검사를 한다(평가 ID는 규칙이 있어 추측 가능).
     const putScope = await riskReadScope(req);
-    if (!(await riskKeyAllowed(owner, key, putScope, true))) {
+    if (!(await riskKeyAllowed(owner, key, putScope, true, isAdminLevel(req)))) {
       return res.status(403).json({ error: '담당하지 않는 사업장의 위험성평가는 저장할 수 없습니다.' });
     }
     // ⚠ 목록은 보낸 그대로 덮어쓰지 않고 서버에 있던 목록과 합친다.
@@ -6791,6 +6958,8 @@ app.put('/api/risk-store', async (req, res) => {
       let sent = null;
       try { sent = JSON.parse(value); } catch (e) {}
       if (!Array.isArray(sent)) return res.status(400).json({ error: '평가 목록 형식이 올바르지 않습니다.' });
+      // 번호·이름 칸에 글자나 숫자가 아닌 값이 들어가면 다른 계정의 불러오기까지 멈추므로 받지 않는다
+      if (sent.some(e => e && ['evalId', 'siteId', '사업장명'].some(f => e[f] != null && !['string', 'number'].includes(typeof e[f])))) return res.status(400).json({ error: '평가 목록 형식이 올바르지 않습니다.' });
       const cur = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, key]);
       let old = [];
       try { const o = JSON.parse(cur.rows[0].v); if (Array.isArray(o)) old = o; } catch (e) {}
@@ -6798,13 +6967,29 @@ app.put('/api/risk-store', async (req, res) => {
       const oldById = new Map(old.filter(e => e && e.evalId).map(e => [e.evalId, e]));
       const sentIds = new Set(sent.map(e => e && e.evalId).filter(Boolean));
       // (1) 범위 밖 평가는 보낸 내용으로 바꾸지 않고 서버 원본을 쓴다
+      //     표준 지정·해제는 관리자급만 할 수 있으므로, 그 밖의 계정이 보낸 표준 표시는 반영하지 않는다
+      const adm = isAdminLevel(req);
+      const myHqId = String(((await pool.query('SELECT "hqId" FROM users WHERE id=$1', [req.session && req.session.uid])).rows[0] || {}).hqId || '');
       const mine = sent.map(e => {
         const o = e && oldById.get(e.evalId);
-        return o && !riskEvalVisible(o, putScope) ? o : e;
-      });
+        if (o && !riskEvalWritable(o, putScope, adm)) return o;
+        if (!e) return null;
+        if (e.isTemplate && !adm) { if (!o) return null; e = { ...e, isTemplate: false }; }
+        // 작성자 본부는 서버만 적는다(화면이 보낸 값은 쓰지 않음)
+        const { ownerHq: _x, ...rest } = e;
+        const own = o ? o.ownerHq : myHqId;
+        // 고칠 수는 있지만 안 보이는 평가(등록 안 된 이름)는 사업장·본부를 못 바꾼다. 내 사업장으로 옮겨 본문을 읽는 것을 막음
+        if (o && !riskEvalVisible(o, putScope)) for (const f of ['siteId', '사업장명', 'company']) { if (o[f] === undefined) delete rest[f]; else rest[f] = o[f]; }
+        return own ? { ...rest, ownerHq: own } : rest;
+      }).filter(Boolean);
       // (2) 보낸 목록에 없는 평가는, 내 범위이면서 삭제 기록이 있는 것만 뺀다(화면은 삭제 기록을 먼저 남긴다)
-      const keep = old.filter(e => e && e.evalId && !sentIds.has(e.evalId) && !(deleted.has(e.evalId) && riskEvalVisible(e, putScope)));
+      const keep = old.filter(e => e && e.evalId && !sentIds.has(e.evalId) && !(deleted.has(e.evalId) && riskEvalWritable(e, putScope, adm)));
       value = JSON.stringify([...mine, ...keep]);
+    }
+    // 삭제·되살림 기록도 덮어쓰지 않고 합친다. 내가 고칠 수 없는 평가의 새 기록은 받지 않는다.
+    if (RISK_TOMB_KEYS.includes(key)) {
+      value = await riskMergeStamps(owner, key, value, putScope, isAdminLevel(req));
+      if (value == null) return res.status(400).json({ error: '삭제 기록 형식이 올바르지 않습니다.' });
     }
     await pool.query(
       `INSERT INTO risk_store (owner, k, v, "updatedAt") VALUES ($1,$2,$3,NOW()::TEXT)
@@ -6824,10 +7009,10 @@ app.delete('/api/risk-store', async (req, res) => {
     const b = req.body || {};
     const owner = String(b.owner || req.query.owner || ''), key = String(b.key || req.query.key || '');
     if (!owner || !key) return res.status(400).json({ error: 'owner/key 필요' });
-    if (owner === 'org_shared_v1' && key === 'wv_risk_evalList') return res.status(400).json({ error: '평가 목록은 통째로 지울 수 없습니다.' });
+    if (owner === 'org_shared_v1' && ['wv_risk_evalList', ...RISK_TOMB_KEYS].includes(key)) return res.status(400).json({ error: '평가 목록과 삭제 기록은 통째로 지울 수 없습니다.' });
     // 자기 범위 밖 평가의 자료는 지울 수 없다(목록·삭제기록 같은 공통 키, 지우는 중인 평가는 허용).
     const scope = await riskReadScope(req);
-    if (!(await riskKeyAllowed(owner, key, scope))) {
+    if (!(await riskKeyAllowed(owner, key, scope, false, isAdminLevel(req)))) {
       return res.status(403).json({ error: '담당하지 않는 사업장의 위험성평가는 지울 수 없습니다.' });
     }
     await pool.query('DELETE FROM risk_store WHERE owner = $1 AND k = $2', [owner, key]);
