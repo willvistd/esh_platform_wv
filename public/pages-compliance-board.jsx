@@ -1,4 +1,5 @@
-// 이행현황판: 로그인한 사람에 따라 본부별 · 팀별 · 팀원별 · 내 사업장으로 다르게 보인다(묶는 단위는 서버 /api/compliance-board 가 정함)
+// 이행현황판(이행사항 제출현황 화면): 로그인한 사람에 따라 본부별 · 팀별 · 팀원별로 다르게 보인다(묶는 단위는 서버 /api/compliance-board 가 정함)
+// 항목은 '1 / 7' 같은 숫자로 적지 않는다: 교육받은 사람 수로 오해함(소유자 요청). 아래 표와 같은 동그라미로만 보여준다
 const CB_GO = (key) => key === "risk-regular" ? { name: "risk-assessment" } : key.startsWith("edu-") ? { name: "education-log" } : { name: "drill-report" };
 const CB_ST = {
   "submitted": { label: "완료", color: "var(--success)" },
@@ -18,15 +19,19 @@ const CbBar = ({ g }) => {
   );
 };
 
-// 본부·팀 카드: 항목마다 '완료한 사업장 수 / 대상 사업장 수'
+// 완료 = 초록, 진행 중 = 주황, 미제출 = 빨간 테두리 (사업장별 표와 같은 모양)
+const CbDot = ({ st }) => {
+  const v = CB_ST[st] || CB_ST.missing;
+  return <span className="cb-st" style={{ color: v.color }}>{st !== "na" && <i className={"cb-dot " + st} />}{v.label}</span>;
+};
+// 본부·팀 묶음의 항목 상태: 모든 사업장이 끝냈으면 완료, 한 곳이라도 시작했으면 진행 중
+const cbGroupSt = (v) => (!v.total ? "na" : v.done === v.total ? "submitted" : v.done || v.doing ? "in-progress" : "missing");
 const CbGroupCard = ({ g, items }) => (
   <div className="cb-card">
     <div className="cb-hd"><span className="cb-nm">{g.name}</span><span className="cb-sub">{g.solo ? "회사 전체" : `사업장 ${g.siteCount}곳`}</span></div>
     <CbBar g={g} />
     <ul className="cb-items">
-      {items.map(it => { const v = g.items[it.key]; return (
-        <li key={it.key}><span>{it.label}</span><span className={v.total && v.done < v.total ? "cb-lack" : ""}>{v.total ? `${v.done} / ${v.total}` : "해당 없음"}</span></li>
-      ); })}
+      {items.map(it => <li key={it.key}><span>{it.label}</span><CbDot st={cbGroupSt(g.items[it.key])} /></li>)}
     </ul>
   </div>
 );
@@ -36,20 +41,19 @@ const CbSiteCard = ({ s, items, onNav, back }) => (
     <div className="cb-hd"><span className="cb-nm">{s.name}</span></div>
     <CbBar g={s} />
     <ul className="cb-items">
-      {items.map(it => { const st = CB_ST[s.status[it.key]] || CB_ST.missing; return (
+      {items.map(it => (
         <li key={it.key}><button type="button" onClick={() => onNav({ ...CB_GO(it.key), ...back })}>
-          <span>{it.label}</span><span style={{ color: st.color, fontWeight: 600 }}>{st.label}</span>
+          <span>{it.label}</span><CbDot st={s.status[it.key]} />
         </button></li>
-      ); })}
+      ))}
     </ul>
   </div>
 );
 
 const CB_TITLE = { hq: "본부별 이행현황", team: "팀별 이행현황", person: "우리 팀 이행현황", site: "내 사업장 이행현황" };
 
-const ComplianceBoard = ({ onNav, currentUser, period, from }) => {
-  const now = new Date();
-  const year = period ? period.year : now.getFullYear(), q = period ? period.q : Math.ceil((now.getMonth() + 1) / 3);
+const ComplianceBoard = ({ onNav, currentUser, period, noTable }) => {
+  const { year, q } = period;
   const [d, setD] = React.useState(null);
   const [err, setErr] = React.useState(false);
   const [n, setN] = React.useState(0);
@@ -63,11 +67,7 @@ const ComplianceBoard = ({ onNav, currentUser, period, from }) => {
     return () => { off = true; };
   }, [year, q, n, uid]);
 
-  const back = from === "submissions" ? { back: { name: "submissions" }, backLabel: "이행사항 제출현황" } : { back: { name: "dashboard" }, backLabel: "홈" };
-  const menus = (window.WV_menusFor && currentUser && window.WV_menusFor(currentUser, currentUser.role)) || [];
-  const action = from !== "submissions" && menus.includes("submissions") && (
-    <button className="btn btn-ghost btn-sm" onClick={() => onNav({ name: "submissions" })}>이행사항 제출현황 보기 <Icon name="arrow" size={12} /></button>
-  );
+  const back = { back: { name: "submissions" }, backLabel: "이행사항 제출현황" };
   if (err) return (
     <section className="cb"><CbStyle />
       <SectionHd title="이행현황" />
@@ -77,12 +77,13 @@ const ComplianceBoard = ({ onNav, currentUser, period, from }) => {
   if (!d) return <section className="cb"><CbStyle /><SectionHd title="이행현황" /><div className="cb-card" role="status">불러오는 중입니다.</div></section>;
 
   const r = cbRate(d.total);
-  const sub = `${d.year}년 ${d.q}분기, 사업장 ${d.total.siteCount}곳` + (r == null ? "" : `, 전체 이행률 ${r}% (${d.total.total}건 중 ${d.total.done}건 완료)`);
+  const sub = `${d.year}년 ${d.q}분기` + (r == null ? "" : `, 전체 이행률 ${r}%`) + (d.mode === "hq" || d.mode === "team" ? ". 모든 사업장이 끝내면 완료, 한 곳이라도 시작했으면 진행 중입니다." : "");
   const empty = !d.total.siteCount;
+  if (d.mode === "site" && !empty && !noTable) return null;   // 자기 사업장은 위의 표에 그대로 나온다
   return (
     <section className="cb">
       <CbStyle />
-      <SectionHd title={d.mode === "person" && d.teamName ? `${d.teamName} 담당 사업장 이행현황` : CB_TITLE[d.mode]} sub={sub} action={action} />
+      <SectionHd title={d.mode === "person" && d.teamName ? `${d.teamName} 담당 사업장 이행현황` : CB_TITLE[d.mode]} sub={sub} />
       {empty && <div className="cb-card">{d.mode === "site" ? "아직 담당 사업장이 지정되지 않았습니다. 관리자에게 담당 사업장 지정을 요청해 주세요." : "표시할 사업장이 없습니다. 소속 본부가 맞게 지정되어 있는지 관리자에게 확인해 주세요."}</div>}
       {(d.mode === "hq" || d.mode === "team") && <div className="cb-grid">{d.groups.map(g => <CbGroupCard key={g.key} g={g} items={d.items} />)}</div>}
       {d.mode === "team" && d.groups.some(g => g.unknown) && <p className="cb-note">팀 확인 안 됨: 사업장에 담당자가 없거나, 담당자의 계정에 팀이 적혀 있지 않은 곳입니다.</p>}
@@ -120,7 +121,10 @@ const CbStyle = () => (
     .cb-items button { width: 100%; min-height: 36px; align-items: center; background: none; border: 0; color: inherit; font-family: inherit; cursor: pointer; text-align: left; }
     .cb-items button:hover span:first-child { text-decoration: underline; }
     .cb button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
-    .cb-lack { color: var(--danger); font-weight: 600; }
+    .cb-st { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+    .cb-dot { width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box; background: var(--warning); }
+    .cb-dot.submitted { background: var(--success); }
+    .cb-dot.missing { background: transparent; border: 2px solid var(--danger); }
     .cb-person { background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--r-md); margin-bottom: 8px; }
     .cb-person-hd { width: 100%; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto minmax(120px, 260px); align-items: center; gap: 10px; padding: 13px 14px; background: none; border: 0; color: inherit; font-family: inherit; cursor: pointer; }
     .cb-arrow { display: inline-flex; color: var(--fg-3); transition: transform .15s; }

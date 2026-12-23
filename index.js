@@ -4371,8 +4371,8 @@ app.get('/api/compliance-board', async (req, res) => {
     const summarize = (list) => {
       const out = { siteCount: list.length, done: 0, total: 0, items: {} };
       BOARD_ITEMS.forEach(([key]) => {
-        const it = out.items[key] = { done: 0, total: 0 };
-        list.forEach(s => { const v = statusOf(s.id, key); if (v === 'na') return; it.total++; if (v === 'submitted') it.done++; });
+        const it = out.items[key] = { done: 0, doing: 0, total: 0 };
+        list.forEach(s => { const v = statusOf(s.id, key); if (v === 'na') return; it.total++; if (v === 'submitted') it.done++; else if (v === 'in-progress') it.doing++; });
         out.done += it.done; out.total += it.total;
       });
       return out;

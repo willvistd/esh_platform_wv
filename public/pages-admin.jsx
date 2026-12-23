@@ -45,6 +45,8 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
 
   // 매트릭스용 사이트/본부 로드
   const [sites, setSites] = React.useState([]);
+  const [sitesReady, setSitesReady] = React.useState(false);
+  const [sitesErr, setSitesErr] = React.useState(false);
   const [hqs, setHQs] = React.useState([]);
   const [compliance, setCompliance] = React.useState(COMPLIANCE_MOCK);   // 매트릭스 데이터
   const [showSubmitModal, setShowSubmitModal] = React.useState(false);
@@ -64,6 +66,13 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
     let off = false;
     fetch("/api/drill-reports").then(r => (r.ok ? r.json() : null)).then(d => { if (!off && d && Array.isArray(d.items)) setDrills(d.items); }).catch(() => {});
     return () => { off = true; };
+  }, []);
+
+  // 사업장을 못 받았을 때 '등록된 사업장이 없습니다'로 보이면 직원이 또 등록하므로 불러오는 중·실패를 구별한다
+  const loadSites = React.useCallback(() => {
+    setSitesErr(false);
+    setTimeout(() => setSitesErr(true), 12000);   // 자동 재시도가 1분 가까이 걸릴 수 있어 먼저 안내한다. 늦게라도 받으면 표가 나온다
+    window.WV_API.getSites().then(data => { setSites(Array.isArray(data) ? data : []); setSitesReady(true); }).catch(() => setSitesErr(true));
   }, []);
 
   // 백엔드에서 제출 내역 로드 → compliance state로 매핑
@@ -88,19 +97,17 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
   }, [period]);
 
   React.useEffect(() => {
-    if (window.WV_API?.getSites) {
-      window.WV_API.getSites().then(data => setSites(Array.isArray(data) ? data : [])).catch(() => {});
-    }
+    loadSites();
     if (window.WV_API?.getHQs) {
       window.WV_API.getHQs().then(data => setHQs(Array.isArray(data) ? data : [])).catch(() => {});
     }
     loadCompliance();
-  }, [loadCompliance]);
+  }, [loadCompliance, loadSites]);
 
   // ⚡ 권한 필터링 — 본인 본부의 사업장/본부만 보이도록
-  //   운영 중인 곳만 센다(위 현황판과 같은 기준). 사업 담당자는 '담당자' 칸에 이름이 적힌 곳도 자기 사업장이다
+  //   운영 중인 곳만 센다(현황판과 같은 기준). 사업 담당자는 '담당자' 칸에 이름이 적힌 곳도 자기 사업장이다
   const accessibleSites = React.useMemo(() => {
-    // 위드윌은 전사로 볼 때 넣지 않는다(소유자 요청, 위 현황판과 같은 기준). 위드윌 담당자 본인에게는 보인다
+    // 위드윌은 전사로 볼 때 넣지 않는다(소유자 요청, 현황판과 같은 기준). 위드윌 담당자 본인에게는 보인다
     const scope = window.WV_siteScope(currentUser), hide = scope === "all" ? hqs.filter(isWithwill).map(h => String(h.id)) : [];
     const live = sites.filter(s => !["inactive", "종료", "비활성"].includes(s.status) && !hide.includes(String(s.hqId)));
     const P = window.WV_PERMS; if (!P) return live;
@@ -113,7 +120,6 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
   const isCrossHQ = window.WV_PERMS?.isCrossHQ(currentUser);
 
   // mock data 안전 fallback
-  const allPosts = D.posts || [];
 
   // 새 제출 / 수정 처리 — 백엔드 저장
   const handleNewSubmission = async (data) => {
@@ -207,15 +213,6 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
   const inProgressCells = Object.values(accessibleCompliance).filter(c => c.status === "in-progress").length;
   const complianceRate = totalCells > 0 ? Math.round((submittedCells / totalCells) * 100) : 0;
 
-  // 자료별 진행률 (post.submissions 있는 것만)
-  const postSubmissions = allPosts.filter(p => p.submissions).map(p => ({
-    post: p,
-    rate: p.submissions.target > 0 ? p.submissions.received / p.submissions.target : 0,
-    received: p.submissions.received,
-    target: p.submissions.target,
-    days: p.dueAt ? Math.round((new Date(p.dueAt) - D.today) / 86400000) : null,
-  })).sort((a, b) => (a.days == null ? 999 : a.days) - (b.days == null ? 999 : b.days));
-
   // 이행사항 제출현황 엑셀 내려받기 — 지금 보고 있는 분기의 사업장 × 이행항목 표를 그대로 받는다
   const exportMatrix = () => {
     // 화면에 보이는 것과 똑같이 거른다: 분기 · 본부 · 사업장 검색 · 미제출 있는 곳만
@@ -245,21 +242,26 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
     window.WV_xlsx(rows, "이행사항 제출현황", `이행사항_제출현황_${period}`);
   };
 
+  // 동그라미 표가 중심(소유자 요청). 본부장·열람 전용과 볼 사업장이 없는 지원부서만 현황판이 위
+  const noSites = sitesReady && !accessibleSites.length;
+  const boardOnTop = boardFirst || noSites;
+  const board = <ComplianceBoard onNav={onNav} currentUser={currentUser} period={quarterParts(period)} noTable={noSites} />;
+
   return (
     <div className="content" style={{ maxWidth: 1400 }}>
       <div className="content-hd">
         <div>
           <h1 className="content-title">{can.approve ? "이행사항 제출 현황" : "이행사항 제출"}</h1>
           <div className="content-sub">
-            {period} · 위험성평가, 교육일지, 훈련 보고서를 저장하면 이행 현황에 자동으로 반영됩니다.
+            {period} · 위험성평가, 교육일지, 훈련 보고서를 저장하면 자동으로 반영됩니다.
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <div style={{ width: 150 }} title="조회할 분기 선택"><KSelect value={period} onChange={setPeriod} options={periodOptions()} /></div>
-          <button className="btn btn-secondary" onClick={exportMatrix}
+          {sitesReady && !noSites && <button className="btn btn-secondary" onClick={exportMatrix}
             title="화면에 보이는 그대로 받습니다(분기, 본부, 사업장 검색, 미제출 있는 곳만 반영)">
             <Icon name="download" size={14} /> 엑셀 내려받기
-          </button>
+          </button>}
           {/* 핵심 액션: 새 제출하기 (직접 올리는 항목이 있을 때만) */}
           {COMPLIANCE_ITEMS.some(i => !i.auto) && <button className="btn btn-primary"
             onClick={() => setShowSubmitModal(true)}
@@ -269,14 +271,17 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
         </div>
       </div>
 
-      <ComplianceBoard onNav={onNav} currentUser={currentUser} period={quarterParts(period)} from="submissions" />
+      {boardOnTop && board}
 
       {/* ── 사업장 × 이행항목 매트릭스 ── 본부장(임원·대표자)과 열람 전용은 팀별 현황판이 기본, 표는 눌러야 열림(소유자 요청) */}
-      {boardFirst && <div style={{ margin: "0 0 20px" }}><button className="btn btn-secondary btn-sm" aria-expanded={showSites} onClick={() => setShowSites(v => !v)}>{showSites ? "사업장별 표 접기" : "사업장별 표 보기"}</button></div>}
-      {(!boardFirst || showSites) && <>
+      {boardFirst && !noSites && <div style={{ margin: "0 0 20px" }}><button className="btn btn-secondary btn-sm" aria-expanded={showSites} onClick={() => setShowSites(v => !v)}>{showSites ? "사업장별 표 접기" : "사업장별 표 보기"}</button></div>}
+      {!sitesReady && (!boardFirst || showSites) && <div className="card" role="status" style={{ padding: "18px 20px", fontSize: 14 }}>
+        {sitesErr ? <>사업장 목록을 불러오지 못했습니다. <button className="btn btn-secondary btn-sm" onClick={loadSites}>다시 불러오기</button></> : "불러오는 중입니다."}
+      </div>}
+      {sitesReady && !noSites && (!boardFirst || showSites) && <>
       <SectionHd
         title={isCrossHQ ? "사업장별 이행사항 제출현황" : `${accessibleHQs[0]?.name || "내 본부"} 사업장별 이행사항 제출현황`}
-        sub={`${period} · 전체 ${totalCells}건 중 ${submittedCells}건 제출 (${complianceRate}%)${!isCrossHQ ? " · 본인 본부 사업장만 표시" : ""}`}
+        sub={`${period} · 전체 이행률 ${complianceRate}%${!isCrossHQ ? " · 본인 본부 사업장만 표시" : ""}`}
         action={
           isCrossHQ && accessibleHQs.length > 1 ? (
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -307,100 +312,9 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
       />
       </>}
 
-      {/* ── 자료별 진행률 카드 ── */}
-      <SectionHd title="자료별 제출 진행률" sub="제출 대상 자료의 부서·인원 진행률 (마감 임박 순)" />
-      {postSubmissions.length === 0 ? (
-        <div className="card subs-empty">
-          <Icon name="inbox" size={28} /><br />
-          제출 대상 자료가 없습니다.
-        </div>
-      ) : (
-        <div className="subs-prog-grid">
-          {postSubmissions.map(({ post, rate, received, target, days }) => {
-            const pct = Math.round(rate * 100);
-            const cat = D.categories.find(c => c.id === post.categoryId);
-            const urgent = days != null && days <= 3;
-            const overdue = days != null && days < 0;
-            const tone = pct >= 90 ? "success" : pct >= 50 ? "primary" : "warning";
-            return (
-              <div key={post.id} className="subs-prog-card" onClick={() => onNav({ name: "post", id: post.id })}>
-                <div className="subs-prog-hd">
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    {cat && <span className="subs-prog-cat">{cat.name}</span>}
-                    <div className="subs-prog-title">{post.title}</div>
-                  </div>
-                  {days != null && (
-                    <span className={`subs-prog-due ${overdue ? "overdue" : urgent ? "urgent" : ""}`}>
-                      {overdue ? `D+${Math.abs(days)}` : `D-${days}`}
-                    </span>
-                  )}
-                </div>
-                <div className="subs-prog-meter">
-                  <div className="subs-prog-bar"><div style={{ width: `${pct}%`, background: `var(--${tone})` }} /></div>
-                  <div className="subs-prog-count">
-                    <b>{received}</b><span style={{ color: "var(--fg-4)" }}>/{target}</span>
-                    <span className="subs-prog-pct" style={{ color: `var(--${tone})` }}>· {pct}%</span>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {!boardOnTop && <div style={{ marginTop: 28 }}>{board}</div>}
 
       <style>{`
-        /* ── 자료별 진행률 카드 그리드 ── */
-        .subs-prog-grid {
-          display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-          gap: 12px; margin-bottom: 28px;
-        }
-        .subs-prog-card {
-          background: var(--bg-elev); border: 1px solid var(--line);
-          border-radius: 12px; padding: 16px 18px;
-          cursor: pointer; transition: all .15s;
-        }
-        .subs-prog-card:hover {
-          border-color: color-mix(in oklab, var(--primary) 40%, var(--line));
-          box-shadow: 0 6px 20px -10px color-mix(in oklab, var(--primary) 30%, transparent);
-          transform: translateY(-1px);
-        }
-        .subs-prog-hd { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
-        .subs-prog-cat {
-          display: inline-block; font-size: 10.5px; font-weight: 700;
-          color: var(--primary); padding: 2px 8px;
-          background: var(--primary-soft); border-radius: 4px;
-          letter-spacing: 0.04em; text-transform: uppercase;
-          margin-bottom: 6px;
-        }
-        .subs-prog-title { font-weight: 600; font-size: 14px; color: var(--fg); line-height: 1.4; }
-        .subs-prog-due {
-          flex-shrink: 0; font-size: 11.5px; font-weight: 700;
-          padding: 3px 9px; border-radius: 999px;
-          background: var(--bg-sunk); color: var(--fg-3);
-          border: 1px solid var(--line);
-        }
-        .subs-prog-due.urgent { background: color-mix(in oklab, var(--warning) 14%, transparent); color: var(--warning); border-color: color-mix(in oklab, var(--warning) 30%, transparent); }
-        .subs-prog-due.overdue { background: color-mix(in oklab, var(--danger) 14%, transparent); color: var(--danger); border-color: color-mix(in oklab, var(--danger) 30%, transparent); }
-        .subs-prog-meter { display: flex; flex-direction: column; gap: 6px; }
-        .subs-prog-bar {
-          height: 8px; background: var(--bg-sunk);
-          border-radius: 4px; overflow: hidden;
-        }
-        .subs-prog-bar > div { height: 100%; border-radius: 4px; transition: width .4s ease; }
-        .subs-prog-count {
-          font-size: 12.5px; color: var(--fg-2);
-          display: flex; align-items: baseline; gap: 4px;
-        }
-        .subs-prog-count b { font-size: 15px; font-weight: 700; color: var(--fg); }
-        .subs-prog-pct { font-weight: 700; margin-left: auto; font-size: 13px; }
-
-        .subs-empty {
-          padding: 48px 24px; text-align: center; color: var(--fg-3);
-          background: var(--bg-elev); border-radius: 12px;
-          font-size: 14px;
-        }
-        .subs-empty svg { color: var(--fg-4); margin-bottom: 12px; }
-
         /* ── 매트릭스 ── */
         .cmx-wrap {
           background: var(--bg-elev); border: 1px solid var(--line);
