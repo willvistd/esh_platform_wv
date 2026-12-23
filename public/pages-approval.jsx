@@ -15,7 +15,7 @@ const ApprovalCompose = ({ onNav, currentUser, categories }) => {
     preservePeriod: "영구", referrers: "", recipients: "",
   });
   const [lines, setLines] = React.useState([
-    { step: 1, type: "기안", userId: currentUser?.id || "", userName: currentUser?.name || "", userDept: currentUser?.dept || "", status: "draft" },
+    { step: 1, type: "기안", userId: currentUser?.id || "", userName: currentUser?.name || "", userDept: window.WV_deptTeam(currentUser) || "", status: "draft" },
     { step: 2, type: "결재", userId: "", userName: "", userDept: "", status: "pending" },
   ]);
   const [saving, setSaving] = React.useState(false);
@@ -27,7 +27,7 @@ const ApprovalCompose = ({ onNav, currentUser, categories }) => {
       if (idx !== i) return l;
       if (key === "userId") {
         const u = users.find(u => String(u.id) === val);
-        return { ...l, userId: val, userName: u?.name || "", userDept: u?.dept || "" };
+        return { ...l, userId: val, userName: u?.name || "", userDept: window.WV_deptTeam(u) || "" };
       }
       return { ...l, [key]: val };
     }));
@@ -47,7 +47,7 @@ const ApprovalCompose = ({ onNav, currentUser, categories }) => {
           categoryId: form.categoryId,
           authorId: currentUser?.id || "",
           authorName: (window.WV_ACTOR?.get(currentUser)) || currentUser?.name || "",
-          authorDept: currentUser?.dept || "",
+          authorDept: window.WV_deptTeam(currentUser) || "",
           preservePeriod: form.preservePeriod,
           approvalLines: lines,
           referrers: form.referrers,
@@ -73,7 +73,7 @@ const ApprovalCompose = ({ onNav, currentUser, categories }) => {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
           <div>
             <div className="field-label">기안부서</div>
-            <input className="field-input" value={currentUser?.dept || ""} readOnly />
+            <input className="field-input" value={window.WV_deptTeam(currentUser) || ""} readOnly />
           </div>
           <div>
             <div className="field-label">기안일</div>
@@ -156,7 +156,7 @@ const ApprovalCompose = ({ onNav, currentUser, categories }) => {
               ) : (
                 <KSelect searchable style={{ fontSize: 12 }} value={line.userId} onChange={v => updateLine(i, "userId", v)} placeholder="결재자 선택"
                   options={[{ value: "", label: "결재자 선택" }, ...users.filter(u => ["admin", "safety", "manager"].includes(u.role)).map(u => (
-                    { value: String(u.id), label: `${u.name} (${u.dept})` }
+                    { value: String(u.id), label: `${u.name} (${window.WV_deptTeam(u)})` }
                   ))]} />
               )}
             </div>
@@ -209,7 +209,7 @@ const ApprovalDetail = ({ onNav, docId, currentUser }) => {
         body: JSON.stringify({
           userId: currentUser?.id,
           userName: currentUser?.name,
-          userDept: currentUser?.dept,
+          userDept: window.WV_deptTeam(currentUser),
           action, comment,
           step: myLine?.step || 0,
         }),
@@ -509,7 +509,7 @@ const SignupApprovalView = ({ onNav, currentUser }) => {
         <div key={u.id} className="card" style={{ padding: 16, marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
             <div style={{ fontWeight: 600 }}>{u.name}</div>
-            <div style={{ fontSize: 12, color: "var(--fg-3)" }}>{u.email} · {u.dept}</div>
+            <div style={{ fontSize: 12, color: "var(--fg-3)" }}>{u.email} · {window.WV_deptTeam(u)}</div>
           </div>
           <button className="btn btn-primary btn-sm" onClick={() => approve(u)}>승인</button>
         </div>

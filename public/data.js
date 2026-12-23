@@ -218,6 +218,13 @@ window.WV_DATA = (() => {
 //   (서버 index.js의 SUPPORT_SITE_DEPT_RE와 같은 기준)
 window.WV_SUPPORT_SITE_RE = /노무지원|인사|총무|회계/;
 window.WV_SUPPORT_RISK_RE = /노무지원|인사/;
+// 부서와 팀을 함께 쓴 글자. 화면에 소속을 보여줄 때 쓴다(권한 판정은 아래 WV_deptTeamKey).
+window.WV_deptTeam = (u) => {
+  const d = String((u && u.dept) || "").trim(), t = String((u && u.team) || "").trim();
+  return !t || d.replace(/\s/g, "").includes(t.replace(/\s/g, "")) ? d : (d + " " + t).trim();
+};
+// 권한 판정용 글자(띄어쓰기 무시). 서버 index.js deptTeamText 와 같은 기준
+window.WV_deptTeamKey = (u) => [u && u.dept, u && u.team].map(v => String(v || "").replace(/\s/g, "")).join("/");
 // 이 계정이 보는 사업장 범위: all(전사) · hq(소속 본부) · assigned(계정에 지정된 사업장) · none(없음)
 window.WV_siteScope = (user, roleOverride) => {
   if (!user) return "none";
@@ -231,7 +238,7 @@ window.WV_siteScope = (user, roleOverride) => {
   if (["admin", "safety", "hs_chief", "edu"].includes(r)) return "all";
   if (r === "biz_manager" || r === "site_manager" || r === "site_staff") return "assigned";
   if (r === "staff") {
-    if (window.WV_SUPPORT_SITE_RE.test(String(user.dept || ""))) return "all";
+    if (window.WV_SUPPORT_SITE_RE.test(window.WV_deptTeamKey(user))) return "all";
     return String(user.siteIds || "").trim() ? "assigned" : "none";
   }
   return "hq";   // team(팀 공용)·manager(팀장)·viewer 등
@@ -241,7 +248,7 @@ window.WV_menusFor = (user, role) => {
   const D = window.WV_DATA;
   const base = (D.roleMenus[role] || []).slice();
   if (role === "staff" && user) {
-    const dept = String(user.dept || "");
+    const dept = window.WV_deptTeamKey(user);
     const add = [];
     if (window.WV_SUPPORT_SITE_RE.test(dept)) add.push(...D.SITE_GROUP_MENUS.filter(m => m !== "industrial-accident"));
     if (window.WV_SUPPORT_RISK_RE.test(dept)) add.push("cat:risk-assessment");

@@ -2289,9 +2289,9 @@ const ManageUsersView = ({ currentUser }) => {
     if (statusFilter === "expiring") {
       if (!isExpiringSoon(u)) return false;
     } else if (statusFilter !== "all" && u.status !== statusFilter) return false;
-    if (search && !u.name.includes(search) && !u.dept.includes(search)
+    if (search && !String(u.name || "").includes(search) && !String(u.dept || "").includes(search)
         && !String(u.team || "").includes(search)
-        && !u.email.toLowerCase().includes(search.toLowerCase())) return false;
+        && !String(u.email || "").toLowerCase().includes(search.toLowerCase())) return false;
     return true;
   }).sort((a, b) => {
     const ra = roleOrder[a.role] ?? 99, rb = roleOrder[b.role] ?? 99;
@@ -2450,7 +2450,7 @@ const ManageUsersView = ({ currentUser }) => {
             <div style={{flex: 1}} />
             <div className="tb-search" style={{maxWidth: 240}}>
               <Icon name="search" size={14} />
-              <input placeholder="이름, 부서, 아이디" value={search} onChange={e => setSearch(e.target.value)} />
+              <input placeholder="이름, 부서, 팀, 아이디" value={search} onChange={e => setSearch(e.target.value)} />
             </div>
           </div>
 
@@ -2463,10 +2463,10 @@ const ManageUsersView = ({ currentUser }) => {
           )}
 
           {/* Account table */}
-          <div className="card" style={{padding: 0, overflow: "hidden"}}>
+          <div className="card" style={{padding: 0, overflowX: "auto", overflowY: "hidden"}}>
             <div className="acct-hd">
               <div>임직원</div>
-              <div>부서 / 소속</div>
+              <div>부서</div>
               <div>아이디</div>
               <div>최근 접속</div>
               <div>팀</div>
@@ -2486,7 +2486,7 @@ const ManageUsersView = ({ currentUser }) => {
               return (
                 <div key={u.id} className="acct-row" onClick={() => setDetail(u)} style={dirty[u.id] ? { background: "#fff7e0" } : undefined}>
                   <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                    <div className="activity-avatar" style={{ width: 32, height: 32, background: D.roles.find(r => r.id === u.role)?.color || "#94a3b8", color: "#fff" }}>{(u.name || u.email || "?").charAt(0)}</div>
+                    <div className="activity-avatar" style={{ width: 32, height: 32, flex: "none", display: "grid", placeItems: "center", borderRadius: "50%", background: D.roles.find(r => r.id === u.role)?.color || "#94a3b8", color: "#fff" }}>{(u.name || u.email || "?").charAt(0)}</div>
                     <div>
                       <div style={{fontWeight: 500, fontSize: 13.5}}>{u.name || "(이름 없음)"}</div>
                       <div className="meta">{u.position || ""}</div>
@@ -2494,7 +2494,6 @@ const ManageUsersView = ({ currentUser }) => {
                   </div>
                   <div style={{fontSize: 12.5, color: "var(--fg-2)"}}>
                     {u.dept || <span style={{ color: "var(--fg-4)" }}>부서 미지정</span>}
-                    {u.team && <span style={{ marginLeft: 6, fontSize: 11.5, fontWeight: 700, color: "var(--primary)" }}>{u.team}</span>}
                   </div>
                   <div className="mono" style={{ fontSize: 11.5, color: "var(--fg-3)" }}>{u.email}</div>
                   <div className="meta">{fmtDateTime(u.lastLoginAt)}{u.lastLoginIp && <div className="mono" style={{ fontSize: 10.5, color: "var(--fg-4)", marginTop: 1 }}>IP {u.lastLoginIp}</div>}</div>
@@ -2559,7 +2558,7 @@ const ManageUsersView = ({ currentUser }) => {
                         <span className="chip chip-warning"><span className="chip-dot" /> 승인 대기</span>
                       </div>
                       <div style={{ display: "flex", gap: 14, fontSize: 12, color: "var(--fg-3)", flexWrap: "wrap" }}>
-                        {u.dept && <span><Icon name="users" size={11} /> {u.dept}</span>}
+                        {window.WV_deptTeam(u) && <span><Icon name="users" size={11} /> {window.WV_deptTeam(u)}</span>}
                         {u.position && <span>· {u.position}</span>}
                         {u.requestedAt && <span>· 신청일 {new Date(u.requestedAt).toLocaleDateString("ko-KR")}</span>}
                       </div>
@@ -2846,14 +2845,16 @@ const ManageUsersView = ({ currentUser }) => {
 
         .acct-hd, .acct-row {
           display: grid;
-          grid-template-columns: 160px 1fr 200px 110px 150px 90px 110px 150px;
-          gap: 12px; align-items: center;
-          padding: 12px 18px;
+          grid-template-columns: 120px minmax(100px, 1fr) minmax(0, 96px) 124px 116px 72px 116px 134px;
+          gap: 10px; align-items: center;
+          padding: 12px 16px;
           font-size: 13px;
+          min-width: 876px;   /* 휴대폰에서는 표를 옆으로 밀어서 본다 */
         }
+        .acct-row > div { min-width: 0; overflow-wrap: anywhere; }
         @media (max-width: 1400px) {
           /* 좁은 화면: 아이디(3)만 숨긴다. 팀(5)은 팀장 권한을 좌우하므로 노트북에서도 입력할 수 있어야 함 */
-          .acct-hd, .acct-row { grid-template-columns: 150px 1fr 84px 96px 92px 100px 44px; }
+          .acct-hd, .acct-row { grid-template-columns: 120px minmax(100px, 1fr) 124px 116px 72px 116px 134px; }
           .acct-row > div:nth-child(3), .acct-hd > div:nth-child(3) { display: none; }
         }
         .acct-hd {
@@ -3166,7 +3167,7 @@ const AccountDetailModal = ({ user, onClose, onSetStatus, onExtend, onEditPerm, 
               <h2 style={{margin: 0, fontSize: 20, fontWeight: 600}}>{safeName}</h2>
               <div style={{display: "flex", gap: 8, marginTop: 4, alignItems: "center"}}>
                 <span className="chip"><Icon name="user" size={11} /> 사내 직원</span>
-                <span className="meta">{user.dept || "-"}</span>
+                <span className="meta">{window.WV_deptTeam(user) || "-"}</span>
               </div>
             </div>
           </div>
@@ -3270,7 +3271,7 @@ const HandoverModal = ({ outgoing, allUsers, onClose, onConfirm }) => {
   // 후임 후보 = '사업 담당자' + 같은 본부(부서) + 활성. (팀장·관리자 등 윗사람, 현장·팀공용 자동 제외)
   const sameDept = (u) => {
     if (outgoing.hqId != null && u.hqId != null) return String(u.hqId) === String(outgoing.hqId);
-    return !!norm(u.dept) && norm(u.dept) === norm(outgoing.dept);  // hqId 없으면 부서명으로
+    return !!norm(u.dept) && norm(window.WV_deptTeam(u)) === norm(window.WV_deptTeam(outgoing));  // hqId 없으면 부서명으로
   };
   const candidates = (allUsers || []).filter(u =>
     String(u.id) !== String(outgoing.id) &&
@@ -3280,7 +3281,7 @@ const HandoverModal = ({ outgoing, allUsers, onClose, onConfirm }) => {
   );
 
   const siteCount = String(outgoing.siteIds || "").split(",").map(s => s.trim()).filter(Boolean).length;
-  const deptLabel = outgoing.dept || "(부서 미지정)";
+  const deptLabel = window.WV_deptTeam(outgoing) || "(부서 미지정)";
 
   const confirm = async () => {
     if (!successorId) return;

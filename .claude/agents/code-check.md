@@ -24,6 +24,7 @@ tools: Read, Grep, Glob, Bash
    node -e "const b=require('/tmp/babel-check/node_modules/@babel/standalone');const fs=require('fs');b.transform(fs.readFileSync('public/<파일>','utf8'),{presets:['react']});console.log('OK');"
    ```
    `/tmp/babel-check` 가 없으면 `npm i @babel/standalone --prefix /tmp/babel-check` 로 준비.
+   **그다음 반드시** `node scripts/check-screens.js` 를 돌린다. 변환은 통과해도 '선언 안 된 이름'이 있으면 화면이 멈춘다(실패 조건 B14).
 3. **새 화면 파일 등록** · `public/app.jsx` 의 ROUTE_JSX, `public/index.html` 의 `<script data-lazy>`, 필요하면 `data-deps` (실패 조건 B3)
 4. **배포마다 화면 주소 자동 교체 코드**가 살아 있는지 · `index.js` 의 `/` 라우트 (실패 조건 B4)
 5. **마이그레이션** · 중복 실행 마커(B5), 카테고리 이름 매칭의 `REPLACE(name,' ','')`(B6), `initDB` 변경 여부 보고(B7)
