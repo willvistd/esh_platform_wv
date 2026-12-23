@@ -1296,7 +1296,6 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   };
   const [cats, setCats] = React.useState(D.categories);
   const [loading, setLoading] = React.useState(true);
-  const [loadErr, setLoadErr] = React.useState("");
   const [adding, setAdding] = React.useState(false);
   const [editing, setEditing] = React.useState(null);
   const [saving, setSaving] = React.useState(false);
@@ -2101,6 +2100,7 @@ const ManageUsersView = ({ currentUser }) => {
 
   const [users, setUsers] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
+  const [loadErr, setLoadErr] = React.useState("");
   const [adding, setAdding] = React.useState(false);
   const [bulkOpen, setBulkOpen] = React.useState(false);   // 엑셀 일괄 등록
   const [detail, setDetail] = React.useState(null);

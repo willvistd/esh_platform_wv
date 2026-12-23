@@ -330,3 +330,9 @@
 - 로그인: users.email 에 중복 방지 제약이 없음. 같은 아이디 행을 모두 대조하고 active 계정을 우선한다(`LIMIT 1` 금지). 비밀번호는 입력값 그대로와 앞뒤 공백 제거본을 모두 비교(matchPw).
 - **소유자의 간헐적 로그인 실패 원인은 확정되지 않음**(운영 DB·기록을 볼 수 없음). 서버 기록의 '[로그인 실패]' 줄의 '같은아이디 계정수'로 판별할 것.
 - 「비밀번호 찾기」는 메일을 보내지 않는 가짜였음 → 관리자 문의 안내로 교체. 메일 재설정은 미구현.
+
+## 계정 목록 무한 로딩 (2026-12-22)
+- 원인: PR #470에서 `loadErr` 상태 선언이 ManageUsersView 가 아닌 ManageCategoriesView 에 들어감 → `setLoadErr is not defined` 로 로딩이 끝나지 않음.
+- **교훈: babel 변환 통과는 '선언 안 된 이름'을 못 잡는다.** 화면을 고치면 실제로 열어 볼 것.
+- **로컬 실행 가능**: 이 환경에 PostgreSQL(/usr/lib/postgresql)과 Chromium 이 있어 가짜 계정으로 서버와 화면을 띄울 수 있다(운영 DB는 여전히 접속 불가).
+  빈 DB에서는 initDB 가 테이블 순서 때문에 실패하므로 index.js 의 CREATE TABLE 문을 먼저 실행할 것. React 등은 npm 으로 받아 Playwright route 로 연결.
