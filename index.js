@@ -408,9 +408,18 @@ app.post('/api/upload-url', async (req, res) => {
   }
 });
 
+// Supabase 연결 창구(…pooler.supabase.com)는 포트에 따라 방식이 다르다.
+//   5432 = 연결을 붙잡고 있는 방식. 전체 15개뿐이라 서버가 여러 대 뜨면 꽉 차서 'max clients reached' 로 저장·로그인·목록이 실패했다(2026-12-23).
+//   6543 = 요청할 때만 빌려 쓰는 방식. 서버리스에 맞다.
+//   → 환경설정이 5432 로 되어 있어도 6543 을 쓴다. 6543 에 한 번도 붙지 못하면 원래 포트로 되돌아간다.
+//   ⚠ 빌려 쓰는 방식에서는 요청 사이에 연결 상태가 이어지지 않는다. SET, LISTEN, 이름 붙인 prepared statement, 세션 단위 잠금을 쓰지 말 것
+//     (트랜잭션 안의 pg_advisory_xact_lock 은 괜찮다).
+const PG_PORT_SET = parseInt(process.env.PGPORT || '5432');
+const PG_PORT_TX = parseInt(process.env.PG_TX_PORT || '6543');
+const PG_USE_TX = !!process.env.PG_TX_PORT || (PG_PORT_SET === 5432 && /pooler\.supabase\.com$/i.test(process.env.PGHOST || ''));
 const pool = new Pool({
   host:     process.env.PGHOST     || 'localhost',
-  port:     parseInt(process.env.PGPORT || '5432'),
+  port:     PG_USE_TX ? PG_PORT_TX : PG_PORT_SET,
   database: process.env.PGDATABASE || 'willvision',
   user:     process.env.PGUSER     || 'postgres',
   password: process.env.PGPASSWORD || '',
@@ -423,6 +432,44 @@ const pool = new Pool({
   idleTimeoutMillis: 10000,
   connectionTimeoutMillis: 30000,
 });
+// 쉬던 연결이 서버 쪽에서 끊겨도 프로그램이 멈추지 않게 한다(다음 요청이 새로 연결함)
+pool.on('error', (e) => console.warn('[DB] 쉬던 연결이 끊어졌습니다:', e.message));
+
+// 연결 자체가 거절되면 잠깐 쉬었다 다시 연결한다. 아직 아무 명령도 보내기 전이라 저장이 두 번 되는 일은 없다.
+const DB_BUSY_MSG = '지금 접속이 몰려 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
+const isDbBusy = (e) => /EMAXCONN|max clients reached|too many (clients|connections)|remaining connection slots/i.test(String((e && e.message) || ''));
+let pgConnectedOnce = false;
+const connectOnce = pool.connect.bind(pool);
+async function connectWithRetry() {
+  const waits = [200, 500, 1000, 2000, 3000];
+  for (let i = 0; ; i++) {
+    const port = pool.options.port;
+    try {
+      const c = await connectOnce();
+      pgConnectedOnce = true;
+      return c;
+    } catch (e) {
+      if (isDbBusy(e)) {
+        if (i < waits.length) { await new Promise((ok) => setTimeout(ok, waits[i] + Math.random() * 200)); continue; }
+        console.error('[DB] 연결이 꽉 찼습니다:', e.message);
+        throw Object.assign(new Error(DB_BUSY_MSG), { code: 'DB_BUSY' });
+      }
+      if (PG_USE_TX && !pgConnectedOnce && port !== PG_PORT_SET) {
+        console.error(`[DB] ${port} 포트 연결 실패, ${PG_PORT_SET} 포트로 되돌립니다:`, e.message);
+        pool.options.port = PG_PORT_SET;
+        continue;
+      }
+      if (PG_USE_TX && !pgConnectedOnce && pool.options.port !== port) continue;   // 다른 요청이 방금 포트를 되돌렸다
+      throw e;
+    }
+  }
+}
+// pool.query 도 안에서 pool.connect(콜백) 을 쓰므로 여기 한 곳만 바꾸면 모든 요청에 적용된다
+pool.connect = (cb) => {
+  const p = connectWithRetry();
+  if (typeof cb !== 'function') return p;
+  p.then((c) => cb(undefined, c, c.release), (e) => cb(e, undefined, () => {}));
+};
 
 // 데모 모드: 포트폴리오용 별도 배포에서 DEMO_MODE=true 설정 시 가짜 데이터 시딩 + 데모 안내 표시
 const DEMO_MODE = /^(1|true|yes|on)$/i.test(process.env.DEMO_MODE || '');
