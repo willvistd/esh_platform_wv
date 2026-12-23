@@ -353,6 +353,7 @@ const parseEvalId = (evalId) => {
 };
 // 목록에 없는 '고아' 평가를 재구성해 목록에 추가(추가된 개수 반환)
 const reconstructOrphanEvals = () => {
+  if (RISK_NOFIT.has("wv_risk_evalList")) return 0;   // 목록을 다 못 받았으면 빈 정보로 만들어 올리지 않는다
   if (RISK_DELETING > 0) return 0;   // 삭제가 진행 중이면 되살리지 않는다
   try {
     const list = getEvalList();
@@ -4368,19 +4369,127 @@ const riskWarnSaveFailed = (why) => {
   RISK_SAVE_WARNED = now;
   try { window.dispatchEvent(new CustomEvent("wv-risk-save-failed", { detail: why || "" })); } catch (e) {}
 };
+// ── 아직 서버에 올라가지 않은 내용 지키기 ──
+//   예전에는 서버 저장이 실패해도 표시가 없어서, 새로 고치면 서버의 옛 내용이 이 기기의 새 내용을 덮었다.
+//   RISK_UNSENT : { "계정|키": { t, at, base } } 저장할 때 남기고 서버가 받았다고 답하면 지운다.
+//                 base = 고치기 전 내용의 지문. 서버 값이 base 와 같으면 그사이 아무도 고치지 않은 것이다.
+//   RISK_KEPT   : [{ id, uid, k, at, base }] 자리를 비켜 따로 보관한 내용(본문은 RISK_KEPT_BODY + id).
+//                 다른 사람도 고쳐서 하나를 골라야 하거나, 같은 PC를 쓰는 다른 계정이 올리지 못한 것.
+//   ⚠ 이 이름들은 wv_risk_ 로 시작하면 안 된다(서버 동기화 대상 이름과 겹치지 않게).
+const RISK_UNSENT = "wvr_unsent_v1", RISK_KEPT = "wvr_kept_v1", RISK_KEPT_BODY = "wvr_kept_body_";
+const RISK_TOUCHED = {};   // 이 창에서 마지막으로 저장한 시각(서버 내용을 받는 도중 저장한 것을 덮지 않으려고)
+const riskHash = (str) => {
+  if (str == null) return "";
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return str.length + ":" + (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+};
+const riskReadJson = (key, empty) => { try { return JSON.parse(localStorage.getItem(key)) || empty; } catch (e) { return empty; } };
+const riskWriteJson = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); return true; } catch (e) { return false; } };
+// 목록형 자료(평가 목록·결재 대기)는 통째로 비교하지 않고 항목별로 비교한다
+const RISK_LIST_ID = { wv_risk_evalList: "evalId", wv_risk_pending_approvals: "id" };
+const riskListHashes = (key, raw) => {
+  const out = {};
+  try { (JSON.parse(raw) || []).forEach(e => { if (e && e[RISK_LIST_ID[key]] != null) out[e[RISK_LIST_ID[key]]] = riskHash(JSON.stringify(e)); }); } catch (e) {}
+  return out;
+};
+// 표시 이름. 목록형은 여러 사람이 함께 쓰는 자료라 계정과 상관없이 하나로 두고, 다음에 로그인한 사람이 이어서 올린다
+const riskMarkId = (key, uid) => (RISK_LIST_ID[key] ? "*" : uid) + "|" + key;
+const RISK_NOMARK = new Set();   // 저장 공간이 없어 표시를 못 남긴 것(전송까지 실패하면 '기기에 남아 있다'고 하면 안 됨)
+const RISK_NOFIT = new Set();    // 저장 공간이 없어 서버 내용을 이 기기에 다 못 받은 것(그대로 저장하면 서버 내용을 덮는다)
+const riskStopFull = () => {
+  try { window.alert("이 브라우저의 저장 공간이 가득 차서 저장하지 않았습니다.\n지금 저장하면 서버에 있는 내용이나 다른 사람이 쓴 내용을 덮을 수 있습니다.\n지금 쓴 내용은 저장되지 않았으니 화면을 닫기 전에 따로 적어 두고, 다른 컴퓨터에서 작성해 주세요."); } catch (e) {}
+  throw new Error("저장 공간이 부족해 저장하지 않았습니다.");
+};
+// 서버에는 있는데 이 기기에는 못 담은 자료 이름. 다른 창이나 새로 고친 창도 알 수 있게 브라우저에 적어 둔다
+const RISK_EMPTIED = "wvr_emptied_v1";
+const riskGuardFit = (key) => { if (RISK_NOFIT.has(key) || (localStorage.getItem(key) == null && riskReadJson(RISK_EMPTIED, []).includes(key))) riskStopFull(); };
+// 같은 자료의 저장·삭제는 순서대로 하나씩 보낸다(먼저 보낸 것이 늦게 도착해 새 내용을 덮는 것을 막음)
+const RISK_CHAIN = {};
+// 응답이 없으면 70초 뒤 끊고 다음 것을 보낸다(서버 한도 60초보다 길어야 처리 중인 옛 저장이 나중에 끼어들지 않는다)
+const riskInOrder = (key, send) => {
+  const p = (RISK_CHAIN[key] || Promise.resolve()).then(() => {
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 70000);
+    return send(ac.signal).finally(() => clearTimeout(timer));
+  });
+  RISK_CHAIN[key] = p.catch(() => {});
+  return p;
+};
+const riskIsStampKey = (key) => key === "wv_risk_deletedEvals" || key === "wv_risk_undeletedEvals";   // 늘 합쳐지므로 표시가 필요 없다
+// 저장 직전에 부른다. 이미 표시가 있으면 처음 base 를 유지한다(서버가 아는 마지막 내용이 기준이므로)
+const riskMarkUnsent = (key) => {
+  RISK_TOUCHED[key] = Date.now();
+  if (!isSyncedRiskKey(key) || riskIsStampKey(key)) return "";
+  if (!riskShelveOthers(key)) riskStopFull();   // 다른 계정이 못 올린 내용을 덮기 전에 따로 보관
+  const all = riskReadJson(RISK_UNSENT, {}), id = riskMarkId(key, RISK_USER_ID);
+  const t = Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+  let prev = null; try { prev = localStorage.getItem(key); } catch (e) {}
+  const base = all[id] ? all[id].base : (RISK_LIST_ID[key] ? riskListHashes(key, prev) : riskHash(prev));
+  // sent = 보냈지만 답을 아직 못 받은 내 글의 지문. 새로 고쳤을 때 서버 값이 이것이면 남이 고친 것이 아니다
+  const old = all[id], sent = old && !RISK_LIST_ID[key] ? [...(old.sent || []), riskHash(prev)].slice(-5) : [];
+  // by = 바꾼 계정(목록형은 여러 계정이 이어서 바꾸면 "mix")
+  all[id] = { t, at: new Date().toISOString(), base, sent, by: old && old.by !== RISK_USER_ID ? "mix" : RISK_USER_ID };
+  if (riskWriteJson(RISK_UNSENT, all)) RISK_NOMARK.delete(key); else RISK_NOMARK.add(key);
+  return t;
+};
+// 서버가 받았다고 답했을 때 부른다. 그사이 또 저장했으면(t 가 다름) 표시는 두고 기준만 옮긴다
+const riskMarkSent = (key, t, value) => {
+  const all = riskReadJson(RISK_UNSENT, {}), id = riskMarkId(key, RISK_USER_ID);
+  if (!all[id]) return;
+  if (all[id].t === t) delete all[id];
+  else all[id].base = RISK_LIST_ID[key] ? riskListHashes(key, value) : riskHash(value);
+  riskWriteJson(RISK_UNSENT, all);
+};
+const riskDropUnsent = (test) => {
+  const all = riskReadJson(RISK_UNSENT, {}); let hit = false;
+  Object.keys(all).forEach(id => { if (test(id.slice(id.indexOf("|") + 1), id.slice(0, id.indexOf("|")))) { delete all[id]; hit = true; } });
+  if (hit) riskWriteJson(RISK_UNSENT, all);
+};
+const riskKeep = (uid, key, body, at, base, before) => {
+  const list = riskReadJson(RISK_KEPT, []);
+  if (list.some(x => x.uid === uid && x.k === key && riskHash(localStorage.getItem(RISK_KEPT_BODY + x.id)) === riskHash(body))) return true;
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  try { localStorage.setItem(RISK_KEPT_BODY + id, body); } catch (e) { return false; }
+  if (riskWriteJson(RISK_KEPT, [...list, { id, uid, k: key, at, base, before: !!before }])) return true;
+  try { localStorage.removeItem(RISK_KEPT_BODY + id); } catch (e) {}
+  return false;
+};
+const riskUnkeep = (test) => {
+  const list = riskReadJson(RISK_KEPT, []), gone = list.filter(test);
+  if (!gone.length) return;
+  riskWriteJson(RISK_KEPT, list.filter(x => !gone.includes(x)));
+  gone.forEach(x => { try { localStorage.removeItem(RISK_KEPT_BODY + x.id); } catch (e) {} });
+};
+// 이 자리에 다른 계정이 못 올린 내용이 있으면 그 계정 이름으로 보관한다. 보관할 자리가 없으면 false
+const riskShelveOthers = (key) => {
+  if (RISK_LIST_ID[key] || riskIsStampKey(key)) return true;
+  const all = riskReadJson(RISK_UNSENT, {});
+  let body = null; try { body = localStorage.getItem(key); } catch (e) {}
+  let ok = true;
+  Object.keys(all).forEach(id => {
+    const who = id.slice(0, id.indexOf("|"));
+    if (id.slice(id.indexOf("|") + 1) !== key || who === RISK_USER_ID) return;
+    if (body == null || riskHash(body) === all[id].base || riskKeep(who, key, body, all[id].at, all[id].base)) riskDropUnsent((x, u) => x === key && u === who);
+    else ok = false;
+  });
+  return ok;
+};
+const riskKeptMine = () => riskReadJson(RISK_KEPT, []).filter(x => x.uid === RISK_USER_ID);
 let RISK_TOMB_SENT = Promise.resolve();   // 마지막 삭제·되살림 기록 전송
 // quiet403: 로그인 직후 자동 동기화에서만 씀. 이 기기에 남은 다른 팀의 옛 자료가 거절되는 것은 정상이라 경고하지 않는다.
-const riskPushServer = (key, value, quiet403) => {
-  if (!RISK_OWNER || !isSyncedRiskKey(key)) return;
+const riskPushServer = (key, value, quiet403, mark) => {
+  if (!RISK_OWNER || !isSyncedRiskKey(key)) return Promise.resolve(false);
   try {
-    const send = () => fetch("/api/risk-store", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: RISK_OWNER, key, value }) });
+    const send = (signal) => fetch("/api/risk-store", { signal, method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: RISK_OWNER, key, value }) });
     // 목록은 삭제·되살림 기록이 서버에 먼저 들어간 뒤 보낸다. 서버는 삭제 기록이 있는 평가만 목록에서 빼기 때문.
     let req;
-    if (key === "wv_risk_deletedEvals" || key === "wv_risk_undeletedEvals") { req = RISK_TOMB_SENT.then(send); RISK_TOMB_SENT = req.catch(() => {}); }
-    else req = key === "wv_risk_evalList" ? RISK_TOMB_SENT.then(send) : send();
-    req.then(r => { if (!r.ok && !(quiet403 && r.status === 403)) riskWarnSaveFailed(r.status === 401 ? "login" : r.status === 403 ? (riskIsReadOnly() ? "readonly" : "scope") : "server"); })
-      .catch(() => riskWarnSaveFailed("network"));
-  } catch (e) { riskWarnSaveFailed("network"); }
+    if (key === "wv_risk_deletedEvals" || key === "wv_risk_undeletedEvals") { req = RISK_TOMB_SENT.then(() => riskInOrder(key, send)); RISK_TOMB_SENT = req.catch(() => {}); }
+    else req = key === "wv_risk_evalList" ? RISK_TOMB_SENT.then(() => riskInOrder(key, send)) : riskInOrder(key, send);
+    return req.then(r => { if (r.ok) riskMarkSent(key, mark, value); if (!r.ok && !(quiet403 && r.status === 403)) riskWarnSaveFailed(RISK_NOMARK.has(key) ? "full" : r.status === 401 ? "login" : r.status === 403 ? (riskIsReadOnly() ? "readonly" : "scope") : "server"); return r.ok; })
+      .catch(() => { riskWarnSaveFailed(RISK_NOMARK.has(key) ? "full" : "network"); return false; });
+  } catch (e) { riskWarnSaveFailed("network"); return Promise.resolve(false); }
 };
 // 보기 전용 계정(열람 전용·임원)은 서버 저장이 막혀 있다.
 //   ⚠ 로컬에만 저장되면 그 브라우저에서는 저장된 것처럼 보이지만 아무도 못 본다.
@@ -4395,18 +4504,23 @@ const riskSave = (key, data) => {
     try { window.alert("이 계정은 보기 전용입니다. 위험성평가는 저장할 수 없습니다.\n작성 권한이 있는 계정으로 로그인해 주세요."); } catch (e) {}
     throw new Error("보기 전용 계정이라 저장하지 않았습니다.");
   }
+  riskGuardFit(key);
   const json = JSON.stringify(data);
+  const mark = riskMarkUnsent(key);   // 내용을 바꾸기 전에 먼저 표시한다
   try { localStorage.setItem(key, json); } catch (e) { riskWarnSaveFailed("full"); }
-  riskPushServer(key, json);
+  riskPushServer(key, json, false, mark);
   try { window.dispatchEvent(new CustomEvent("wv-risk-changed", { detail: key })); } catch (e) {}
 };
 const riskLoad = (key) => {
   try { const d = localStorage.getItem(key); return d ? JSON.parse(d) : null; } catch { return null; }
 };
 const riskRemove = (key) => {
+  RISK_TOUCHED[key] = Date.now(); RISK_NOFIT.delete(key);
+  const emptied = riskReadJson(RISK_EMPTIED, []); if (emptied.includes(key)) riskWriteJson(RISK_EMPTIED, emptied.filter(k => k !== key));
+  riskDropUnsent(k => k === key); riskUnkeep(x => x.k === key);
   try { localStorage.removeItem(key); } catch(e) {}
   if (RISK_OWNER && isSyncedRiskKey(key)) {
-    try { fetch("/api/risk-store", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: RISK_OWNER, key }) }).catch(() => {}); } catch (e) {}
+    riskInOrder(key, (signal) => fetch("/api/risk-store", { signal, method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: RISK_OWNER, key }) })).catch(() => {});
   }
   try { window.dispatchEvent(new CustomEvent("wv-risk-changed", { detail: key })); } catch (e) {}
 };
@@ -4414,14 +4528,20 @@ const riskRemove = (key) => {
 const riskPushServerChecked = async (key, value) => {
   if (!RISK_OWNER || !isSyncedRiskKey(key)) return { ok: false, skipped: true };
   try {
-    const r = await fetch("/api/risk-store", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: RISK_OWNER, key, value }) });
+    const r = await riskInOrder(key, (signal) => fetch("/api/risk-store", { signal, method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: RISK_OWNER, key, value }) }));
     return { ok: r.ok, status: r.status };
   } catch (e) { return { ok: false, error: e.message }; }
 };
 const riskSaveChecked = async (key, data) => {
+  riskGuardFit(key);
   const json = JSON.stringify(data);
-  try { localStorage.setItem(key, json); } catch (e) {}
-  return await riskPushServerChecked(key, json);
+  const mark = riskMarkUnsent(key);
+  let local = true;
+  try { localStorage.setItem(key, json); } catch (e) { local = false; }
+  const res = { ...(await riskPushServerChecked(key, json)), local };
+  if (res.ok) riskMarkSent(key, mark, json);
+  if (res.ok && !local) RISK_NOFIT.add(key);   // 이 기기에는 옛 사진이 남아 있으므로, 이어서 저장해 새 사진을 덮지 않게 막는다
+  return res;
 };
 // 이미지 업로드 시 자동 리사이즈+압축 → base64 용량 대폭 감소(서버 동기화 실패/용량초과 방지)
 const compressImageFile = (file, maxDim = 1600, quality = 0.72) => new Promise((resolve, reject) => {
@@ -4457,16 +4577,29 @@ const compressImageFile = (file, maxDim = 1600, quality = 0.72) => new Promise((
 // 비어있으면(계정 첫 사용) 현재 로컬 데이터를 서버로 초기 업로드.
 window.__hydrateRiskStore = async (userId) => {
   RISK_OWNER = RISK_SHARED_OWNER;
+  if (userId != null) RISK_USER_ID = String(userId);
+  const uid = RISK_USER_ID, startedAt = Date.now();
   const legacyOwner = userId != null ? String(userId) : RISK_USER_ID;
-  const fetchOwner = async (o) => {
-    try { const r = await fetch("/api/risk-store?owner=" + encodeURIComponent(o)); if (!r.ok) return []; const d = await r.json(); return (d && d.items) || []; }
-    catch (e) { return []; }
+  // 못 읽으면 null. '비어 있음'과 구별해야 한다(예전에는 못 읽어도 빈 것으로 보고 이 기기의 옛 내용을 서버에 올렸다)
+  const fetchOwner = async (o, tries) => {
+    for (let i = 0; i < tries; i++) {
+      if (i) await new Promise(ok => setTimeout(ok, 1500));
+      const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 30000);
+      try {
+        const r = await fetch("/api/risk-store?owner=" + encodeURIComponent(o), { signal: ac.signal });
+        if (r.status === 401) return undefined;   // 로그인이 풀림: 로그인 화면으로 넘어가므로 따로 알리지 않는다
+        if (r.ok) { const d = await r.json(); if (d && Array.isArray(d.items)) return d.items; }
+      } catch (e) {} finally { clearTimeout(timer); }
+    }
+    return null;
   };
   const parseList = (v) => { try { return JSON.parse(v) || []; } catch { return []; } };
   try {
     // 공유 저장소 + (이관용) 레거시 계정별 저장소 로드
-    const sharedItems = await fetchOwner(RISK_SHARED_OWNER);
-    const legacyItems = (legacyOwner && legacyOwner !== RISK_SHARED_OWNER) ? await fetchOwner(legacyOwner) : [];
+    const sharedItems = await fetchOwner(RISK_SHARED_OWNER, 1);   // 다시 시도는 공용 fetch 가 한다
+    if (!sharedItems) { if (sharedItems === null) riskWarnSaveFailed("load"); return false; }   // 이 기기의 내용은 건드리지 않는다
+    const legacyItems = ((legacyOwner && legacyOwner !== RISK_SHARED_OWNER) ? await fetchOwner(legacyOwner, 1) : []) || [];
+    if (uid !== RISK_USER_ID) return false;   // 받는 사이 다른 계정으로 바뀜
     // 병합: 공유 우선, 레거시는 보조. evalList는 evalId 기준 합집합.
     const merged = {};
     legacyItems.forEach(it => { merged[it.k] = it.v; });
@@ -4483,24 +4616,77 @@ window.__hydrateRiskStore = async (userId) => {
     // ⚠️ 자료 유실 방지(안전장치): 로컬을 '지우고 서버로 교체'하지 않는다.
     //    서버(merged)와 로컬을 합쳐, 어느 한쪽에만 있어도 보존한다.
     //    - evalList: evalId 합집합(양쪽 모두 보존, 중복은 필드 병합)
-    //    - 그 외 단계/표: 서버 우선.
-    //      (아래 savedAtOf 는 _savedAt 이 "오후 2:55" 같은 현지 시각 글자라 Date.parse 가 늘 실패해
-    //       양쪽 0 이 되므로, 사실상 '서버 우선'으로만 동작한다. 시각 비교를 살리려면 _savedAt 을
-    //       ISO 형식으로 바꾸는 작업이 먼저다. 지금 고치면 승자가 통째로 바뀌어 위험해 그대로 둔다.)
+    //    - 그 외 단계/표: 서버 우선. 단, 이 기기에서 저장했지만 서버가 받지 못한 것(RISK_UNSENT)은 지킨다.
     //    로컬에만 있는 자료는 서버로 올려 다른 기기에서도 보이게 한다.
-    const savedAtOf = (v) => { try { const o = JSON.parse(v); return (o && o._savedAt) ? (Date.parse(o._savedAt) || 0) : 0; } catch { return 0; } };
     const localMap = {};
     for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (isSyncedRiskKey(k)) { try { localMap[k] = localStorage.getItem(k); } catch (e) {} } }
+    // 이 계정이 따로 보관해 둔 내용 중, 그사이 서버 내용이 바뀌지 않은 것은 제자리로 돌린다
+    const unsent = riskReadJson(RISK_UNSENT, {});
+    riskKeptMine().filter(x => x.base).forEach(x => {
+      let body = null; try { body = localStorage.getItem(RISK_KEPT_BODY + x.id); } catch (e) {}
+      const sv = merged[x.k];
+      if (body == null || body === sv) { riskUnkeep(y => y.id === x.id); return; }
+      if (unsent[uid + "|" + x.k] || !riskShelveOthers(x.k)) return;
+      Object.keys(unsent).forEach(id => { if (id !== uid + "|" + x.k && id.slice(id.indexOf("|") + 1) === x.k) { delete unsent[id]; if (localMap[x.k] !== sv) delete localMap[x.k]; } });
+      if ((sv != null && riskHash(sv) !== x.base)) return;   // 서버도 바뀜: 화면에서 고르게 둔다
+      if (sv == null && localMap[x.k] != null && localMap[x.k] !== body) return;
+      unsent[uid + "|" + x.k] = { t: "kept", at: x.at, base: x.base };
+      if (!riskWriteJson(RISK_UNSENT, unsent)) { delete unsent[uid + "|" + x.k]; return; }
+      try { localStorage.setItem(x.k, body); } catch (e) { return; }
+      localMap[x.k] = body;
+      riskUnkeep(y => y.id === x.id);
+    });
+    // 서버 값(sv)과 이 기기 값(lv)이 다를 때 무엇을 쓸지 정한다. 버리는 쪽이 '아직 안 올라간 내용'이면 먼저 따로 보관한다.
+    const holdLocal = new Set();   // 보관할 자리가 없어 이 기기에 그대로 둔 것(서버에도 올리지 않는다)
+    const pickStep = (k, sv, lv) => {
+      if (sv === lv) { riskDropUnsent(x => x === k); return sv; }
+      const h = riskHash(lv), owners = Object.keys(unsent).filter(id => id.slice(id.indexOf("|") + 1) === k);
+      let win = sv;
+      owners.forEach(id => {
+        const who = id.slice(0, id.indexOf("|")), m = unsent[id];
+        if (h === m.base) { riskDropUnsent((x, u) => x === k && u === who); return; }        // 기기 내용이 옛것 그대로(저장 공간 부족 등)
+        if (who === uid && (riskHash(sv) === m.base || (m.sent || []).includes(riskHash(sv)))) { win = lv; return; }                     // 서버는 그대로: 내 것을 다시 올린다
+        if (riskKeep(who, k, lv, m.at, m.base)) riskDropUnsent((x, u) => x === k && u === who);   // 서버도 바뀜, 또는 다른 계정 것
+        else { win = lv; holdLocal.add(k); riskWarnSaveFailed("full"); }                                         // 보관할 자리가 없으면 덮지 않는다
+      });
+      return win;
+    };
+    // 목록: 이 계정이 바꿨는데 서버가 받지 못한 항목만 내 것이 이긴다
+    const mineList = (k) => {
+      const m = unsent[riskMarkId(k, uid)]; if (!m || !m.base || typeof m.base !== "object") return () => false;
+      return (e) => riskHash(JSON.stringify(e)) !== m.base[e[RISK_LIST_ID[k]]];
+    };
+    // 합친 뒤에는 기준을 새로 잡는다. 안 그러면 다음번에 남이 고친 항목까지 내가 고친 것으로 보고 옛값을 올린다
+    const rebase = (k, changed) => {
+      const all = riskReadJson(RISK_UNSENT, {}), m = all[riskMarkId(k, uid)]; if (!m) return;
+      const f = RISK_LIST_ID[k], mineIds = new Set(parseList(localMap[k]).filter(e => e && e[f] != null && changed(e)).map(e => String(e[f])));
+      const now = riskListHashes(k, finalMap[k]), base = {};
+      Object.keys(now).forEach(id => { if (!mineIds.has(id)) base[id] = now[id]; else if (m.base && m.base[id]) base[id] = m.base[id]; });
+      m.base = base; riskWriteJson(RISK_UNSENT, all);
+    };
     const finalMap = {};
     new Set([...Object.keys(merged), ...Object.keys(localMap)]).forEach(k => {
       if (!isSyncedRiskKey(k)) return;
+      if (RISK_TOUCHED[k] >= startedAt && !riskIsStampKey(k)) return;   // 서버 내용을 받는 도중 저장·삭제한 것은 그대로 둔다
       const sv = merged[k], lv = localMap[k];
       if (sv == null) { finalMap[k] = lv; return; }
       if (lv == null) { finalMap[k] = sv; return; }
       if (k === "wv_risk_evalList") {
-        const m = new Map();
-        [...parseList(lv), ...parseList(sv)].forEach(e => { if (e && e.evalId) m.set(e.evalId, { ...(m.get(e.evalId) || {}), ...e }); });
-        finalMap[k] = JSON.stringify([...m.values()]);
+        const m = new Map(), changed = mineList(k);
+        // 앞사람이 못 올린 변경을 내 권한으로 올릴 때는 권한에 관계된 값(사업장 연결·표준 지정)은 서버 것을 쓴다
+        const mark = unsent[riskMarkId(k, uid)], svMap = new Map(parseList(sv).filter(e => e && e.evalId).map(e => [e.evalId, e]));
+        const own = (e) => {
+          const o = svMap.get(e.evalId); if (!o || !mark || mark.by === uid) return e;
+          const r = { ...e }; ["siteId", "사업장명", "company", "ownerHq", "isTemplate"].forEach(f => { if (f in o) r[f] = o[f]; else delete r[f]; });
+          return r;
+        };
+        [...parseList(lv).map(e => (e && e.evalId ? own(e) : e)), ...parseList(sv), ...parseList(lv).filter(e => e && e.evalId && changed(e)).map(own)].forEach(e => { if (e && e.evalId) m.set(e.evalId, { ...(m.get(e.evalId) || {}), ...e }); });
+        finalMap[k] = JSON.stringify([...m.values()]); rebase(k, changed);
+      } else if (k === "wv_risk_pending_approvals") {
+        // 결재 대기: 서버 목록에, 이 계정이 보냈지만 서버가 받지 못한 항목을 더한다
+        const m = new Map(), changed = mineList(k);
+        [...parseList(sv), ...parseList(lv).filter(e => e && e.id != null && changed(e))].forEach(e => { if (e) m.set(e.id, e); });
+        finalMap[k] = JSON.stringify([...m.values()]); rebase(k, changed);
       } else if (k === "wv_risk_deletedEvals" || k === "wv_risk_undeletedEvals") {
         // 삭제·되살림 기록은 ID별로 **더 나중 시각**을 남긴다(옛 배열 형태도 변환).
         //   단순 합집합으로 합치면, 옛 기기의 오래된 삭제 기록이 새로 만든 평가를 다시 지워 버린다.
@@ -4509,7 +4695,7 @@ window.__hydrateRiskStore = async (userId) => {
         Object.keys(b).forEach(id => { if (!out[id] || stampMs(b[id]) > stampMs(out[id])) out[id] = b[id]; });
         finalMap[k] = JSON.stringify(out);
       } else {
-        finalMap[k] = (savedAtOf(lv) > savedAtOf(sv)) ? lv : sv;
+        finalMap[k] = pickStep(k, sv, lv);
       }
     });
     // 삭제 묘비 적용: 삭제된 평가는 목록에서 빼고, 그 단계/표 키도 정리(삭제한 건 새로고침해도 안 뜸)
@@ -4528,28 +4714,126 @@ window.__hydrateRiskStore = async (userId) => {
     }
     // 로컬에 기록(절대 삭제하지 않음) + 서버와 값이 다른 것만 업로드(로컬 전용 자료 보존)
     const sharedKeys = new Set(sharedItems.map(it => it.k));
-    Object.keys(finalMap).forEach(k => {
+    const isMineUnsent = riskReadJson(RISK_UNSENT, {}), pushed = {};
+    RISK_NOFIT.clear();
+    // 사진은 맨 나중에 적는다(공간이 모자라면 글이 먼저 들어가도록)
+    const isPhoto = (k) => /^wv_risk_(photos|mtgphotos)_/.test(k) ? 1 : 0;
+    // 글이나 목록이 안 들어가면, 서버와 똑같은 사진을 이 기기에서만 비우고 다시 적는다(사진은 맨 뒤에 자리가 있으면 다시 들어간다)
+    const fitByPhotos = (k) => Object.keys(finalMap).filter(p => isPhoto(p) && localMap[p] != null && localMap[p] === merged[p]).some(p => {
+      localStorage.removeItem(p);
+      // 비웠다고 적어 두지 못하면 사진을 되돌려 놓는다(다른 창에서 빈 칸으로 보여 서버 사진을 덮을 수 있으므로)
+      if (!riskWriteJson(RISK_EMPTIED, [...new Set([...riskReadJson(RISK_EMPTIED, []), p])])) { try { localStorage.setItem(p, merged[p]); } catch (e) { localMap[p] = null; } return false; }
+      localMap[p] = null;
+      try { localStorage.setItem(k, finalMap[k]); return true; } catch (e) { return false; }
+    });
+    Object.keys(finalMap).sort((a, b) => isPhoto(a) - isPhoto(b)).forEach(k => {
       // 삭제된 평가의 단계/표 키는 로컬·서버에서 제거
       const id = evalIdOfKey(k);
       if (id && deletedSet.has(id)) {
         try { localStorage.removeItem(k); } catch (e) {}
-        try { fetch("/api/risk-store", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: RISK_OWNER, key: k }) }).catch(() => {}); } catch (e) {}
+        riskDropUnsent(x => x === k); riskUnkeep(x => x.k === k);
+        riskInOrder(k, (signal) => fetch("/api/risk-store", { signal, method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: RISK_OWNER, key: k }) })).catch(() => {});
         return;
       }
-      try { localStorage.setItem(k, finalMap[k]); } catch (e) {}
-      if (!sharedKeys.has(k) || finalMap[k] !== merged[k]) riskPushServer(k, finalMap[k], true);
+      if (finalMap[k] !== localMap[k]) { try { localStorage.setItem(k, finalMap[k]); } catch (e) { if (isPhoto(k) || !fitByPhotos(k)) RISK_NOFIT.add(k); } }
+      if (holdLocal.has(k)) { RISK_NOFIT.add(k); return; }   // 여기서 저장하면 서버의 새 내용을 덮으므로 막는다
+      const m = isMineUnsent[riskMarkId(k, uid)];
+      // 내가 저장했던 것을 다시 올리는 경우에는 거절되면 알린다(그 밖의 옛 자료가 거절되는 것은 정상)
+      if (!sharedKeys.has(k) || finalMap[k] !== merged[k]) pushed[k] = riskPushServer(k, finalMap[k], !m || (!!m.by && m.by !== uid), m && m.t);
+      else if (m) riskMarkSent(k, m.t, finalMap[k]);
     });
     // 레거시 데이터는 공유로 이관 후 삭제(공유에 이미 합쳐 보존됨)
     if (legacyItems.length > 0 && legacyOwner && legacyOwner !== RISK_SHARED_OWNER) {
-      legacyItems.forEach(it => {
+      // 공유 저장소에 실제로 들어간 것만 지운다(올리기가 실패했는데 지우면 자료가 없어진다)
+      legacyItems.forEach(async it => {
+        if (isSyncedRiskKey(it.k) && !((await pushed[it.k]) || (pushed[it.k] === undefined && sharedKeys.has(it.k)))) return;
         try { fetch("/api/risk-store", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: legacyOwner, key: it.k }) }).catch(() => {}); } catch (e) {}
       });
     }
+    const notHere = Object.keys(finalMap).filter(k => localStorage.getItem(k) == null && !deletedSet.has(evalIdOfKey(k)) && (merged[k] != null));
+    if (notHere.length || localStorage.getItem(RISK_EMPTIED)) riskWriteJson(RISK_EMPTIED, notHere);
+    if (RISK_NOFIT.size) riskWarnSaveFailed("nofit");
     // 안전장치: 서버 자료가 로컬에 반영된 뒤, 목록에서 사라진 평가를 단계 자료로 복구
     reconstructOrphanEvals();
     try { window.dispatchEvent(new Event("wv-risk-changed")); } catch (e) {}
     return true;
   } catch (e) { return false; }
+};
+// ── 저장하지 못해 따로 보관한 내용 안내 ──
+const riskKeptLabel = (k) => {
+  let step = "위험성평가", id = "", m;
+  const STEP = { cover: "표지", site: "사업장 정보", meeting: "회의록", photos: "현장 사진", training: "결과 전파 교육" };
+  if ((m = k.match(/^wv_risk_mtgphotos_(meeting|training)_(.+)$/))) { step = m[1] === "meeting" ? "회의 사진" : "교육 사진"; id = m[2]; }
+  else if ((m = k.match(/^wv_risk_table_(.+)_([^_]+)$/))) { step = "위험성평가표 (" + m[2] + ")"; id = m[1]; }
+  else if ((m = k.match(/^wv_risk_(cover|site|meeting|photos|training)_(.+)$/))) { step = STEP[m[1]]; id = m[2]; }
+  const ev = getEvalList().find(e => e.evalId === id);
+  return { step, site: getEvalSiteName(ev || { evalId: id }), year: ev ? ev.year : "" };
+};
+const RiskKeptNotice = ({ onOpen }) => {
+  const [, tick] = React.useState(0);
+  const [msg, setMsg] = React.useState("");
+  const [asking, setAsking] = React.useState("");
+  React.useEffect(() => {
+    const h = () => tick(n => n + 1);
+    window.addEventListener("wv-risk-changed", h);
+    return () => window.removeEventListener("wv-risk-changed", h);
+  }, []);
+  const list = riskKeptMine();
+  if (!list.length && !msg) return null;
+  const box = { border: "1.5px solid var(--danger)", borderRadius: "var(--r-md)", padding: "14px 16px", margin: "0 0 18px", background: "var(--card-bg)", color: "var(--fg)", fontSize: 14, lineHeight: 1.6 };
+  if (onOpen) {   // 작성 화면에서는 안내만 하고 목록 화면에서 고르게 한다(쓰던 화면의 내용이 갑자기 바뀌지 않게)
+    return list.length ? (
+      <div className="no-print" style={{ ...box, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <span style={{ flex: "1 1 220px" }}>서버에 저장하지 못해 따로 보관한 내용이 {list.length}개 있습니다.</span>
+        <button className="btn btn-secondary btn-sm" onClick={onOpen}>확인하기</button>
+      </div>
+    ) : null;
+  }
+  // 자리 바꾸기: 지금 내용을 보관함에 넣고 보관한 내용을 저장한다. 다시 누르면 원래대로 돌아간다.
+  const swap = (x) => {
+    let mine = null, now = null;
+    try { mine = localStorage.getItem(RISK_KEPT_BODY + x.id); now = localStorage.getItem(x.k); } catch (e) {}
+    if (mine == null) { riskUnkeep(y => y.id === x.id); tick(n => n + 1); return; }
+    const full = () => setMsg("저장 공간이 부족해 바꾸지 못했습니다. 내용은 그대로 있습니다.");
+    if (now != null && !riskKeep(RISK_USER_ID, x.k, now, new Date().toISOString(), "", !x.before)) { full(); return; }
+    // 서버에 보내기 전에 이 기기에 들어가는지 먼저 본다
+    try { localStorage.setItem(x.k, mine); if (now != null) localStorage.setItem(x.k, now); else localStorage.removeItem(x.k); } catch (e) { full(); return; }
+    try { riskSave(x.k, JSON.parse(mine)); } catch (e) { setMsg("바꾸지 못했습니다. 내용은 그대로 있습니다."); return; }
+    let ok = false; try { ok = localStorage.getItem(x.k) === JSON.stringify(JSON.parse(mine)); } catch (e) {}
+    if (ok) riskUnkeep(y => y.id === x.id);
+    setMsg(ok ? "바꿨습니다. 평가를 열어 확인해 주세요. 바꾸기 전 내용은 아래에 보관했습니다." : "저장 공간이 부족해 바꾸지 못했습니다. 내용은 그대로 있습니다.");
+    tick(n => n + 1);
+  };
+  return (
+    <div className="no-print" style={box}>
+      <div style={{ fontWeight: 700, fontSize: 15 }}>따로 보관한 위험성평가 내용</div>
+      <div style={{ margin: "4px 0 10px" }}>서버에 저장하지 못한 사이에 다른 곳에서도 같은 부분을 고쳐, 두 내용을 모두 남겨 두었습니다. 평가를 열면 지금 쓰는 내용이 보입니다. 「보관한 내용으로 바꾸기」를 누르면 서버에도 저장되어 다른 사람에게도 보입니다. 바꾸기 전 내용도 보관되니 다시 눌러 되돌릴 수 있습니다.</div>
+      {msg && <div role="status" style={{ fontWeight: 700, marginBottom: 8 }}>{msg}</div>}
+      {list.map(x => {
+        const l = riskKeptLabel(x.k);
+        return (
+          <div key={x.id} style={{ borderTop: "1px solid var(--line)", padding: "10px 0", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <div style={{ flex: "1 1 240px", minWidth: 0 }}>
+              <b>{l.site || "사업장 이름 없음"}</b> {l.year ? l.year + "년 " : ""}{l.step}{x.before ? ", 바꾸기 전 내용" : ""}
+              <div style={{ fontSize: 13, color: "var(--fg-3)" }}>보관한 때 {new Date(x.at).toLocaleString("ko-KR", { dateStyle: "long", timeStyle: "short" })}</div>
+            </div>
+            {asking === x.id ? (
+              <>
+                <span style={{ fontSize: 13 }}>지금 내용을 그대로 쓰고, 보관한 내용은 지울까요? 되돌릴 수 없습니다.</span>
+                <button className="btn btn-secondary btn-sm" onClick={() => setAsking("")}>취소</button>
+                <button className="btn btn-danger btn-sm" onClick={() => { riskUnkeep(y => y.id === x.id); setAsking(""); setMsg(""); tick(n => n + 1); }}>지우기</button>
+              </>
+            ) : (
+              <>
+                <button className="btn btn-primary btn-sm" onClick={() => swap(x)}>보관한 내용으로 바꾸기</button>
+                <button className="btn btn-secondary btn-sm" onClick={() => setAsking(x.id)}>지금 내용 쓰기</button>
+              </>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 };
 const riskSavedAt = (key) => riskLoad(key)?._savedAt || "";
 
@@ -4623,6 +4907,7 @@ const RiskSubHeader = ({ onNav, stepInfo, extra }) => {
           <RiskEvalContextBadge ctx={ctx} />
         </div>
       )}
+      <div style={{ marginTop: 12 }}><RiskKeptNotice onOpen={() => onNav({ name: "risk-overview" })} /></div>
     </div>
   );
 };
@@ -5198,6 +5483,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   return (
     <div className="content" style={{ maxWidth: 1300 }}>
       <style>{RISK_STYLE}</style>
+      <RiskKeptNotice />
       <div className="content-hd">
         <div>
           <h1 className="content-title">위험성평가</h1>
@@ -5680,6 +5966,7 @@ const RiskOverviewView = ({ onNav, currentUser }) => {
   return (
     <div className="content" style={{ maxWidth: 1100 }}>
       <style>{RISK_STYLE}</style>
+      <RiskKeptNotice />
       {/* 헤더 */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
         <button className="risk-back-btn" onClick={() => onNav({ name: "risk-assessment" })}>
@@ -8167,9 +8454,10 @@ const RiskPhotosView = ({ onNav, inPrintAll }) => {
   const handleSave = async () => {
     const at = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
     const res = await riskSaveChecked(SAVE_KEY, { photos, _savedAt: at });
-    setSavedAt(at);
+    if (res.ok || res.local) setSavedAt(at);
+    if (res.ok && !res.local) alert("사진은 서버에 저장됐습니다. 이 브라우저의 저장 공간이 가득 차서 화면에는 예전 사진이 보일 수 있습니다.\n이 단계를 더 고치려면 다른 컴퓨터에서 작성해 주세요.");
     if (RISK_OWNER && res && !res.ok && !res.skipped) {
-      alert("⚠ 사진이 이 기기에는 저장됐지만 서버 저장에 실패했습니다.\n사진 용량이 크거나 네트워크 문제일 수 있어요. 사진 수를 줄이거나 잠시 후 다시 저장해 주세요.");
+      alert(res.local === false ? "사진을 저장하지 못했습니다. 이 브라우저의 저장 공간이 가득 찼습니다.\n사진 수를 줄이고 다시 저장해 주세요." : "사진이 이 기기에는 저장됐지만 서버 저장에 실패했습니다.\n사진 용량이 크거나 네트워크 문제일 수 있어요. 사진 수를 줄이거나 잠시 후 다시 저장해 주세요.");
     }
   };
 
@@ -9199,9 +9487,10 @@ const RiskMeetingPhotosView = ({ onNav, currentUser }) => {
   const handleSave = async () => {
     const at = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
     const res = await riskSaveChecked(SAVE_KEY, { title, site, date, photos, _savedAt: at });
-    setSavedAt(at);
+    if (res.ok || res.local) setSavedAt(at);
+    if (res.ok && !res.local) alert("사진은 서버에 저장됐습니다. 이 브라우저의 저장 공간이 가득 차서 화면에는 예전 사진이 보일 수 있습니다.\n이 단계를 더 고치려면 다른 컴퓨터에서 작성해 주세요.");
     if (RISK_OWNER && res && !res.ok && !res.skipped) {
-      alert("⚠ 사진이 이 기기에는 저장됐지만 서버 저장에 실패했습니다.\n사진 용량이 크거나 네트워크 문제일 수 있어요. 사진 수를 줄이거나 잠시 후 다시 저장해 주세요.");
+      alert(res.local === false ? "사진을 저장하지 못했습니다. 이 브라우저의 저장 공간이 가득 찼습니다.\n사진 수를 줄이고 다시 저장해 주세요." : "사진이 이 기기에는 저장됐지만 서버 저장에 실패했습니다.\n사진 용량이 크거나 네트워크 문제일 수 있어요. 사진 수를 줄이거나 잠시 후 다시 저장해 주세요.");
     }
   };
 
@@ -9464,11 +9753,13 @@ const RiskHazardTypesView = ({ onNav }) => (
     document.head.appendChild(st);
   } catch (e) {}
   const TEXT = {
-    network: "지금 인터넷이 끊겨 저장이 서버에 올라가지 않았습니다. 화면을 닫지 마시고 잠시 뒤 다시 저장해 주세요.",
-    server: "서버에 저장하지 못했습니다. 잠시 뒤 다시 저장해 주세요. 계속 안 되면 알려 주세요.",
+    network: "지금 인터넷이 끊겨 저장이 서버에 올라가지 않았습니다. 내용은 이 기기에 남아 있습니다. 잠시 뒤 다시 저장해 주세요.",
+    server: "서버에 저장하지 못했습니다. 잠시 뒤 다시 저장해 주세요. 내용은 이 기기에 남아 있습니다. 계속 안 되면 알려 주세요.",
     login: "로그인이 풀려 저장되지 않았습니다. 새 창에서 다시 로그인한 뒤 저장해 주세요.",
     full: "이 브라우저의 저장 공간이 가득 차 저장하지 못했습니다. 사진 수를 줄이거나 알려 주세요.",
     readonly: "이 계정은 열람 전용이라 위험성평가를 저장할 수 없습니다. 작성 권한이 있는 계정으로 로그인해 주세요.",
+    load: "서버의 위험성평가를 불러오지 못했습니다. 예전 내용이 보일 수 있으니 작성하기 전에 화면을 새로 고쳐 주세요.",
+    nofit: "이 브라우저의 저장 공간이 가득 차서 일부 위험성평가를 불러오지 못했습니다. 서버에 있는 내용은 그대로입니다. 비어 보이는 단계는 다른 컴퓨터에서 작성해 주세요.",
     scope: "담당 사업장의 위험성평가가 아니라서 서버에 저장되지 않았습니다. 이 기기에서만 보이고 다른 사람은 볼 수 없습니다. 담당 사업장 지정이 맞는지 본사 관리자에게 문의해 주세요.",
   };
   window.addEventListener("wv-risk-save-failed", (e) => {
@@ -9477,7 +9768,7 @@ const RiskHazardTypesView = ({ onNav }) => (
     if (!box) {
       box = document.createElement("div");
       box.id = "wv-risk-save-warn";
-      box.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:9999;max-width:min(560px,calc(100vw - 32px));background:var(--danger);color:#fff;padding:12px 14px;border-radius:10px;box-shadow:var(--shadow-lg, 0 6px 24px rgba(0,0,0,.25));font-size:13px;line-height:1.5;display:flex;gap:10px;align-items:flex-start";
+      box.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:9999;width:max-content;max-width:min(560px,calc(100vw - 32px));background:var(--danger);color:#fff;padding:12px 14px;border-radius:10px;box-shadow:var(--shadow-lg, 0 6px 24px rgba(0,0,0,.25));font-size:13px;line-height:1.5;display:flex;gap:10px;align-items:flex-start";
       const msg = document.createElement("span"); msg.id = "wv-risk-save-warn-msg";
       const btn = document.createElement("button");
       btn.textContent = "닫기";
