@@ -909,6 +909,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
     if (!initialData?.id) return [];
     const sid = String(initialData.id);
     return users
+      .filter(u => !["site_manager", "site_staff"].includes(u.role))   // 현장 계정은 담당 직원이 아님(후보에도 없음)
       .filter(u => String(u.siteIds || "").split(",").map(s => s.trim()).includes(sid))
       .map(u => u.id);
   });
@@ -995,7 +996,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
         assigneeIds, // 백엔드가 user.siteIds 동기화에 사용
       });
     } catch (e) {
-      setError("저장 실패. 다시 시도해주세요.");
+      setError("저장 실패: " + ((e && e.userMsg) || "잠시 후 다시 시도해 주세요."));
       setSaving(false);
     }
   };

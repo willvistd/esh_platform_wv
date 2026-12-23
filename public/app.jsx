@@ -402,7 +402,9 @@ const api = {
         startAt: site.startAt || "",
       })
     });
-    return await res.json();
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { const er = new Error(d.error || ""); er.userMsg = [400, 403, 409].includes(res.status) ? d.error : ""; throw er; }   // 거절되면 저장된 것처럼 닫히지 않게
+    return d;
   },
   async deleteSite(rowId) {
     this._sitesCache = null;
@@ -671,7 +673,9 @@ const api = {
         startAt: data.startAt || "",
       })
     });
-    return await res.json();
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { const er = new Error(d.error || ""); er.userMsg = [400, 403, 409].includes(res.status) ? d.error : ""; throw er; }   // 거절되면 저장된 것처럼 닫히지 않게
+    return d;
   },
   async getCategories() {
     const res = await fetch(ENDPOINTS.categories);
@@ -1003,7 +1007,8 @@ window.WV_PERMS = {
       // 계정에 지정된 사업장 + 사업장 '담당자' 칸에 본인 이름이 적힌 곳
       const nm = (v) => String(v || "").replace(/\s/g, "");
       const me = nm(currentUser.name);
-      const byName = me ? allSites.filter(s =>
+      //   현장 계정은 지정된 사업장만(이름으로는 열지 않는다. 서버 visibleSitesFor 와 같은 기준)
+      const byName = me && !["site_manager", "site_staff"].includes(currentUser.role) ? allSites.filter(s =>
         String(s.담당자 || s.manager || "").split(/[,·\/]/).map(nm).includes(me)).map(s => String(s.id)) : [];
       return Array.from(new Set([...explicitSiteIds, ...byName]));
     }

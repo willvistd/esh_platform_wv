@@ -111,7 +111,7 @@ const TeamSitesView = ({ onNav, currentUser }) => {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "저장하지 못했습니다.");
       setUsers(prev => prev.map(u => String(u.id) === String(picked.id) ? { ...u, siteIds: d.user?.siteIds || "" } : u));
-      setMsg(`저장했습니다. ${picked.name}님 담당 사업장 ${checked.size}곳.`);
+      setMsg(`저장했습니다. ${picked.name}님 담당 사업장 ${String(d.user?.siteIds || "").split(",").filter(Boolean).length}곳.`);
     } catch (e) {
       setMsg("저장 실패: " + (e.message || "알 수 없는 오류"));
     } finally { setSaving(false); }
