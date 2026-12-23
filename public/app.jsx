@@ -1292,14 +1292,17 @@ function App() {
   React.useEffect(() => {
     const uid = currentUserData && currentUserData.id;
     if (uid == null) return;
+    let alive = true;   // 계정이 바뀌면 앞 계정의 동기화가 늦게 끝나도 화면을 열지 않는다
+    setRiskSynced(0);   // 0 = 아직 서버 내용을 받는 중(위험성평가 화면을 열지 않고 기다림)
     // 위험성평가 파일(pages-risk)은 필요할 때만 받으므로, 로그인 후 뒤에서 받아 둔 뒤 동기화
     const load = window.__loadJsx ? window.__loadJsx(["pages-risk"]) : Promise.resolve();
     load.then(() => {
       if (window.__setRiskOwner) window.__setRiskOwner(uid);
       if (window.__hydrateRiskStore) {
-        return window.__hydrateRiskStore(uid).then(() => setRiskSynced(s => s + 1));
+        return window.__hydrateRiskStore(uid);
       }
-    }).catch(() => {});
+    }).catch(() => {}).then(() => { if (alive) setRiskSynced(s => s + 1); });
+    return () => { alive = false; };
   }, [currentUserData && currentUserData.id]);
   // 이메일 등 외부 링크로 특정 화면 바로 열기: 로그인 후 1회 ?go=<화면> 이동
   const deepLinkedRef = React.useRef(false);
@@ -1793,7 +1796,8 @@ function App() {
         <div className={"wv-shell" + (navModel && Array.isArray(navModel.items) && navModel.items.length >= 2 && route.name !== "dashboard" ? " has-rail" : "")}>
         {navModel && Array.isArray(navModel.items) && navModel.items.length >= 2 && route.name !== "dashboard" && <WV_LeftNav model={navModel} />}
         <div className="wv-view">
-        {!jsx.ready ? (
+        {(!jsx.ready || (ROUTE_JSX[route.name] === "pages-risk" && !composing && !riskSynced && currentUserData && currentUserData.id != null)) ? (
+          /* 위험성평가는 서버 내용을 다 받은 뒤에 연다. 먼저 열면 옛 내용이 보이고, 그대로 저장하면 다른 사람이 쓴 새 내용을 덮는다 */
           <JsxLoading error={jsx.error} onRetry={jsx.retry} />
         ) : composing ? (
           <Compose catId={composing.categoryId} onCancel={closeCompose} onSubmit={submitCompose} role={role} categories={liveCategories} />
