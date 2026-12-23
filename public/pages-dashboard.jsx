@@ -72,9 +72,6 @@ const Dashboard = ({ role, currentUser, onNav, categories }) => {
         <div style={{ fontSize: 11.5, color: "var(--fg-4)" }}>산업안전보건법·령·규칙, KOSHA GUIDE, 중대재해처벌법 등 법령을 바로 검색합니다.</div>
       </section>
 
-      {/* ─── 이행현황판: 본부별·팀별·팀원별·내 사업장을 서버가 로그인한 사람에 맞게 정함 ─── */}
-      <ComplianceBoard onNav={onNav} currentUser={currentUser} />
-
       <SafetyBoardHome onNav={onNav} />
 
       <style>{`
