@@ -531,7 +531,6 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
     onBack();
   };
 
-  const siteOptions = sites.map(s => ({ value: String(s.id), label: s["사업장명"] || s.name || ("사업장 " + s.id) }));
 
   const nextSc = drScenByAnnex(form.nextScenario);
 
@@ -575,9 +574,7 @@ function DrillEditor({ init, reportId, sites, siteLocked, canWrite, onBack, onSa
           <div className="dr-span3">
             {(siteLocked || sites.length <= 1)
               ? <div className={"dr-f " + (siteName ? "done" : "todo")}><div className="dr-ro" style={{ padding: "8px 38px 8px 10px", fontSize: 13.5 }}>{siteName || "담당 사업장이 없습니다"}</div></div>
-              : (typeof KSelect !== "undefined"
-                ? <KSelect searchable options={siteOptions} value={form.siteId} onChange={v => upd("siteId", v)} placeholder="사업장 선택" disabled={ro} />
-                : <select value={form.siteId} onChange={e => upd("siteId", e.target.value)}><option value="">사업장 선택</option>{siteOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>)}
+              : <SiteSelect sites={sites} value={form.siteId} onChange={v => upd("siteId", v)} disabled={ro} />}
           </div>
           <div className="dr-l">훈련명<small>자동</small></div>
           <div className="dr-span3"><div className="dr-f auto"><input value={form.name} onChange={e => upd("name", e.target.value)} style={{ padding: "8px 10px" }} disabled={ro} /></div></div>
@@ -936,8 +933,7 @@ function DrillReportView({ onNav, currentUser }) {
       <div className="dr-card">
         <h2>{multi ? "보고서 보관함" : "우리 사업장 보관함"}
           <span style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontWeight: 400 }}>
-            {multi && typeof KSelect !== "undefined" && <div style={{ width: 210 }}><KSelect searchable placeholder="전체 사업장" value={siteFilter} onChange={setSiteFilter}
-              options={[{ value: "", label: "전체 사업장" }, ...mySites.map(s => ({ value: String(s.id), label: siteName(s) }))]} /></div>}
+            {multi && <div style={{ width: 240 }}><SiteSelect sites={mySites} value={siteFilter} onChange={setSiteFilter} none="사업장 전체" /></div>}
             <select style={selSt} value={year} onChange={e => setYear(e.target.value)}>{yearOpts.map(y => <option key={y} value={y}>{y}년</option>)}</select>
           </span>
         </h2>

@@ -1808,7 +1808,7 @@ function App() {
             <button className="btn btn-primary" style={{ marginTop: 14 }} onClick={() => onNav({ name: "dashboard" })}>홈으로 가기</button>
           </div>
         ) : route.name === "dashboard" ? (
-          <Dashboard role={role} onNav={onNav} currentUser={currentUser} />
+          <Dashboard role={role} onNav={onNav} currentUser={currentUser} categories={liveCategories} />
         ) : route.name === "category" ? (
           <CategoryView key={`cat-${route.id}-${route.dept || ""}-${route.sub || ""}-${catRefreshKey}`} catId={route.id} initDept={route.dept} initSub={route.sub} view={view} onNav={onNav} onCompose={onCompose} role={role} currentUser={currentUser} categories={liveCategories} />
         ) : route.name === "post" ? (

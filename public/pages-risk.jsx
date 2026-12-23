@@ -297,8 +297,8 @@ const patchGenDates = (newEvalId, siteName) => {
 };
 
 // 표준 최초평가를 복사해 사업장 최초평가(임시저장) 생성
-const createInitialFromTemplate = (template, siteName, siteId) => {
-  const company = template.company;
+//   company: 새 평가가 속할 본부. 다른 본부 표준을 가져오면 우리 본부에도 있는 공정표만 복사된다
+const createInitialFromTemplate = (template, siteName, siteId, company = template.company) => {
   const year = 2026;
   const date = GEN_FIX_DATE;
   const evalId = generateEvalId("initial", company, year, date, siteName);
@@ -5310,9 +5310,10 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   const companySites = React.useMemo(() => {
     if (!selectedCompany) return [];
     const hq = allHQs.find(h => h.name === selectedCompany);
-    if (!hq) return [];
-    return allSites.filter(s => String(s.hqId) === String(hq.id));
-  }, [selectedCompany, allHQs, allSites]);
+    const inHq = hq ? allSites.filter(s => String(s.hqId) === String(hq.id)) : [];
+    // 공정표가 없는 본부(부산·대구 등)는 다른 본부 공정표를 골라 쓰므로, 그때는 내가 볼 수 있는 사업장을 보여준다
+    return inHq.length ? inHq : allSites.filter(s => accessibleSiteIds.has(String(s.id)));
+  }, [selectedCompany, allHQs, allSites, accessibleSiteIds]);
 
   // 본인이 볼 수 있는 본부만 (admin/safety는 전체)
   const accessibleCompanies = React.useMemo(() => {
@@ -5345,11 +5346,26 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   // ── 최초평가 자동생성(한시, 2027-01-31까지) ──
   const canTpl = ["admin", "ceo", "hs_chief", "safety"].includes(currentUser?.role);
   const genAvailable = genInitialAvailable();
+  const canWriteRisk = !["viewer", "exec"].includes(currentUser?.role);
+  // 내 본부 이름(공정표가 있는 본부만). 표준은 모두 보여주되 우리 본부 것을 위에 둔다.
+  //   ⚠ 예전에는 우리 본부 표준이 없으면 상자를 통째로 숨겨서, 직원은 이 기능이 있는지도 알 수 없었다(소유자 지적 2026-12-23)
+  const myCompanies = React.useMemo(() => {
+    const names = new Set((window.WV_PERMS?.filterHQsForUser(allHQs, currentUser) || []).map(h => h.name));
+    return RISK_COMPANY_LIST.filter(c => names.has(c));
+  }, [allHQs, currentUser]);
   const initialTemplates = React.useMemo(() =>
     evalList.filter(e => e.isTemplate && e.type === "initial")
-      .filter(e => canTpl || isCrossHQ || accessibleCompanies.includes(e.company))
-      .sort((a, b) => (accessibleCompanies.includes(a.company) ? 0 : 1) - (accessibleCompanies.includes(b.company) ? 0 : 1)),
-    [evalList, accessibleCompanies, canTpl, isCrossHQ]);
+      .sort((a, b) => (myCompanies.includes(a.company) ? 0 : 1) - (myCompanies.includes(b.company) ? 0 : 1)),
+    [evalList, myCompanies]);
+  const noOwnTemplate = myCompanies.length > 0 && !initialTemplates.some(t => myCompanies.includes(t.company));
+  const genSites = React.useMemo(() => allSites.filter(s => accessibleSiteIds.has(String(s.id))), [allSites, accessibleSiteIds]);
+  // 이 사업장에 가져왔을 때 새 평가가 속할 본부
+  const genCompanyOf = (tpl, site) => {
+    const h = site && allHQs.find(x => String(x.id) === String(site.hqId));
+    if (h && myCompanies.includes(h.name)) return h.name;   // 내 목록에 보이는 본부로만 만든다
+    if (!myCompanies.length || myCompanies.includes(tpl.company)) return tpl.company;
+    return myCompanies[0];
+  };
   const mySiteName = React.useMemo(() => {
     if (!isSiteRole) return "";
     const s = allSites.find(x => accessibleSiteIds.has(String(x.id)));
@@ -5378,9 +5394,10 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     refreshList();
     try { window.alert("최초 표준으로 복사했습니다. 위쪽 '최초'에서 표준으로 보입니다."); } catch (e) {}
   };
-  const openGenModal = () => {
-    setGenSiteName(mySiteName || "");
-    setGenTemplateId(initialTemplates.length === 1 ? initialTemplates[0].evalId : "");
+  const openGenModal = (tplId) => {
+    setGenSiteName(mySiteName || (genSites.length === 1 ? siteLabelOf(genSites[0]) : ""));
+    const own = initialTemplates.filter(t => myCompanies.includes(t.company));
+    setGenTemplateId(typeof tplId === "string" ? tplId : own.length === 1 ? own[0].evalId : initialTemplates.length === 1 ? initialTemplates[0].evalId : "");
     setShowGenModal(true);
   };
   const handleGenCreate = () => {
@@ -5389,7 +5406,14 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     const siteName = genSiteName.trim();
     if (!siteName) { alert("사업장명을 입력해주세요."); return; }
     const matched = allSites.find(s => normSite(s.사업장명 || s.name) === normSite(siteName));
-    const ctx = createInitialFromTemplate(tpl, siteName, matched ? String(matched.id) : "");
+    const company = genCompanyOf(tpl, matched);
+    // 이미 있는 최초평가를 표준으로 덮어쓰지 않는다
+    const dupId = generateEvalId("initial", company, 2026, GEN_FIX_DATE, siteName);
+    const dup = getEvalList().find(e => !e.isTemplate && e.type === "initial" && (e.evalId === dupId || (Number(e.year) === 2026 && normSite(getEvalSiteName(e)) === normSite(siteName))));
+    if (dup || getEvalList().some(e => e.evalId === dupId)) {
+      alert(`'${siteName}'에는 이미 2026년 최초평가가 있습니다.\n작성한 내용이 지워지지 않도록 새로 만들지 않았습니다. '최초 위험성평가'에서 이어서 작성해 주세요.`); return;
+    }
+    const ctx = createInitialFromTemplate(tpl, siteName, matched ? String(matched.id) : "", company);
     setShowGenModal(false);
     refreshList();
     startEvaluation(ctx);
@@ -5498,13 +5522,13 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
       {stage === "type" && (
         <div style={{ maxWidth: 1280, marginTop: 28 }}>
           {/* 한시: 한번도 평가한 적 없는 사업장용 최초평가 자동생성 (2027-01-31까지) — 규정 배너보다 위에 먼저 안내 */}
-          {genAvailable && initialTemplates.length > 0 && (
-            <div onClick={openGenModal}
-              style={{ display: "flex", alignItems: "center", gap: 16, background: "linear-gradient(100deg,#fff7ed,#fef2f2)", border: "2px solid #fdba74", borderRadius: 16, padding: "18px 24px", cursor: "pointer", marginBottom: 18 }}>
+          {genAvailable && canWriteRisk && (
+            <div role="button" tabIndex={0} onClick={() => openGenModal()} onKeyDown={e => { if (e.key === "Enter") openGenModal(); }}
+              style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16, background: "linear-gradient(100deg,#fff7ed,#fef2f2)", border: "2px solid #fdba74", borderRadius: 16, padding: "18px 24px", cursor: "pointer", marginBottom: 18 }}>
               <div style={{ width: 46, height: 46, borderRadius: 12, background: "#ea580c", display: "grid", placeItems: "center", flexShrink: 0 }}>
                 <Icon name="alert" size={24} style={{ color: "#fff" }} />
               </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ flex: "1 1 200px", minWidth: 0, wordBreak: "keep-all" }}>
                 <div style={{ fontSize: 18, fontWeight: 800, color: "#9a3412" }}>우리 사업장은 아직 한번도 평가한 적이 없어요 · 최초평가 자료 만들기</div>
                 <div style={{ fontSize: 13, color: "#b45309", marginTop: 3 }}>표준 최초평가를 우리 사업장으로 가져와 임시저장합니다. <b>2027년 1월 31일까지만</b> 제공되니 서둘러 작성하세요.</div>
               </div>
@@ -5527,7 +5551,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 18 }}>
             {RISK_EVAL_TYPES.map(t => {
-              const typeCount = visibleEvals.filter(e => e.type === t.id).length;
+              const typeCount = visibleEvals.filter(e => e.type === t.id && (canTpl || !e.isTemplate)).length;   // 목록에 보이는 것만 센다
               return (
                 <div key={t.id} onClick={() => { setSelectedType(t); setStage("list"); }}
                   style={{ background: t.bg, border: `2px solid ${t.color}`, borderRadius: 16, padding: "30px 24px", cursor: "pointer",
@@ -5586,7 +5610,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
                 </button>
               )}
               {accessibleCompanies.map(c => {
-                const cnt = visibleEvals.filter(e => e.type === selectedType.id && e.company === c).length;
+                const cnt = visibleEvals.filter(e => e.type === selectedType.id && e.company === c && (canTpl || !e.isTemplate)).length;
                 return (
                   <button key={c} onClick={() => setSelectedCompany(c)}
                     style={{ padding: "7px 16px", borderRadius: 8, fontSize: 13, fontWeight: selectedCompany === c ? 700 : 500,
@@ -5601,6 +5625,20 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
               })}
             </div>
           </div>
+
+          {/* 표준 자료: 관리자급이 아닌 사람은 아래 목록에 표준이 안 나오므로 여기서 가져간다 */}
+          {selectedType.id === "initial" && genAvailable && canWriteRisk && !canTpl && (
+            <div style={{ padding: "16px 20px", border: "1px solid #fdba74", borderRadius: 12, marginBottom: 24, background: "var(--card-bg)" }}>
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>표준 위험성평가 자료</div>
+              <div style={{ fontSize: 13, color: "var(--fg-3)", marginBottom: 12 }}>{initialTemplates.length ? "우리 사업장으로 가져와서 내용을 고쳐 쓰는 자료입니다. 2027년 1월 31일까지 가져올 수 있습니다." : "아직 등록된 표준이 없습니다. 본사 안전관리자에게 문의해 주세요."}</div>
+              {initialTemplates.map(t => (
+                <div key={t.evalId} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "8px 0", borderTop: "1px solid var(--line)" }}>
+                  <span style={{ flex: 1, minWidth: 160, fontSize: 14 }}><b>{t.company}</b>{t.사업장명 ? ` 표준본: ${t.사업장명}` : ""}</span>
+                  <button className="btn btn-secondary btn-sm" onClick={() => openGenModal(t.evalId)}>우리 사업장으로 가져오기</button>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* 평가 목록 */}
           <div style={{ marginBottom: 20 }}>
@@ -5718,13 +5756,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
                   (등록된 사업장은 목록에서 선택하면 사업장 계정과 자동 연동됩니다)
                 </span>
               </label>
-              <input value={newSiteName} onChange={e => setNewSiteName(e.target.value)}
-                list="risk-site-options"
-                placeholder="평가 대상 사업장명 입력 또는 선택"
-                style={{ width: "100%", padding: "9px 12px", border: "1.5px solid var(--line)", borderRadius: 6, fontSize: 13, fontWeight: 600 }} />
-              <datalist id="risk-site-options">
-                {companySites.map(s => <option key={s.id} value={s.사업장명 || s.name} />)}
-              </datalist>
+              <SiteNameSelect sites={companySites} name={newSiteName} onName={setNewSiteName} />
               {newSiteName.trim() && !companySites.some(s => normSite(s.사업장명 || s.name) === normSite(newSiteName)) && companySites.length > 0 && (
                 <div style={{ fontSize: 11, color: "#b45309", marginTop: 5 }}>
                   ⚠ 등록된 사업장명과 정확히 일치해야 해당 사업장 계정에서 보입니다. 목록에서 선택하세요.
@@ -5806,9 +5838,12 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
               한번도 위험성평가를 한 적이 없는 사업장을 위한 자료입니다. 표준 최초평가를 골라 우리 사업장으로 가져오면 <b>임시저장</b>으로 생성됩니다. 작성일은 <b>2026년 12월 28일</b>로 고정되며, 내용을 확인한 뒤 제출하세요.
             </div>
             <label style={{ display: "block", fontSize: 12, fontWeight: 700, marginBottom: 6 }}>사업장명</label>
-            <input value={genSiteName} onChange={e => setGenSiteName(e.target.value)} placeholder="우리 사업장 이름"
-              style={{ width: "100%", padding: "9px 12px", border: "1px solid var(--line)", borderRadius: 8, fontSize: 14, marginBottom: 16, boxSizing: "border-box" }} />
+            <div style={{ marginBottom: 16 }}>
+              <SiteNameSelect sites={genSites} name={genSiteName} onName={setGenSiteName} />
+              {genSites.length === 0 && <div style={{ fontSize: 12.5, color: "var(--danger)", marginTop: 6 }}>담당 사업장이 지정되어 있지 않습니다. 관리자나 팀장에게 담당 사업장 지정을 요청해 주세요.</div>}
+            </div>
             <label style={{ display: "block", fontSize: 12, fontWeight: 700, marginBottom: 6 }}>표준 최초평가 선택</label>
+            {noOwnTemplate && initialTemplates.length > 0 && <div style={{ fontSize: 13, lineHeight: 1.6, color: "var(--fg-2)", background: "var(--bg-sunk)", borderRadius: 8, padding: "10px 12px", marginBottom: 8 }}>{myCompanies[0]} 표준은 아직 없습니다. 다른 본부 표준을 가져오면 <b>우리 본부에도 있는 공정표만</b> 복사되므로, 나머지 공정은 직접 작성해야 합니다.</div>}
             <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 18 }}>
               {initialTemplates.map(t => {
                 const sel = genTemplateId === t.evalId;
