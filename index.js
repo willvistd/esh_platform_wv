@@ -2991,8 +2991,37 @@ async function initDB() {
     }
   } catch (e) { console.error('외국인 기초안전보건교육 하위메뉴 설정 실패:', e); }
 
+  // ── 윌비모터스·동부캐리어 = 회사 전체가 한 사업장(소유자 확정 2026-12-23) ── 소속 사업장이 하나도 없을 때만 회사 이름으로 1곳 등록(1회)
+  try {
+    const KEY = 'solo_company_sites_v1';
+    const READY = false;   // 두 회사 계정에 이 사업장을 연결할지 소유자 답을 받은 뒤 켠다(연결 없이 켜면 저장이 막히는 직원이 생김)
+    if (READY && (await pool.query('SELECT 1 FROM app_settings WHERE key=$1', [KEY])).rowCount === 0) {
+      const c = await pool.connect();
+      try {
+        await c.query('BEGIN');
+        await c.query('SELECT pg_advisory_xact_lock(20261224)');
+        if ((await c.query('SELECT 1 FROM app_settings WHERE key=$1', [KEY])).rowCount === 0) {
+          const out = [];
+          for (const h of (await c.query('SELECT id, name FROM hq ORDER BY id')).rows.filter(x => isSoloCompany(x.name))) {
+            const name = noSpace(h.name);
+            const has = (await c.query(`SELECT 1 FROM sites WHERE "hqId"=$1 OR REPLACE(name,' ','')=$2 LIMIT 1`, [h.id, name])).rowCount;
+            if (has) { out.push(name + ':있음'); continue; }
+            await c.query(`INSERT INTO sites (name, region, client, manager, phone, status, "hqId", address, "orgType", "affiliateName")
+              VALUES ($1,'','','','','active',$2,'','계열사',$1)`, [name, h.id]);
+            out.push(name + ':등록');
+          }
+          await c.query('INSERT INTO app_settings (key, value) VALUES ($1,$2)', [KEY, JSON.stringify(out)]);
+          console.log('[DB] 회사 전체가 한 사업장인 계열사:', out.join(', ') || '본부 없음');
+        }
+        await c.query('COMMIT');
+      } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
+    }
+  } catch (e) { console.error('계열사 사업장 등록 실패:', e); }
+
   console.log('DB 초기화 완료!');
 }
+// 여러 현장을 맡는 아웃소싱 회사가 아니라 회사 전체가 한 사업장인 계열사
+const isSoloCompany = (name) => ['윌비모터스', '동부캐리어'].includes(noSpace(name));
 
 // ── Users ──
 // ── 계정 변경 권한(서버에서 재확인) ──
@@ -4295,6 +4324,11 @@ app.get('/api/compliance-board', async (req, res) => {
       mode = 'hq';
       const wv = new Set(hqs.filter(h => /^윌앤비전/.test(String(h.name || '').trim())).map(h => String(h.id)));
       sites = wvOnly ? allSites.filter(s => wv.has(String(s.hqId))) : allSites;
+      // 홈의 본부별 현황에는 위드윌을 넣지 않는다(소유자 요청). 이행사항 제출현황에서는 아래 표와 숫자가 같아야 해서 그대로 둔다
+      if (req.query.home) {
+        const hide = new Set(hqs.filter(h => noSpace(h.name) === '위드윌').map(h => String(h.id)));
+        sites = sites.filter(s => !hide.has(String(s.hqId)));
+      }
     } else {
       const ids = new Set((await visibleSitesFor(req)).rows.map(r => String(r.id)));
       sites = allSites.filter(s => ids.has(String(s.id)));
@@ -4329,6 +4363,7 @@ app.get('/api/compliance-board', async (req, res) => {
     const names = (v) => String(v || '').split(/[,·\/]/).map(x => x.trim()).filter(Boolean);
 
     const groups = new Map();
+    const solo = (s) => hqs.find(h => String(h.id) === String(s.hqId) && isSoloCompany(h.name));   // 팀·담당자가 없어도 회사 이름으로 묶는다
     const add = (key, name, s, last) => { if (!groups.has(key)) groups.set(key, { key, name, last: !!last, list: [] }); groups.get(key).list.push(s); };
     if (mode === 'hq') {
       hqs.forEach(h => sites.filter(s => String(s.hqId) === String(h.id)).forEach(s => add('h' + h.id, h.name, s)));
@@ -4338,17 +4373,18 @@ app.get('/api/compliance-board', async (req, res) => {
       const { bySite } = await siteTeams(sites);
       sites.forEach(s => {
         const t = bySite.get(String(s.id));
+        if (!t && solo(s)) return add('h' + s.hqId, solo(s).name, s);
         if (!t) return add('none', '팀 확인 안 됨', s, true);
         add(t.key, teamLabel((hqs.find(x => String(x.id) === String(t.hq)) || {}).name, t.name), s);
       });
     } else if (mode === 'person') {
-      sites.forEach(s => { const n = names(s.manager)[0]; add(n ? 'p' + noSpace(n) : 'none', n || '담당자 미지정', s, !n); });
+      sites.forEach(s => { const n = names(s.manager)[0]; if (!n && solo(s)) return add('h' + s.hqId, solo(s).name, s); add(n ? 'p' + noSpace(n) : 'none', n || '담당자 미지정', s, !n); });
     }
     const list = [...groups.values()];
     if (mode !== 'hq') list.sort((a, b) => a.last - b.last || a.name.localeCompare(b.name, 'ko', { numeric: true }));
     res.json({
       mode, year, q, teamName: mode === 'person' ? teamLabel((hqs.find(h => String(h.id) === String(me.hqId)) || {}).name, teamOfUser(me)) : undefined, items: BOARD_ITEMS.map(([key, label]) => ({ key, label })), total: summarize(sites),
-      groups: list.map(g => ({ key: g.key, name: g.name, unknown: g.last, ...summarize(g.list), ...(mode === 'person' ? { sites: g.list.map(siteRow) } : {}) })),
+      groups: list.map(g => ({ key: g.key, name: g.name, unknown: g.last, solo: isSoloCompany(g.name) && g.list.length === 1, ...summarize(g.list), ...(mode === 'person' ? { sites: g.list.map(siteRow) } : {}) })),
       sites: mode === 'site' ? sites.map(siteRow) : undefined,
     });
   } catch (e) {
@@ -4852,7 +4888,7 @@ app.get('/api/sites', async (req, res) => {
     result = { rows: rows.map(s => {
       const t = bySite.get(String(s.id));
       const own = !!mine && sameHq(me.hqId, s.hqId) && (personal || !!(t && sameTeam(t.name, mine)));   // 개인 계정은 자기 담당이므로 자기 팀 이름으로
-      return { ...s, teamName: own ? teamLabel(hqName(me.hqId), mine) : teamLabel(hqName(s.hqId), t && t.name), teamMine: own, teamUnknown: !own && !t };
+      return { ...s, teamName: own ? teamLabel(hqName(me.hqId), mine) : teamLabel(hqName(s.hqId), t && t.name), teamMine: own, teamUnknown: !own && !t && !isSoloCompany(hqName(s.hqId)) };
     }) };
   } catch (e) { console.error('사업장 팀 이름:', e.message); }
   // 최근(2024~) 급여기초 가져오기의 '실제 신규 등록 수'(마이그레이션 실행 시 기록된 값)

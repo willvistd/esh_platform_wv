@@ -21,7 +21,7 @@ const CbBar = ({ g }) => {
 // 본부·팀 카드: 항목마다 '완료한 사업장 수 / 대상 사업장 수'
 const CbGroupCard = ({ g, items }) => (
   <div className="cb-card">
-    <div className="cb-hd"><span className="cb-nm">{g.name}</span><span className="cb-sub">사업장 {g.siteCount}곳</span></div>
+    <div className="cb-hd"><span className="cb-nm">{g.name}</span><span className="cb-sub">{g.solo ? "회사 전체" : `사업장 ${g.siteCount}곳`}</span></div>
     <CbBar g={g} />
     <ul className="cb-items">
       {items.map(it => { const v = g.items[it.key]; return (
@@ -58,10 +58,10 @@ const ComplianceBoard = ({ onNav, currentUser, period, from }) => {
   React.useEffect(() => {
     let off = false;
     setErr(false); setD(null);
-    fetch(`/api/compliance-board?year=${year}&q=${q}`).then(r => { if (!r.ok) throw new Error(); return r.json(); })
+    fetch(`/api/compliance-board?year=${year}&q=${q}${from === "submissions" ? "" : "&home=1"}`).then(r => { if (!r.ok) throw new Error(); return r.json(); })
       .then(x => { if (!off) setD(x); }).catch(() => { if (!off) setErr(true); });
     return () => { off = true; };
-  }, [year, q, n, uid]);
+  }, [year, q, n, uid, from]);
 
   const back = from === "submissions" ? { back: { name: "submissions" }, backLabel: "이행사항 제출현황" } : { back: { name: "dashboard" }, backLabel: "홈" };
   const menus = (window.WV_menusFor && currentUser && window.WV_menusFor(currentUser, currentUser.role)) || [];
