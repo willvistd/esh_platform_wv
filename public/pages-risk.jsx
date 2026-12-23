@@ -5149,11 +5149,11 @@ const RiskEvalCalculator = ({ onNav }) => {
               {result.isCompliant ? "법정기한 준수" : "법정기한 초과"}
             </div>
             <div style={{ fontSize: 13.5, color: result.isCompliant ? "#15803d" : "#7f1d1d", lineHeight: 1.6 }}>
-              실시일 <b>{formatKr(initialDate)}</b> — 사업개시일로부터{" "}
+              실시일 <b>{formatKr(initialDate)}</b>, 사업개시일로부터{" "}
               <b style={{ fontSize: 15, color: result.isCompliant ? "#16a34a" : "#dc2626" }}>{result.elapsedDays}일</b> 만에 실시되었습니다.
               {result.isCompliant
                 ? <> (법정기한 내 안전 실시 ✓)</>
-                : <> <b style={{ color: "#dc2626" }}>(법정기한 {result.overDays}일 초과 — 위반)</b></>
+                : <> <b style={{ color: "#dc2626" }}>(법정기한 {result.overDays}일 초과, 위반)</b></>
               }
             </div>
           </div>
@@ -5171,7 +5171,7 @@ const RiskEvalCalculator = ({ onNav }) => {
           <div style={{ fontSize: 36 }}>{result.isOverdue ? "🚨" : "⏰"}</div>
           <div style={{ flex: 1, minWidth: 240 }}>
             <div style={{ fontSize: 17, fontWeight: 800, color: result.isOverdue ? "#991b1b" : "#92400e", marginBottom: 6 }}>
-              {result.isOverdue ? "법정기한 초과 — 즉시 실시 필요" : "법정기한 안내"}
+              {result.isOverdue ? "법정기한 초과, 즉시 실시 필요" : "법정기한 안내"}
             </div>
             <div style={{ fontSize: 13.5, color: result.isOverdue ? "#7f1d1d" : "#92400e", lineHeight: 1.6 }}>
               사업개시일({formatKr(startDate)})로부터 <b>1개월 이내</b>에 최초 위험성평가를 실시해야 합니다.<br/>
@@ -5785,7 +5785,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
                     })}
                   </div>
                   <input value={reasonEtc} onChange={e => setReasonEtc(e.target.value)}
-                    placeholder="기타 상세 내용 (선택) — 예: 지게차 사고 발생"
+                    placeholder="기타 상세 내용 (선택) 예: 지게차 사고 발생"
                     style={{ width: "100%", marginTop: 8, padding: "8px 12px", border: "1px solid var(--line)", borderRadius: 6, fontSize: 13 }} />
                 </div>
               </>
@@ -7084,7 +7084,7 @@ const RiskMeetingView = ({ onNav, currentUser }) => {
                 </div>
                 {/* 인쇄: 고른 방법 이름만 한 줄 */}
                 <div className="print-only" style={{ padding: "11px 14px", fontSize: 13, lineHeight: 1.6 }}>
-                  {identPrint.length === 0 ? "—" : identPrint.map((nm, i) => (
+                  {identPrint.length === 0 ? "-" : identPrint.map((nm, i) => (
                     <span key={i} style={{ marginRight: 16, whiteSpace: "nowrap" }}>☑ {nm}</span>
                   ))}
                 </div>
@@ -9721,7 +9721,7 @@ const RiskCriteriaView = ({ onNav }) => {
           <tbody>
             {[["6 ~ 9", "높음", "#dc2626", "#fef2f2", "즉시 개선 필요"],
               ["3 ~ 4", "보통", "#d97706", "#fffbeb", "단기 계획 수립 및 이행"],
-              ["1 ~ 2", "낮음", "#059669", "#f0fdf4", "현재 상태 유지 — 지속 모니터링"]].map(([r, l, c, bg, m]) => (
+              ["1 ~ 2", "낮음", "#059669", "#f0fdf4", "현재 상태 유지, 지속 모니터링"]].map(([r, l, c, bg, m]) => (
               <tr key={r} style={{ background: bg }}>
                 <td style={{ padding: "10px 14px", border: "1px solid var(--line)", textAlign: "center", fontWeight: 700 }}>{r}</td>
                 <td style={{ padding: "10px 14px", border: "1px solid var(--line)", textAlign: "center", fontWeight: 700, color: c }}>{l}</td>

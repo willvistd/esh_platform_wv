@@ -333,7 +333,7 @@ const SafetySignsView = ({ onNav }) => {
           {/* 정보 카드 */}
           <div className="infocard">
             <div className="icrow ic-preset">
-              <label>공간 프리셋 — 누르면 표지가 한 번에 들어갑니다</label>
+              <label>공간 프리셋 (누르면 표지가 한 번에 들어갑니다)</label>
               <div className="presets">
                 {SPACE_PRESETS.map(pre => (
                   <button key={pre.name} onClick={() => applyPreset(pre)}>{pre.name}</button>
@@ -387,7 +387,7 @@ const SafetySignsView = ({ onNav }) => {
             <span className="ss-count">표지 <b>{items.length}</b>개 · <b>{pages}</b>장</span>
           </div>
 
-          <div className="ss-printwarn">⚠ 인쇄 시 주의사항 — <b>옵션 → 배경 그래픽 체크 필수</b> (체크 안 하면 색상·테두리가 안 나옵니다)</div>
+          <div className="ss-printwarn">⚠ 인쇄 시 주의사항: <b>옵션 → 배경 그래픽 체크 필수</b> (체크 안 하면 색상·테두리가 안 나옵니다)</div>
           <p className="ss-note">인쇄 대화상자에서 <b style={{ color: "var(--ss-red)" }}>실제 크기(100%)</b>로 설정하세요. "페이지에 맞춤"을 쓰면 크기가 줄어듭니다.</p>
 
           {/* 시트 */}

@@ -1344,7 +1344,7 @@ const MsdsGeneratorView = ({ onNav, currentUser, role }) => {
                     ))}
                   </div>
                   {pageCount > 1 && (
-                    <div className="msds-label-page-no">— {p + 1} / {pageCount} —</div>
+                    <div className="msds-label-page-no">{p + 1} / {pageCount}</div>
                   )}
                 </div>
               ))}
@@ -1560,7 +1560,7 @@ const MsdsLedgerView = ({ onNav, currentUser, role }) => {
                     <td style={{ ...td, wordBreak: 'break-word' }}>{it['사용용도'] || ''}</td>
                     <td style={{ ...td, wordBreak: 'break-word' }}>{it['사용빈도'] || ''}</td>
                     <td style={{ ...td, whiteSpace: 'nowrap', color: stale ? '#c0392b' : undefined, fontWeight: stale ? 700 : undefined }}>
-                      {it['개정일자'] || ''}{stale && <span className="ledger-warn" title="개정일 3년 초과 — 최신본 확인 필요"> ⚠</span>}
+                      {it['개정일자'] || ''}{stale && <span className="ledger-warn" title="개정일 3년 초과, 최신본 확인 필요"> ⚠</span>}
                     </td>
                     <td style={{ ...td, fontSize: 11.5, color: 'var(--fg-2)', wordBreak: 'break-word' }}>{targets || ''}</td>
                     <td style={{ ...td, fontSize: 11.5, wordBreak: 'break-word' }}>{it['비고'] || ''}</td>

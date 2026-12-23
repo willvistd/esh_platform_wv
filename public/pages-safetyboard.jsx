@@ -209,7 +209,7 @@ const SafetyBoardView = ({ onNav, currentUser }) => {
                     <span className="sb-pin" />
                     {it.fileUrl ? (
                       it.thumbUrl ? (
-                        <a className="sb-doc-thumb" href={it.fileUrl} target="_blank" rel="noopener noreferrer" title={(it.fileName || "자료") + " — 클릭하여 열기/다운로드"}>
+                        <a className="sb-doc-thumb" href={it.fileUrl} target="_blank" rel="noopener noreferrer" title={(it.fileName || "자료") + " (클릭하여 열기/다운로드)"}>
                           <img className="sb-thumb" src={it.thumbUrl} alt={it.fileName || "자료"} loading="lazy" />
                           <span className="sb-thumb-badge">PDF</span>
                           <span className="sb-thumb-hint">클릭하여 열기</span>

@@ -1557,7 +1557,7 @@ const LibraryUploadModal = ({ cat, currentUser, editItem, existingSubCats, onClo
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 560 }}>
         <div className="modal-hd">
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{editItem ? "자료 수정" : "자료 등록"} — {cat.name}</h2>
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{editItem ? "자료 수정" : "자료 등록"} · {cat.name}</h2>
           <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={14} /></button>
         </div>
         <div className="modal-bd">
@@ -1633,7 +1633,7 @@ const LibraryUploadModal = ({ cat, currentUser, editItem, existingSubCats, onClo
               <div style={{ fontSize: 11, color: "#b45309", marginTop: 4 }}>유튜브 주소 형식이 아닌 것 같아요. (youtube.com/watch?v=... 또는 youtu.be/...)</div>
             )}
             {ytId(videoUrl) && (
-              <div style={{ fontSize: 11, color: "var(--success,#1f8a5b)", marginTop: 4 }}>✓ 영상 인식됨 — 자료실에서 바로 재생됩니다.</div>
+              <div style={{ fontSize: 11, color: "var(--success,#1f8a5b)", marginTop: 4 }}>✓ 영상 인식됨. 자료실에서 바로 재생됩니다.</div>
             )}
           </div>
 

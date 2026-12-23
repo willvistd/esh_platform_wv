@@ -926,9 +926,9 @@ function DrillReportView({ onNav, currentUser }) {
         {canWrite && <button className="btn btn-primary" onClick={openNew} disabled={busy}>+ 새 보고서 작성</button>}
       </div>
 
-      {oneSite && <div className="dr-chips">{chipFor(nowY + (new Date().getMonth() < 6 ? "-H1" : "-H2"))}{chipFor(new Date().getMonth() < 6 ? (nowY - 1) + "-H2" : nowY + "-H1")}</div>}
+      {oneSite && !loadErr && <div className="dr-chips">{chipFor(nowY + (new Date().getMonth() < 6 ? "-H1" : "-H2"))}{chipFor(new Date().getMonth() < 6 ? (nowY - 1) + "-H2" : nowY + "-H1")}</div>}
       <div className="dr-rule">중대산업재해가 발생하거나 발생할 급박한 위험이 있을 경우를 대비하여 매뉴얼을 마련하고, 해당 매뉴얼에 따라 조치하는지를 반기 1회 이상 점검합니다.</div>
-      {loadErr && <div className="dr-rule" style={{ background: "rgba(220,38,38,.08)", borderColor: "rgba(220,38,38,.3)", color: "#b91c1c" }}>보고서 목록을 불러오지 못했습니다. ({loadErr}) 잠시 후 새로고침해 주세요.</div>}
+      {loadErr && <div className="dr-rule" style={{ background: "rgba(220,38,38,.08)", borderColor: "rgba(220,38,38,.3)", color: "#b91c1c" }}>보고서 목록을 불러오지 못했습니다. 잠시 후 새로고침해 주세요.</div>}
 
       <div className="dr-card">
         <h2>{multi ? "보고서 보관함" : "우리 사업장 보관함"}
