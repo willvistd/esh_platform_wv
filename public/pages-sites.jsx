@@ -956,7 +956,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
       .filter(u => u.status !== "deleted" && u.status !== "pending")
       .filter(u => HQ_ROLES.includes(u.role))         // ✅ 본사 직원만
       .filter(u => !isSiteNameAccount(u) || assigneeIds.includes(u.id))  // 사업장명 계정 제외(이미 선택된 건 해제할 수 있게 유지)
-      .filter(u => !q || u.name?.toLowerCase().includes(q) || u.dept?.toLowerCase().includes(q))
+      .filter(u => !q || u.name?.toLowerCase().includes(q) || window.WV_deptTeam(u).toLowerCase().includes(q))
       // 이미 선택된 사람을 위에 표시
       .sort((a, b) => {
         const aSel = assigneeIds.includes(a.id);
@@ -1107,7 +1107,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
                       <input type="checkbox" checked={checked} onChange={() => toggleAssignee(u.id)}
                         style={{ cursor: "pointer" }} />
                       <span style={{ fontSize: 13, fontWeight: 600 }}>{u.name}</span>
-                      <span style={{ fontSize: 11, color: "var(--fg-3)" }}>{u.dept || "-"}</span>
+                      <span style={{ fontSize: 11, color: "var(--fg-3)" }}>{window.WV_deptTeam(u) || "-"}</span>
                       <span style={{ fontSize: 10, color: "var(--fg-3)", marginLeft: "auto" }}>
                         {u.role === "admin" ? "관리자" :
                          u.role === "safety" ? "안전관리자" :

@@ -936,8 +936,8 @@ window.WV_PERMS = {
     // 2순위: dept 문자열에서 본부 추정 (fallback — 기존 사용자 호환)
     if (currentUser.dept) {
       const matched = hqs.filter(h =>
-        (h.code && currentUser.dept.includes(h.code)) ||
-        (h.name && currentUser.dept.includes(h.name))
+        (h.code && window.WV_deptTeam(currentUser).includes(h.code)) ||
+        (h.name && window.WV_deptTeam(currentUser).includes(h.name))
       );
       if (matched.length > 0) return matched.map(h => String(h.id));
     }

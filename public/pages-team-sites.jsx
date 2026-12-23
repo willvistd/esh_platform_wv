@@ -155,7 +155,7 @@ const TeamSitesView = ({ onNav, currentUser }) => {
                   className={"ts-u" + (String(u.id) === String(pickId) ? " on" : "")}
                   onClick={() => selectUser(u)}>
                   <span className="ts-u-nm">{u.name}</span>
-                  <span className="ts-u-sub">{roleLabel(u.role)}{u.dept ? " · " + u.dept : ""}</span>
+                  <span className="ts-u-sub">{roleLabel(u.role)}{window.WV_deptTeam(u) ? " · " + window.WV_deptTeam(u) : ""}</span>
                   <span className={"ts-u-n" + (n ? "" : " zero")}>{n ? n + "곳" : "지정 없음"}</span>
                 </button>
               );

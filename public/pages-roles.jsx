@@ -476,7 +476,7 @@ const AccountPermissionModal = ({ user, onClose, onSave }) => {
             <div className="activity-avatar" style={{width: 40, height: 40, background: D.roles.find(r => r.id === user.role)?.color, color: "#fff", fontSize: 16}}>{user.name[0]}</div>
             <div>
               <div className="meta">권한 편집</div>
-              <h2 style={{margin: "2px 0 0", fontSize: 18, fontWeight: 600}}>{user.name} <span className="meta" style={{fontWeight: 400}}>· {user.dept}</span></h2>
+              <h2 style={{margin: "2px 0 0", fontSize: 18, fontWeight: 600}}>{user.name} <span className="meta" style={{fontWeight: 400}}>· {window.WV_deptTeam(user)}</span></h2>
             </div>
           </div>
           <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={14} /></button>

@@ -257,6 +257,37 @@ const isEduAdmin = (req) => isAdminLevel(req) || roleOf(req) === 'edu';   // 안
 const isSiteAgent = (req) => ['site_manager', 'site_staff'].includes(roleOf(req));  // 현장대리인
 // 팀원(지원부서) 중 사업장관리·전 사업장 열람을 받는 부서(화면 data.js WV_SUPPORT_SITE_RE와 같은 기준)
 const SUPPORT_SITE_DEPT_RE = /노무지원|인사|총무|회계/;
+
+// ── 부서 글자에 붙어 있는 팀 이름 떼기 ("CRM운영본부 / CRM 4팀" → 부서 "CRM운영본부", 팀 "CRM4팀") ──
+//   권한 규칙(노무지원·인사·총무·회계)은 부서 글자를 보고 정해지므로, 부서를 볼 때는 반드시 deptTeamText 로 팀까지 함께 볼 것.
+const noSpace = (v) => String(v || '').replace(/\s/g, '');
+const deptTeamText = (u) => noSpace(u && u.dept) + '/' + noSpace(u && u.team);   // 띄어쓰기 무시(화면 WV_deptTeamKey 와 같은 기준)
+// 이름이 조금 달라도 같은 팀인지(같은 본부 안에서만 비교할 것): 운영4팀 = CRM4팀 = 4팀, FM운영팀 = 운영팀
+const sameTeam = (a, b) => {
+  const x = noSpace(a), y = noSpace(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const px = (x.match(/^[A-Za-z]+/) || [''])[0].toUpperCase(), py = (y.match(/^[A-Za-z]+/) || [''])[0].toUpperCase();
+  if (px && py && px !== py) return false;                       // CRM4팀 ≠ HR4팀
+  const rx = x.slice(px.length), ry = y.slice(py.length);
+  if (rx === ry) return true;
+  // 조직도의 '운영N팀'만 엑셀의 'CRM N팀'·'N팀'과 같은 팀으로 본다. 번호만 같은 다른 팀(파견2팀, 영업4팀)은 묶지 않는다.
+  const n = (r) => (r.match(/^(\d+)팀$/) || [])[1], op = (r) => (r.match(/^운영(\d+)팀$/) || [])[1];
+  return (!!n(rx) && n(rx) === op(ry)) || (!!n(ry) && n(ry) === op(rx));
+};
+const deptPieces = (dept) => {
+  const d = String(dept || '');
+  return (/\s\/\s/.test(d) ? d.split(/\s\/\s/) : d.split('/')).map(x => x.trim()).filter(Boolean);
+};
+// 이미 적힌 팀이 부서 글자의 팀과 다르면 어느 쪽이 맞는지 알 수 없으므로 부서를 건드리지 않는다.
+const splitDeptTeam = (dept, team) => {
+  const given = String(team || '').trim();
+  const pieces = deptPieces(dept);
+  const teams = pieces.filter(x => /팀$/.test(x));
+  if (pieces.length < 2 || teams.length !== 1) return { dept: String(dept || ''), team: given };
+  if (given && !sameTeam(given, teams[0])) return { dept: String(dept || ''), team: given };
+  return { dept: pieces.filter(x => x !== teams[0]).join(' / '), team: given || noSpace(teams[0]) };
+};
 // ok가 false면 403 응답 후 true 반환 → 호출부에서 `if (deny(...)) return;`
 const deny = (ok, res, msg) => { if (!ok) { res.status(403).json({ error: msg || '권한이 없습니다.' }); return true; } return false; };
 
@@ -1097,6 +1128,54 @@ async function initDB() {
       await pool.query("INSERT INTO app_settings (key, value) VALUES ('user_team_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
     }
   } catch (e) { console.error('팀장 소속 팀 채우기 실패:', e); }
+
+  // ── 부서 칸에 붙어 있던 팀 이름을 팀 칸으로 옮기기(1회, 소유자 요청 2026-12-23) ──
+  //   엑셀로 등록할 때 "CRM운영본부 / CRM 4팀"처럼 저장돼 있었다. 소유자가 팀을 다시 입력하지 않게 자동으로 채운다.
+  //   조직도 이름(운영4팀)이 적힌 사람이 있으면 같은 본부의 같은 팀 사람도 그 이름으로 맞춘다.
+  //   되돌릴 수 있게 원래 부서 글자는 "deptOrig" 칸에 남긴다.
+  try {
+    const mk0 = (await pool.query("SELECT 1 FROM app_settings WHERE key='dept_team_split_v1'")).rows[0];
+    if (!mk0) {
+      await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS "deptOrig" TEXT');
+      // 서버 여러 대가 동시에 켜져도 한 번만 돌고, 중간에 실패하면 통째로 취소된다
+      const c = await pool.connect();
+      try {
+        await c.query('BEGIN');
+        await c.query('SELECT pg_advisory_xact_lock(20261223)');
+        const done = (await c.query("SELECT 1 FROM app_settings WHERE key='dept_team_split_v1'")).rows[0];
+        if (!done) {
+          const us = (await c.query('SELECT id, dept, team, role, "hqId" FROM users')).rows.map(u => {
+            const pieces = deptPieces(u.dept), teams = pieces.filter(x => /팀$/.test(x));
+            return { ...u, inDept: noSpace(teams[0]), grp: u.hqId != null ? 'h' + u.hqId : 'd' + noSpace(pieces[0]) };
+          });
+          // 이름은 팀장 것만 기준으로 삼는다(팀원 한 명의 오타가 팀 전체로 번지지 않게). 팀장끼리 다르면 통일하지 않는다.
+          const lead = {};   // 본부+부서속팀이름 → 조직도 이름들
+          for (const u of us) {
+            const t = noSpace(u.team);
+            if (u.role !== 'manager' || !t || !u.inDept || !sameTeam(t, u.inDept)) continue;
+            (lead[u.grp + '|' + u.inDept] = lead[u.grp + '|' + u.inDept] || new Set()).add(t);
+          }
+          const official = (u) => {
+            const v = lead[u.grp + '|' + u.inDept];
+            return v && v.size === 1 ? [...v][0] : u.inDept;
+          };
+          let n = 0;
+          for (const u of us) {
+            if (!u.inDept) continue;
+            const cur = noSpace(u.team);
+            const r = splitDeptTeam(u.dept, !cur || cur === u.inDept ? official(u) : u.team);
+            if (r.dept === String(u.dept || '') && r.team === String(u.team || '')) continue;
+            await c.query('UPDATE users SET "deptOrig"=COALESCE("deptOrig", dept), dept=$1, team=$2 WHERE id=$3', [r.dept, r.team, u.id]);
+            n++;
+          }
+          await c.query("INSERT INTO app_settings (key, value) VALUES ('dept_team_split_v1', $1)",
+            [JSON.stringify({ moved: n, at: new Date().toISOString() })]);
+          console.log('[DB] 부서·팀 분리:', n, '명');
+        }
+        await c.query('COMMIT');
+      } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
+    }
+  } catch (e) { console.error('부서·팀 분리 실패:', e); }
 
   // ── 임원 열람 범위 추가 지정(1회) — 서웅 = FM사업본부만 ──
   try {
@@ -2960,10 +3039,11 @@ app.post('/api/users/bulk', async (req, res) => {
       const dup = await pool.query('SELECT 1 FROM users WHERE LOWER(TRIM(email))=$1', [loginId]);
       if (dup.rowCount) { skipped.push({ loginId, reason: '이미 있는 아이디' }); continue; }
       const role = ROLES.includes(u.role) ? u.role : 'staff';
+      const dt = splitDeptTeam(u.dept, u.team);   // 엑셀의 '본부 / 팀'을 부서와 팀으로 나눠 저장
       await pool.query(
-        `INSERT INTO users (name, email, password, dept, role, status, "hqId", "siteIds", phone, position, "joinedAt", "pwChangedAt", "mustChangePw")
-         VALUES ($1,$2,$3,$4,$5,'active',$9,'',$6,$7,$8,$8,true)`,
-        [name, loginId, hash, String(u.dept || '').slice(0, 100), role, '', String(u.position || '').slice(0, 30), nowIso, hqIds.has(Number(u.hqId)) ? Number(u.hqId) : null]
+        `INSERT INTO users (name, email, password, dept, role, status, "hqId", "siteIds", phone, position, "joinedAt", "pwChangedAt", "mustChangePw", team)
+         VALUES ($1,$2,$3,$4,$5,'active',$9,'',$6,$7,$8,$8,true,$10)`,
+        [name, loginId, hash, dt.dept.slice(0, 100), role, '', String(u.position || '').slice(0, 30), nowIso, hqIds.has(Number(u.hqId)) ? Number(u.hqId) : null, dt.team.slice(0, 50)]
       );
       created++;
     }
@@ -2973,7 +3053,8 @@ app.post('/api/users/bulk', async (req, res) => {
 
 app.post('/api/users', async (req, res) => {
   try {
-    const { name, email, password, dept, role, hqId, siteIds, phone, position } = req.body;
+    const { name, email, password, role, hqId, siteIds, phone, position } = req.body;
+    const { dept, team } = splitDeptTeam(req.body.dept, req.body.team);
     if (!(await guardUserWrite(req, res, null, role || 'staff'))) return;
     // 입력 검증
     if (!name || !String(name).trim()) return res.status(400).json({ error: '이름을 입력해주세요.' });
@@ -2990,9 +3071,9 @@ app.post('/api/users', async (req, res) => {
       `INSERT INTO users (name, email, password, dept, role, status, "hqId", "siteIds", phone, position, "joinedAt", "pwChangedAt", "mustChangePw", team)
        VALUES ($1,$2,$3,$4,$5,'active',$6,$7,$8,$9,$10,$11,true,$12) RETURNING *`,
       [name, email, hashPw(password), dept, role, hqId||null, siteIds||'', '', position||'', nowIso, nowIso,
-       String(req.body.team || '').trim()]
+       team]
     );
-    const { password: _pw, ...safeUser } = result.rows[0];
+    const { password: _pw, sessionToken: _t, ...safeUser } = result.rows[0];
     res.json({ user: safeUser });
   } catch (e) {
     console.error('POST /api/users 오류:', e);
@@ -3001,8 +3082,9 @@ app.post('/api/users', async (req, res) => {
 });
 
 app.put('/api/users/:id', async (req, res) => {
-  const { name, email, password, dept, role, status, phone, position, hqId, siteIds } = req.body;
-  const team = String(req.body.team || '').trim();
+  const { name, email, password, role, status, phone, position, hqId, siteIds } = req.body;
+  // 예전 화면을 열어 둔 채 저장해도 '본부 / 팀' 글자가 되살아나지 않게 여기서도 나눈다
+  const { dept, team } = splitDeptTeam(req.body.dept, req.body.team);
   // 겸임 본부(추가로 보는 본부) — 숫자 id만, 주 본부(hqId)는 제외하고 CSV로 정리
   //   ⚠ 값이 아예 오지 않으면(undefined) 빈 값으로 덮어쓰지 말고 **기존 값을 그대로 둔다**.
   //     그러지 않으면 팀·권한만 바꾸는 저장 한 번에 소유자가 정한 임원 열람 범위('*'·겸임 본부)가 지워진다.
@@ -3039,7 +3121,7 @@ app.put('/api/users/:id', async (req, res) => {
          '', position||'', hqId||null, siteIds||'', extraHqIds, new Date().toISOString(), mustChange, team, req.params.id,
          extraHqIdsSent]
       );
-      const { password: _p, ...safe } = result.rows[0];
+      const { password: _p, sessionToken: _t, ...safe } = result.rows[0];
       res.json({ user: safe });
     } else {
       // 비밀번호는 그대로 두고 '다시 설정' 표시만 켤 수도 있음
@@ -3053,7 +3135,7 @@ app.put('/api/users/:id', async (req, res) => {
          '', position||'', hqId||null, siteIds||'', extraHqIds, team, req.params.id,
          extraHqIdsSent]
       );
-      const { password: _p, ...safe } = result.rows[0];
+      const { password: _p, sessionToken: _t, ...safe } = result.rows[0];
       res.json({ user: safe });
     }
   } catch (e) {
@@ -3289,10 +3371,17 @@ app.put('/api/users/:id/sites', async (req, res) => {
 
 app.put('/api/users/:id/self', async (req, res) => {
   try {
-    const { phone, dept, currentUserId } = req.body;
-    // 보안: 요청자 본인 id와 URL의 id가 같아야만 허용
-    if (String(currentUserId) !== String(req.params.id)) {
+    if (req.body.dept != null && typeof req.body.dept !== 'string') return res.status(400).json({ error: '부서는 글자로 입력해 주세요.' });
+    const dept = String(req.body.dept || '').trim().slice(0, 100);   // 검사와 저장에 같은 값을 쓴다
+    // 보안: 본인 확인은 화면이 보낸 번호가 아니라 로그인 정보로 한다(보낸 번호를 믿으면 남의 부서도 바꿀 수 있었다)
+    if (String(req.session && req.session.uid) !== String(req.params.id)) {
       return res.status(403).json({ error: '본인 계정만 수정할 수 있습니다.' });
+    }
+    // 지원부서 이름(인사·총무 등)은 사업장 열람 권한이 걸려 있으므로 본인이 새로 적어 넣을 수 없다
+    const mine = (await pool.query('SELECT dept, team FROM users WHERE id=$1', [req.params.id])).rows[0] || {};
+    const words = (v) => noSpace(v).match(/노무지원|인사|총무|회계/g) || [];
+    if (roleOf(req) !== 'admin' && words(dept).some(w => !words(deptTeamText(mine)).includes(w))) {
+      return res.status(403).json({ error: '이 부서로는 직접 바꿀 수 없습니다. 시스템 관리자에게 문의해 주세요.' });
     }
     // 연락처는 저장하지 않음(직원 개인정보 보호) — 부서만 갱신
     const result = await pool.query(
@@ -4375,7 +4464,7 @@ async function visibleSitesFor(req) {
         }
         const nm = (v) => String(v || '').replace(/\s/g, '');
         const mates = (await pool.query('SELECT name, dept, team, "siteIds" FROM users WHERE "hqId"=$1', [me.hqId])).rows
-          .filter(u => teamOf(u) === myTeam);
+          .filter(u => sameTeam(teamOf(u), myTeam));   // 운영4팀 = CRM4팀(같은 본부 안)
         const names = new Set(mates.map(u => nm(u.name)).filter(Boolean));
         // 안전장치: 같은 본부에 같은 팀인 사람이 2명 미만이면(= 팀원들 '팀' 칸이 아직 비어 있음)
         //   거르지 않고 예전처럼 본부 전체를 보여준다. 안 그러면 팀장 화면이 거의 빈 목록이 된다.
@@ -4436,9 +4525,9 @@ async function visibleSitesFor(req) {
   if (isSiteAgent(req) || r0 === 'biz_manager' || r0 === 'staff') {
     let mine = [], dept = '', myName = '';
     try {
-      const u = await pool.query('SELECT "siteIds", dept, name FROM users WHERE id=$1', [req.session && req.session.uid]);
+      const u = await pool.query('SELECT "siteIds", dept, team, name FROM users WHERE id=$1', [req.session && req.session.uid]);
       mine = String((u.rows[0] && u.rows[0].siteIds) || '').split(',').map(x => x.trim()).filter(Boolean);
-      dept = String((u.rows[0] && u.rows[0].dept) || '');
+      dept = deptTeamText(u.rows[0]);   // 부서와 팀을 함께 봐야 인사팀 등의 권한이 유지된다
       myName = String((u.rows[0] && u.rows[0].name) || '').replace(/\s/g, '');
     } catch (e) {}
     if (!(r0 === 'staff' && SUPPORT_SITE_DEPT_RE.test(dept))) {
@@ -6540,12 +6629,12 @@ async function riskReadScope(req) {
   //   건수 비교로 판정하면 사업장이 0건이거나 DB 오류일 때 모두에게 열려 버리므로 역할로 판정한다.
   const r = roleOf(req);
   try {
-    const me = (await pool.query('SELECT name, dept FROM users WHERE id=$1', [req.session && req.session.uid])).rows[0] || {};
+    const me = (await pool.query('SELECT name, dept, team FROM users WHERE id=$1', [req.session && req.session.uid])).rows[0] || {};
     if (r === 'edu') return null;                                             // 교육 담당은 전 사업장(화면과 동일)
     if (r === 'ceo' && /이화택/.test(String(me.name || ''))) return null;      // 윌앤비전 대표이사만 전사
     // ⚠ 위험성평가 메뉴를 주는 기준은 사업장 열람 기준과 다르다(화면 WV_SUPPORT_RISK_RE = 노무지원·인사만).
     //   총무·회계 팀원은 화면에 위험성평가 메뉴가 없으므로 서버도 열어 주지 않는다.
-    if (r === 'staff' && /노무지원|인사/.test(String(me.dept || ''))) return null;
+    if (r === 'staff' && /노무지원|인사/.test(deptTeamText(me))) return null;
   } catch (e) {}
   const { rows } = await visibleSitesFor(req);
   const names = new Set();
