@@ -519,8 +519,7 @@ const ForgotPasswordModal = ({ onClose, onPolicy }) => {
             <div>3. 받은 비밀번호로 로그인한 뒤 바로 바꿔 주세요.</div>
           </div>
           <p className="meta" style={{ marginTop: 12, lineHeight: 1.55 }}>
-            로그인 5회 실패로 잠긴 경우에도 관리자가 풀어 드립니다.
-            화면을 새로 고치면 시도 횟수는 다시 0이 됩니다.
+            로그인 5회 실패로 막힌 경우에는 화면을 새로 고치면 다시 시도할 수 있습니다.
           </p>
           <button className="login-link" style={{ marginTop: 10, fontSize: 12.5 }} onClick={onPolicy}>비밀번호 정책 보기 →</button>
         </div>

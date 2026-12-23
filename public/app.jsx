@@ -1167,6 +1167,7 @@ const ROUTE_JSX = (() => {
   add("pages-admin", ["submissions", "manage-categories", "manage-users"]);
   add("pages-approval", ["manage-approvals", "approval-inbox", "approval-compose", "approval-detail"]);
   add("pages-roles", ["manage-roles"]);
+  add("pages-staff-help", ["staff-help"]);
   add("pages-sites", ["manage-sites"]);
   add("pages-education", ["education-log", "education-log-new", "education-log-list", "education-attendee-sheet", "education-photo-board"]);
   add("pages-msds", ["msds-generate", "msds-ledger", "msds-hazard-list"]);
@@ -1728,8 +1729,9 @@ function App() {
               { label: "사업장 관리", route: { name: "manage-sites" } },
               { label: "역할 관리", route: { name: "manage-roles" } },
               { label: "회원가입 승인 관리", route: { name: "manage-approvals" } },
+              { label: "직원 문의 해결", route: { name: "staff-help" } },
             ];
-            STATIC_PAGES.filter(p => role === "admin" || !["manage-categories", "manage-users", "manage-roles", "manage-approvals", "manage-banners"].includes(p.route.name))
+            STATIC_PAGES.filter(p => role === "admin" || !["manage-categories", "manage-users", "manage-roles", "manage-approvals", "manage-banners", "staff-help"].includes(p.route.name))
               .forEach(p => items.push({ type: "page", label: p.label, sublabel: "메뉴 페이지", route: p.route }));
 
             // 2. 카테고리
@@ -1786,7 +1788,7 @@ function App() {
           <JsxLoading error={jsx.error} onRetry={jsx.retry} />
         ) : composing ? (
           <Compose catId={composing.categoryId} onCancel={closeCompose} onSubmit={submitCompose} role={role} categories={liveCategories} />
-        ) : (["manage-categories", "manage-banners", "manage-approvals", "manage-users", "manage-roles"].includes(route.name) && role !== "admin") ? (
+        ) : (["manage-categories", "manage-banners", "manage-approvals", "manage-users", "manage-roles", "staff-help"].includes(route.name) && role !== "admin") ? (
           <div className="content" style={{ maxWidth: 560 }}>
             <h1 className="content-title">접근 권한이 없습니다</h1>
             <p className="meta" style={{ marginTop: 6 }}>이 화면은 시스템 관리자만 사용할 수 있습니다.</p>
@@ -1823,6 +1825,8 @@ function App() {
           <SignupApprovalView onNav={onNav} currentUser={currentUser} />
         ) : route.name === "manage-roles" ? (
           <ManageRolesView />
+        ) : route.name === "staff-help" ? (
+          <StaffHelpView onNav={onNav} openId={route.open} />
         ) : route.name === "manage-banners" ? (
           <BannerManageView currentUser={currentUser} />
         ) : route.name === "manage-sites" ? (
