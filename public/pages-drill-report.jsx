@@ -942,7 +942,7 @@ function DrillReportView({ onNav, currentUser }) {
             <table className="dr-t dr-list">
               <thead><tr><th>반기</th>{multi && <th>사업장</th>}<th>시나리오</th><th>훈련일</th><th>상태</th><th>보관</th></tr></thead>
               <tbody>
-                {archive.length === 0 && <tr><td colSpan={multi ? 6 : 5} style={{ textAlign: "center", color: "var(--fg-3)", padding: 22 }}>{year}년에 저장한 보고서가 없습니다. 위의 「새 보고서 작성」으로 시작하세요.</td></tr>}
+                {archive.length === 0 && !loadErr && <tr><td colSpan={multi ? 6 : 5} style={{ textAlign: "center", color: "var(--fg-3)", padding: 22 }}>{year}년에 저장한 보고서가 없습니다. 위의 「새 보고서 작성」으로 시작하세요.</td></tr>}
                 {archive.map(it => (
                   <tr key={it.id}>
                     <td className="k" style={{ textAlign: "center" }}>{drPeriodLabel(it.period)}</td>
