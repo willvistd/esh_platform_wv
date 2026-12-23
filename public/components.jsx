@@ -945,69 +945,15 @@ const toChosung = (str) => Array.from(String(str)).map(ch => {
 // 입력이 (공백 제외) 전부 초성 자모로만 이뤄졌는지 — 초성검색 모드 판별
 const isChosungQuery = (str) => { const s = String(str).replace(/\s/g, ''); return s.length > 0 && Array.from(s).every(ch => CHO_SET.has(ch)); };
 
-// ── 검색형 선택 상자 — 항목이 많은 드롭다운을 타이핑으로 걸러 선택 ──
-//   options: [{id, name}], value: 선택된 id(문자열), onChange(id) 호출. 한글 초성 검색 지원.
-const SearchSelect = ({ options = [], value, onChange, placeholder = "검색 또는 선택…", emptyText = "검색 결과가 없습니다", style = {} }) => {
-  const [open, setOpen] = React.useState(false);
-  const [q, setQ] = React.useState("");
-  const wrapRef = React.useRef(null);
-  const selected = options.find(o => String(o.id) === String(value));
-  React.useEffect(() => {
-    if (!open) return;
-    const h = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) { setOpen(false); setQ(""); } };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, [open]);
-  const qt = q.trim();
-  const kw = qt.toLowerCase();
-  const choMode = isChosungQuery(qt);
-  const choKw = qt.replace(/\s/g, '');
-  const list = !kw ? options : options.filter(o => {
-    const name = String(o.name);
-    if (name.toLowerCase().includes(kw)) return true;          // 일반(글자) 매칭
-    if (choMode) return toChosung(name).includes(choKw);       // 초성 매칭(ㅊㄷㅌㅇ → 초단타워)
-    return false;
-  });
-  const baseInp = { width: "100%", padding: "8px 30px 8px 10px", border: "1px solid var(--line, #d5dce6)", borderRadius: 7, fontSize: 13, boxSizing: "border-box", background: "var(--bg-elev, #fff)", color: "var(--fg, #111)", ...style };
-  return (
-    <div ref={wrapRef} style={{ position: "relative" }}>
-      <input type="text"
-        value={open ? q : (selected ? selected.name : "")}
-        onChange={e => { setQ(e.target.value); if (!open) setOpen(true); }}
-        onFocus={() => { setOpen(true); setQ(""); }}
-        placeholder={selected ? selected.name : placeholder}
-        style={baseInp} />
-      <span aria-hidden="true" style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", pointerEvents: "none", color: "#999", fontSize: 10 }}>▼</span>
-      {open && (
-        <div style={{ position: "absolute", top: "calc(100% + 2px)", left: 0, right: 0, zIndex: 1100, maxHeight: 240, overflowY: "auto", background: "var(--bg-elev, #fff)", border: "1px solid var(--line, #d5dce6)", borderRadius: 7, boxShadow: "0 8px 24px rgba(0,0,0,.16)" }}>
-          {list.length === 0 ? (
-            <div style={{ padding: "10px 12px", fontSize: 12.5, color: "var(--fg-3, #888)" }}>{emptyText}</div>
-          ) : list.map(o => {
-            const on = String(o.id) === String(value);
-            return (
-              <div key={o.id}
-                onMouseDown={(e) => { e.preventDefault(); onChange && onChange(String(o.id)); setOpen(false); setQ(""); }}
-                style={{ padding: "8px 12px", fontSize: 13, cursor: "pointer", background: on ? "var(--primary-soft, #eef3ff)" : "transparent", fontWeight: on ? 700 : 400, color: "var(--fg, #111)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
-                onMouseEnter={e => { if (!on) e.currentTarget.style.background = "var(--bg-sunk, #f3f5f9)"; }}
-                onMouseLeave={e => { if (!on) e.currentTarget.style.background = "transparent"; }}>
-                {o.name}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-};
-
 // ─── KSelect : 네이티브 select 대체 공용 드롭다운 (라운드 박스 + 회색 음영, 앱 전역 통일용)
 //   options: ["값"] 또는 [{value,label,disabled,sep}]  ·  searchable=true면 초성 검색 입력
-const KSelect = ({ options = [], value, onChange, placeholder = "선택", style = {}, menuStyle = {}, searchable = false, disabled = false }) => {
+const KSelect = ({ options = [], value, onChange, placeholder = "선택", style = {}, menuStyle = {}, searchable = false, disabled = false, onCustom = null, customText = "" }) => {
   const opts = options.map(o => (o && typeof o === "object") ? o : { value: o, label: String(o) });
   const [open, setOpen] = React.useState(false);
   const [q, setQ] = React.useState("");
   const [pos, setPos] = React.useState(null);   // 포털 메뉴 위치(카드 overflow:hidden에 잘리지 않도록 body로 띄움)
   const wrapRef = React.useRef(null);
+  const commitRef = React.useRef(null);
   const menuRef = React.useRef(null);
   const computePos = React.useCallback(() => {
     const el = wrapRef.current; if (!el) return;
@@ -1022,6 +968,7 @@ const KSelect = ({ options = [], value, onChange, placeholder = "선택", style 
     const h = (e) => {
       if (wrapRef.current && wrapRef.current.contains(e.target)) return;
       if (menuRef.current && menuRef.current.contains(e.target)) return;
+      commitRef.current && commitRef.current();   // 직접 입력 칸: 적던 글자를 버리지 않고 그대로 쓴다
       setOpen(false); setQ("");
     };
     const onMove = () => computePos();
@@ -1038,26 +985,45 @@ const KSelect = ({ options = [], value, onChange, placeholder = "선택", style 
   const qt = q.trim(); const kw = qt.toLowerCase();
   const cho = searchable && typeof isChosungQuery === "function" && isChosungQuery(qt);
   const choKw = qt.replace(/\s/g, "");
-  const list = (!searchable || !kw) ? opts : opts.filter(o => {
-    if (o.sep) return false;
+  const hit = (o) => {
     const l = String(o.label);
     if (l.toLowerCase().includes(kw)) return true;
     if (cho && typeof toChosung === "function") return toChosung(l).includes(choKw);
     return false;
-  });
-  const box = { width: "100%", padding: "9px 30px 9px 12px", border: "1px solid var(--line, #d5dce6)", borderRadius: 8, fontSize: 13.5, boxSizing: "border-box", background: "var(--bg-elev, #fff)", color: sel ? "var(--fg, #111)" : "var(--fg-4, #9aa4b2)", cursor: disabled ? "not-allowed" : "pointer", textAlign: "left", fontFamily: "inherit", opacity: disabled ? 0.6 : 1, ...style };
+  };
+  // 찾을 때도 묶음 제목은 남긴다(그 아래에 맞는 것이 있을 때만)
+  const list = [];
+  if (!searchable || !kw) list.push(...opts);
+  else { let head = null; opts.forEach(o => { if (o.sep) { head = o; return; } if (o.value === "" || !hit(o)) return; if (head) { list.push(head); head = null; } list.push(o); }); }
+  const nk = (v) => String(v || "").replace(/\s/g, "").toLowerCase();
+  const exact = qt ? opts.find(o => !o.sep && nk(o.text || o.label) === nk(qt)) : null;
+  const pick = (v) => { onChange && onChange(v); setOpen(false); setQ(""); };
+  const useTyped = () => { if (!qt) return; if (exact) onChange && onChange(exact.value); else onCustom && onCustom(qt); };
+  commitRef.current = onCustom ? useTyped : null;
+  const onKey = (e) => {
+    if (e.key === "Escape") { setOpen(false); setQ(""); return; }
+    if (e.key !== "Enter" || (e.nativeEvent && e.nativeEvent.isComposing)) return;
+    e.preventDefault();
+    const only = list.filter(o => !o.sep && !o.disabled);
+    if (exact) pick(exact.value); else if (qt && only.length === 1) pick(only[0].value); else if (qt && onCustom) { onCustom(qt); setOpen(false); setQ(""); }
+  };
+  const shown = sel && (sel.value !== "" || !customText) ? (sel.text || sel.label) : (customText || placeholder);
+  const box = { width: "100%", padding: "9px 30px 9px 12px", border: "1px solid var(--line, #d5dce6)", borderRadius: 8, fontSize: 13.5, boxSizing: "border-box", background: "var(--bg-elev, #fff)", color: (sel && sel.value !== "") || customText ? "var(--fg, #111)" : "var(--fg-4, #9aa4b2)", cursor: disabled ? "not-allowed" : "pointer", textAlign: "left", fontFamily: "inherit", opacity: disabled ? 0.6 : 1, ...style };
   return (
     <div ref={wrapRef} style={{ position: "relative" }}>
       {searchable && open
-        ? <input autoFocus type="text" value={q} onChange={e => setQ(e.target.value)} placeholder={sel ? sel.label : placeholder} style={{ ...box, color: "var(--fg, #111)", cursor: "text" }} />
-        : <button type="button" disabled={disabled} onClick={() => !disabled && setOpen(o => !o)} style={box}>{sel ? sel.label : placeholder}</button>}
+        ? <input autoFocus type="text" value={q} onChange={e => setQ(e.target.value)} onKeyDown={onKey} placeholder={shown} style={{ ...box, color: "var(--fg, #111)", cursor: "text" }} />
+        : <button type="button" disabled={disabled} onClick={() => !disabled && setOpen(o => !o)} style={box}>{shown}</button>}
       <span aria-hidden="true" style={{ position: "absolute", right: 11, top: "50%", transform: "translateY(-50%)", pointerEvents: "none", color: "#999", fontSize: 10 }}>▼</span>
       {open && pos && ReactDOM.createPortal(
         <div ref={menuRef} style={{ position: "fixed", left: pos.left, width: pos.width, ...(pos.up ? { bottom: pos.bottom } : { top: pos.top }), zIndex: 3000, maxHeight: 280, overflowY: "auto", background: "var(--bg-elev, #fff)", border: "1px solid var(--line, #d5dce6)", borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,.16)", ...menuStyle }}>
+          {onCustom && qt && !exact && (
+            <div onClick={() => { onCustom(qt); setOpen(false); setQ(""); }} style={{ padding: "9px 12px", fontSize: 13, cursor: "pointer", fontWeight: 700, color: "var(--primary)", borderBottom: "1px solid var(--line, #eef1f5)" }}>"{qt}" 그대로 쓰기 (목록에 없는 곳)</div>
+          )}
           {list.length === 0 ? (
             <div style={{ padding: "10px 12px", fontSize: 12.5, color: "var(--fg-3, #888)" }}>결과 없음</div>
           ) : list.map((o, i) => {
-            if (o.sep) return <div key={"sep" + i} style={{ padding: "6px 12px", fontSize: 11, fontWeight: 700, color: "var(--fg-4, #9aa4b2)", background: "var(--bg-sunk, #f3f5f9)", borderTop: "1px solid var(--line-2, #eef1f5)", textAlign: "center" }}>{o.label}</div>;
+            if (o.sep) return <div key={"sep" + i} style={{ padding: "7px 12px", fontSize: 12, fontWeight: 700, color: "var(--fg-2, #475467)", background: "var(--bg-sunk, #f3f5f9)", borderTop: "1px solid var(--line-2, #eef1f5)" }}>{o.label}</div>;
             const on = String(o.value) === String(value);
             return (
               <div key={String(o.value) + i} onClick={() => { if (o.disabled) return; onChange && onChange(o.value); setOpen(false); setQ(""); }}
@@ -1075,6 +1041,41 @@ const KSelect = ({ options = [], value, onChange, placeholder = "선택", style 
   );
 };
 
+
+// ─── SiteSelect : 사업장 고르는 칸은 모두 이것을 쓴다(소유자 요청 2026-12-23). 'CRM3팀 담당 사업장'처럼 팀 이름으로 묶고 우리 팀이 맨 위
+//   none: 맨 위 빈 선택 글자(예: "사업장 전체") · onCustom/customText: 목록에 없는 이름을 직접 적을 수 있는 화면
+const siteLabelOf = (s) => String((s && (s.사업장명 || s.name)) || "");
+const siteGroupOptions = (sites) => {
+  const ended = (s) => ["inactive", "종료", "비활성"].includes(s.상태 || s.status);
+  const g = new Map();
+  (sites || []).forEach(s => {
+    const name = ended(s) ? "종료된 사업장" : s.teamName ? s.teamName + " 담당 사업장" + (s.teamUnknown ? " (팀 확인 안 됨)" : "") : "사업장";
+    if (!g.has(name)) g.set(name, { name, rank: ended(s) ? 3 : s.teamMine ? 0 : s.teamUnknown ? 2 : 1, list: [] });
+    g.get(name).list.push(s);
+  });
+  const ko = (a, b) => a.localeCompare(b, "ko", { numeric: true });
+  return [...g.values()].sort((a, b) => a.rank - b.rank || ko(a.name, b.name)).flatMap(x => [
+    { sep: true, label: x.name },
+    ...x.list.sort((a, b) => ko(siteLabelOf(a), siteLabelOf(b))).map(s => ({ value: String(s.id), label: siteLabelOf(s) })),
+  ]);
+};
+// 기록에 이름만 남아 있는 화면(MSDS)용: 이름 목록을 사업장과 맞춰 같은 팀 묶음으로 보여준다(고른 값 = 이름)
+const sitesByName = (names, sites) => {
+  const nk = (v) => String(v || "").replace(/\s/g, "").toLowerCase();
+  const m = new Map((sites || []).map(s => [nk(siteLabelOf(s)), s]));
+  return (names || []).map(n => ({ ...(m.get(nk(n)) || {}), id: n, 사업장명: n }));
+};
+const SiteSelect = ({ sites = [], value, onChange, none = "", placeholder = "사업장 선택", ...rest }) => {
+  const options = React.useMemo(() => [...(none ? [{ value: "", label: none }] : []), ...siteGroupOptions(sites)], [sites, none]);
+  return <KSelect searchable options={options} value={value == null ? "" : value} onChange={onChange} placeholder={placeholder} {...rest} />;
+};
+// 이름(글자)으로 저장하는 화면용: 목록에서 고르거나 직접 적는다
+const SiteNameSelect = ({ sites = [], name = "", onName, placeholder = "사업장 선택 또는 직접 입력", ...rest }) => {
+  const nk = (v) => String(v || "").replace(/\s/g, "").toLowerCase();
+  const cur = name ? sites.find(s => nk(siteLabelOf(s)) === nk(name)) : null;
+  return <SiteSelect sites={sites} value={cur ? String(cur.id) : ""} placeholder={placeholder} customText={cur ? "" : name}
+    onChange={id => { const s = sites.find(x => String(x.id) === String(id)); onName(s ? siteLabelOf(s) : ""); }} onCustom={onName} {...rest} />;
+};
 
 // ─── TopBar with search + compose button (역할 스위처는 보안상 제거됨 — 로그인 권한으로 대체)
 // 검색: searchableItems prop으로 받은 모든 항목에서 keyword 매칭, 드롭다운으로 결과 표시

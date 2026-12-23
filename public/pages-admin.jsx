@@ -41,6 +41,8 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
   // 홈에서 사업장을 눌러 들어오면 그 사업장으로 바로 걸러서 보여줌
   const [search, setSearch] = React.useState(focusSite || "");
   const [period, setPeriod] = React.useState(quarterNow());
+  const boardFirst = ["exec", "ceo", "viewer"].includes(role);
+  const [showSites, setShowSites] = React.useState(!!focusSite);
 
   // 매트릭스용 사이트/본부 로드
   const [sites, setSites] = React.useState([]);
@@ -97,10 +99,12 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
   }, [loadCompliance]);
 
   // ⚡ 권한 필터링 — 본인 본부의 사업장/본부만 보이도록
-  const accessibleSites = React.useMemo(
-    () => window.WV_PERMS?.filterSitesForUser(sites, currentUser, hqs) || sites,
-    [sites, currentUser, hqs]
-  );
+  //   운영 중인 곳만 센다(위 현황판과 같은 기준). 사업 담당자는 '담당자' 칸에 이름이 적힌 곳도 자기 사업장이다
+  const accessibleSites = React.useMemo(() => {
+    const live = sites.filter(s => !["inactive", "종료", "비활성"].includes(s.status));
+    const P = window.WV_PERMS; if (!P) return live;
+    return (window.WV_siteScope(currentUser) === "assigned" ? P.filterSitesByAssignment(live, currentUser, hqs) : P.filterSitesForUser(live, currentUser, hqs)) || live;
+  }, [sites, currentUser, hqs]);
   const accessibleHQs = React.useMemo(
     () => window.WV_PERMS?.filterHQsForUser(hqs, currentUser) || hqs,
     [hqs, currentUser]
@@ -294,6 +298,8 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
       </div>
 
       {/* ── KPI 카드 5장 ── */}
+      <ComplianceBoard onNav={onNav} currentUser={currentUser} period={quarterParts(period)} from="submissions" />
+
       <div className="subs-kpi">
         <div className="subs-kpi-card">
           <div className="subs-kpi-ico" style={{ background: "color-mix(in oklab, var(--primary) 14%, transparent)", color: "var(--primary)" }}>
@@ -336,14 +342,16 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
             <Icon name="chart" size={20} />
           </div>
           <div style={{ flex: 1 }}>
-            <div className="subs-kpi-label">평균 제출 진행률</div>
+            <div className="subs-kpi-label">자료별 평균 제출률</div>
             <div className="subs-kpi-value">{avgRate}<span className="subs-kpi-unit">%</span></div>
             <div className="subs-kpi-bar"><div style={{ width: `${avgRate}%`, background: avgRate >= 80 ? "var(--success)" : avgRate >= 50 ? "var(--primary)" : "var(--warning)" }} /></div>
           </div>
         </div>
       </div>
 
-      {/* ── 사업장 × 이행항목 매트릭스 ── */}
+      {/* ── 사업장 × 이행항목 매트릭스 ── 본부장(임원·대표자)과 열람 전용은 팀별 현황판이 기본, 표는 눌러야 열림(소유자 요청) */}
+      {boardFirst && <div style={{ margin: "0 0 20px" }}><button className="btn btn-secondary btn-sm" aria-expanded={showSites} onClick={() => setShowSites(v => !v)}>{showSites ? "사업장별 표 접기" : "사업장별 표 보기"}</button></div>}
+      {(!boardFirst || showSites) && <>
       <SectionHd
         title={isCrossHQ ? "사업장별 이행사항 제출현황" : `${accessibleHQs[0]?.name || "내 본부"} 사업장별 이행사항 제출현황`}
         sub={`${period} · 전체 ${totalCells}건 중 ${submittedCells}건 제출 (${complianceRate}%)${!isCrossHQ ? " · 본인 본부 사업장만 표시" : ""}`}
@@ -375,6 +383,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
           });
         }}
       />
+      </>}
 
       {/* ── 자료별 진행률 카드 ── */}
       <SectionHd title="자료별 제출 진행률" sub="제출 대상 자료의 부서·인원 진행률 (마감 임박 순)" />
@@ -898,15 +907,6 @@ const NewSubmissionModal = ({ sites, hqs, currentUser, preset, onClose, onSubmit
   const [note, setNote] = React.useState(existing?.note || "");
   const [error, setError] = React.useState("");
 
-  // 현재 사용자의 본부에 속한 사업장 우선 (UI 추천)
-  const userHQ = currentUser?.hqId;
-  const orderedSites = React.useMemo(() => {
-    if (!userHQ) return sites;
-    const mine = sites.filter(s => String(s.hqId) === String(userHQ));
-    const others = sites.filter(s => String(s.hqId) !== String(userHQ));
-    return [...mine, ...others];
-  }, [sites, userHQ]);
-
   const handleFilePick = (e) => {
     const f = e.target.files?.[0];
     if (f) setFile(f);
@@ -1047,16 +1047,7 @@ const NewSubmissionModal = ({ sites, hqs, currentUser, preset, onClose, onSubmit
           {/* 사업장 선택 */}
           <div className="field">
             <label className="field-label">사업장 *</label>
-            <KSelect searchable value={siteId} onChange={setSiteId} placeholder="사업장 선택"
-              options={[{ value: "", label: "사업장 선택" }, ...orderedSites.map(s => {
-                const hq = hqs.find(h => String(h.id) === String(s.hqId));
-                return { value: String(s.id), label: `${hq ? `[${hq.code || hq.name}] ` : ""}${s.사업장명}` };
-              })]} />
-            {userHQ && (
-              <div style={{ fontSize: 11.5, color: "var(--fg-3)", marginTop: 4 }}>
-                💡 본인 본부의 사업장이 상단에 우선 표시됩니다.
-              </div>
-            )}
+            <SiteSelect sites={sites} value={siteId} onChange={setSiteId} />
           </div>
 
           {/* 기간 (현재는 고정) */}
@@ -3771,8 +3762,7 @@ const InviteFormV2 = ({ onSave, onCancel, roles, sites = [], currentUserRole = "
       </div>
       <div className="field">
         <label className="field-label">담당 사업장</label>
-        <KSelect searchable value={form.siteIds} onChange={v => update("siteIds", v)} placeholder="사업장 선택"
-          options={[{ value: "", label: "사업장 선택" }, ...allowedSites.map(s => ({ value: String(s.id), label: s["사업장명"] }))]} />
+        <SiteSelect sites={allowedSites} value={form.siteIds} onChange={v => update("siteIds", v)} none="사업장 선택" />
       </div>
       <div className="modal-ft">
         <button className="btn btn-secondary" onClick={onCancel}>취소</button>

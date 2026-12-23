@@ -627,7 +627,7 @@ const MsdsGeneratorView = ({ onNav, currentUser, role }) => {
     const w = window.open('', '_blank');
     w.document.write(`<!DOCTYPE html>
 <html lang="ko"><head><meta charset="UTF-8"/>
-<title>${pdfTitle}</title>
+<title>${String(pdfTitle).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</title>
 <style>
   @page { size: 210mm 297mm; margin: 10mm 12mm; }
   *, *::before, *::after { box-sizing: border-box; }
@@ -1115,8 +1115,7 @@ const MsdsGeneratorView = ({ onNav, currentUser, role }) => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ fontSize: 12.5, fontWeight: 700 }}>사업장 *
                   <div style={{ marginTop: 4, fontWeight: 400 }}>
-                    <SearchSelect options={allowedSites} value={saveSite} onChange={setSaveSite}
-                      placeholder="사업장명 입력해 검색…" emptyText="일치하는 사업장이 없습니다" />
+                    <SiteSelect sites={allowedSites} value={saveSite} onChange={setSaveSite} />
                   </div>
                   {allowedSites.length === 0 && <span style={{ fontSize: 11, color: '#c0392b', fontWeight: 400 }}>담당 사업장이 없습니다. 관리자에게 문의하세요.</span>}
                 </div>
@@ -1489,8 +1488,7 @@ const MsdsLedgerView = ({ onNav, currentUser, role }) => {
         </div>
         <div className="ledger-no-print" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {siteNames.length > 1 && (
-            <div style={{ width: 220 }}><KSelect searchable value={siteFilter} onChange={setSiteFilter}
-              style={{ padding: '7px 30px 7px 10px', fontSize: 13 }} options={["전체", ...siteNames]} /></div>
+            <div style={{ width: 240 }}><SiteSelect sites={sitesByName(siteNames, sites)} value={siteFilter === '전체' ? '' : siteFilter} onChange={v => setSiteFilter(v || '전체')} none="사업장 전체" /></div>
           )}
           <PrintButton />
         </div>
@@ -1842,8 +1840,7 @@ const MsdsHazardListView = ({ onNav, currentUser, role }) => {
         </div>
         <div className="hz-no-print" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {siteNames.length > 1 && (
-            <div style={{ width: 220 }}><KSelect searchable value={siteFilter} onChange={setSiteFilter}
-              style={{ padding: '7px 30px 7px 10px', fontSize: 13 }} options={["전체", ...siteNames]} /></div>
+            <div style={{ width: 240 }}><SiteSelect sites={sitesByName(siteNames, sites)} value={siteFilter === '전체' ? '' : siteFilter} onChange={v => setSiteFilter(v || '전체')} none="사업장 전체" /></div>
           )}
           <PrintButton />
         </div>

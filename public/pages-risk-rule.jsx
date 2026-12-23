@@ -736,7 +736,7 @@ const RiskRuleView = ({ onNav, role, currentUser }) => {
     document.body.appendChild(f);
     const d = f.contentDocument;
     d.open();
-    d.write(`<!doctype html><html><head><meta charset="utf-8"><title>위험성평가 규정${v.siteName ? "_" + v.siteName : ""}</title><style>${RR_CSS}body{margin:0}</style></head><body>${html}</body></html>`);
+    d.write(`<!doctype html><html><head><meta charset="utf-8"><title>위험성평가 규정${v.siteName ? "_" + String(v.siteName).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") : ""}</title><style>${RR_CSS}body{margin:0}</style></head><body>${html}</body></html>`);
     d.close();
     const go = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) {} setTimeout(() => f.remove(), 3000); };
     const imgs = Array.from(d.images || []);
@@ -795,8 +795,7 @@ const RiskRuleView = ({ onNav, role, currentUser }) => {
 
           <div style={card}>
             {step(1, "사업장명")}
-            <input style={inp} list="rr-sites" value={v.siteName} onChange={e => upd({ siteName: e.target.value })} placeholder="사업장명을 선택하거나 입력" />
-            <datalist id="rr-sites">{sites.map(s => <option key={s.id} value={s.사업장명 || s.name} />)}</datalist>
+            <SiteNameSelect sites={sites} name={v.siteName} onName={n => upd({ siteName: n })} style={{ background: inp.background, borderColor: inp.borderColor }} />
           </div>
 
           <div style={card}>

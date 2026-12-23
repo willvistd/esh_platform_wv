@@ -330,6 +330,8 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
   const isView = !!editData && !isEditMode;
   const { types: eduTypes } = useEduTypes();
   const selectedTypeObj = eduTypes[0] || EDU_TYPES[0];
+  const [sites, setSites] = React.useState([]);
+  React.useEffect(() => { if (!isView) window.WV_API.getSites().then(l => setSites(Array.isArray(l) ? l : [])).catch(() => {}); }, [isView]);
   const [eduType, setEduType] = React.useState(editData?.["교육종류"] || selectedTypeObj.label);
   const [form, setForm] = React.useState({
     사업장명: editData?.["사업장명"] || "",
@@ -565,6 +567,8 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
           .edu-print-area h2 { font-size: 14pt !important; }
         }
 
+        @media screen { .edu-pick + input { display: none !important; } }
+        @media print { .edu-pick { display: none !important; } }
         /* ── 서식 표 스타일 (사업장명~교육내용) ── */
         .edu-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
         .edu-tbl td, .edu-tbl th {
@@ -676,7 +680,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
       )}
 
       {/* ═══ 인쇄 영역 (A4 한 페이지) — 위험성평가 문서와 동일 규격(padding 40px 50px, minHeight 미지정) ═══ */}
-      <div className="edu-print-area card" style={{ padding: "40px 50px", border: "none", borderRadius: 0, background: "#fff", boxShadow: "none" }}>
+      <div className="edu-print-area card" style={{ padding: "40px 50px", border: "none", borderRadius: 0, background: "#fff", color: "#1d1d1f", boxShadow: "none" }}>
 
         {/* 제목 — 위험성평가와 동일 스타일(26px/800 중앙정렬) */}
         <div style={{ textAlign: "center", marginBottom: 28 }}>
@@ -707,9 +711,9 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
             <tr>
               <td className="lbl">사업장명</td>
               <td colSpan={5}>
-                <input type="text" value={form.사업장명}
-                  onChange={e => update("사업장명", e.target.value)}
-                  placeholder="사업장명 입력" readOnly={isView} />
+                {/* 화면에서는 고르는 칸, 인쇄에는 글자만 */}
+                {!isView && <div className="edu-pick"><SiteNameSelect sites={sites} name={form.사업장명} onName={n => update("사업장명", n)} /></div>}
+                <input type="text" value={form.사업장명} readOnly aria-label="사업장명" />
               </td>
             </tr>
             {/* 교육일자 / 교육시간 */}
@@ -1064,7 +1068,7 @@ const EducationAttendeeSheet = ({ onNav, currentUser }) => {
       </div>
 
       {/* 인쇄 영역 (A4) */}
-      <div className="attendee-print-area" style={{ padding: 30, border: "1.5px solid #000", borderRadius: 0, background: "#fff", minHeight: 1100 }}>
+      <div className="attendee-print-area" style={{ padding: 30, border: "1.5px solid #000", borderRadius: 0, background: "#fff", color: "#1d1d1f", minHeight: 1100 }}>
         {/* 제목 */}
         <h2 style={{ textAlign: "center", fontSize: 20, fontWeight: 700, margin: "0 0 18px", letterSpacing: 4 }}>
           &lt; 참 석 자 명 단 &gt;
@@ -1287,7 +1291,7 @@ const EducationPhotoBoard = ({ onNav }) => {
       </div>
 
       {/* 인쇄 영역 */}
-      <div className="card eduphoto-print-area" style={{ padding: 30, border: "1.5px solid #000", borderRadius: 0, background: "#fff", minHeight: 1100 }}>
+      <div className="card eduphoto-print-area" style={{ padding: 30, border: "1.5px solid #000", borderRadius: 0, background: "#fff", color: "#1d1d1f", minHeight: 1100 }}>
         {/* 제목 */}
         <h2 style={{ textAlign: "center", fontSize: 22, fontWeight: 700, marginBottom: 16, letterSpacing: 2 }}>사 진 대 지</h2>
 

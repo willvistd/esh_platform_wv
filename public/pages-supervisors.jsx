@@ -79,10 +79,7 @@ function SupervisorsView({ onNav, currentUser }) {
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", margin: "6px 0 12px" }}>
         <span style={{ fontSize: 13.5 }}>관리감독자 <b>{rows.length}</b>명 · 사업장 <b>{siteCount}</b>곳</span>
         <span style={{ flex: 1 }} />
-        <select value={siteFilter} onChange={e => setSiteFilter(e.target.value)} style={{ padding: "7px 10px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg-elev)", color: "var(--fg)", maxWidth: 220 }}>
-          <option value="">사업장 전체</option>
-          {sites.map(s => <option key={s.id} value={s.id}>{s.사업장명 || s.name}</option>)}
-        </select>
+        <div style={{ width: 240, maxWidth: "100%" }}><SiteSelect sites={sites} value={siteFilter} onChange={setSiteFilter} none="사업장 전체" /></div>
         <input placeholder="성명·사업장 검색" value={q} onChange={e => setQ(e.target.value)} style={{ padding: "7px 10px", border: "1px solid var(--line)", borderRadius: 8, minWidth: 200, background: "var(--bg-elev)", color: "var(--fg)" }} />
       </div>
 
@@ -152,10 +149,7 @@ function SupervisorEditor({ sup, sites, canWrite, onClose, onSaved }) {
         <div className="modal-hd"><h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>{sup ? "관리감독자 수정" : "관리감독자 추가"}</h2><button onClick={onClose} style={{ border: "none", background: "none", fontSize: 22, cursor: "pointer", color: "var(--fg-3)" }}>×</button></div>
         <div style={{ padding: "0 20px 10px", overflowY: "auto", flex: 1 }}>
           <label style={lbl}>사업장 *</label>
-          <select style={inp} value={f.siteId} disabled={locked} onChange={e => set("siteId", e.target.value)}>
-            <option value="">선택</option>
-            {sites.map(s => <option key={s.id} value={s.id}>{s.사업장명 || s.name}</option>)}
-          </select>
+          <SiteSelect sites={sites} value={f.siteId} disabled={locked} onChange={v => set("siteId", v)} />
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
             <div><label style={lbl}>성명 *</label><input style={inp} value={f.name} disabled={locked} onChange={e => set("name", e.target.value)} /></div>
             <div><label style={lbl}>직종</label><input style={inp} value={f.jikjong} disabled={locked} onChange={e => set("jikjong", e.target.value)} placeholder="현장직 / 사무직 등" /></div>

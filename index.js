@@ -262,6 +262,8 @@ const isEduAdmin = (req) => isAdminLevel(req) || roleOf(req) === 'edu';   // 안
 const isSiteAgent = (req) => ['site_manager', 'site_staff'].includes(roleOf(req));  // 현장대리인
 // 팀원(지원부서) 중 사업장관리·전 사업장 열람을 받는 부서(화면 data.js WV_SUPPORT_SITE_RE와 같은 기준)
 const SUPPORT_SITE_DEPT_RE = /노무지원|인사|총무|회계/;
+// 이행현황판에서 '지원부서'로 보는 부서 이름(전 본부의 합친 숫자를 본다). 본인이 새로 적어 넣지 못하게 /self 에서도 쓴다
+const SUPPORT_DEPT_RE = /경영지원|노무|인사|총무|회계|재무|전산|(?<![A-Za-z])IT(?![A-Za-z])|마케팅|교육운영|감사|임원실|기획/i;
 
 // ── 부서 글자에 붙어 있는 팀 이름 떼기 ("CRM운영본부 / CRM 4팀" → 부서 "CRM운영본부", 팀 "CRM4팀") ──
 //   권한 규칙(노무지원·인사·총무·회계)은 부서 글자를 보고 정해지므로, 부서를 볼 때는 반드시 deptTeamText 로 팀까지 함께 볼 것.
@@ -3523,7 +3525,8 @@ app.put('/api/users/:id/self', async (req, res) => {
     }
     // 지원부서 이름(인사·총무 등)은 사업장 열람 권한이 걸려 있으므로 본인이 새로 적어 넣을 수 없다
     const mine = (await pool.query('SELECT dept, team FROM users WHERE id=$1', [req.params.id])).rows[0] || {};
-    const words = (v) => noSpace(v).match(/노무지원|인사|총무|회계/g) || [];
+    const guard = ['exec', 'viewer', 'manager', 'team'].includes(roleOf(req)) ? SUPPORT_DEPT_RE : SUPPORT_SITE_DEPT_RE;   // 이 역할들은 지원부서면 전 본부 현황이 보인다
+    const words = (v) => (noSpace(v).match(new RegExp(guard.source, 'gi')) || []).map(w => w.toUpperCase());
     if (roleOf(req) !== 'admin' && words(dept).some(w => !words(deptTeamText(mine)).includes(w))) {
       return res.status(403).json({ error: '이 부서로는 직접 바꿀 수 없습니다. 시스템 관리자에게 문의해 주세요.' });
     }
@@ -4152,10 +4155,7 @@ app.delete('/api/hq/:id', async (req, res) => {
 //   사업장이 따로 파일을 올리지 않아도, 각 화면에 저장된 내용으로 매트릭스 칸이 자동으로 채워진다.
 //   year/q(분기) 기준. 반환: { items: { "<siteId>__<항목키>": { status, date } } }
 //   status: submitted(완료) · in-progress(진행 중) · missing(미제출) · na(해당 없음)
-app.get('/api/compliance-auto', async (req, res) => {
-  try {
-    const year = parseInt(req.query.year) || new Date().getFullYear();
-    const q = Math.min(4, Math.max(1, parseInt(req.query.q) || 1));
+async function complianceAuto(year, q) {
     const p2 = (n) => String(n).padStart(2, '0');
     const qStart = year + '-' + p2((q - 1) * 3 + 1) + '-01';
     const lastDay = new Date(year, q * 3, 0).getDate();
@@ -4215,10 +4215,145 @@ app.get('/api/compliance-auto', async (req, res) => {
       if (!items[s.id + '__edu-special']) put(s.id, 'edu-special', 'na');
       if (!items[s.id + '__edu-msds']) put(s.id, 'edu-msds', 'na');
     });
-    res.json({ year, q, from: qStart, to: qEnd, items });
+    return { year, q, from: qStart, to: qEnd, items };
+}
+const yearQuarter = (req) => ({
+  year: parseInt(req.query.year) || new Date().getFullYear(),
+  q: Math.min(4, Math.max(1, parseInt(req.query.q) || 1)),
+});
+app.get('/api/compliance-auto', async (req, res) => {
+  try {
+    const { year, q } = yearQuarter(req);
+    res.json(await complianceAuto(year, q));
   } catch (e) {
     console.error('GET /api/compliance-auto', e.message);
     res.status(500).json({ error: e.message });
+  }
+});
+
+// 사업장마다 어느 팀 것인지: 담당자의 팀. 담당자로 못 찾으면 그 사업장이 지정된 계정의 팀 (현황판과 사업장 고르는 칸이 함께 쓴다)
+async function siteTeams(sites) {
+  const names = (v) => String(v || '').split(/[,·\/]/).map(noSpace).filter(Boolean);
+  const hqs = (await pool.query('SELECT id, name FROM hq')).rows;
+  const linked = new Set(hqs.filter(h => /물류|KBCI/i.test(noSpace(h.name))).map(h => String(h.id)));
+  const sameHq = (a, b) => String(a) === String(b) || (linked.has(String(a)) && linked.has(String(b)));
+  const users = (await pool.query(`SELECT name, dept, team, "hqId", "siteIds" FROM users
+    WHERE role NOT IN ('site_manager','site_staff') AND COALESCE(status,'active') <> 'pending' AND "hqId" IS NOT NULL`)).rows
+    .map(u => ({ ...u, t: teamOfUser(u) })).filter(u => u.t);
+  const teams = [], bySite = new Map();   // 이름이 조금 다른 같은 팀은 하나로
+  sites.forEach(s => {
+    const mg = names(s.manager);
+    const u = users.find(x => sameHq(x.hqId, s.hqId) && mg.includes(noSpace(x.name)))
+      || users.find(x => sameHq(x.hqId, s.hqId) && names(x.siteIds).includes(String(s.id)));
+    if (!u) return;
+    let t = teams.find(x => sameHq(x.hq, s.hqId) && sameTeam(x.name, u.t));
+    if (!t) teams.push(t = { hq: s.hqId, name: u.t, key: 't' + teams.length });
+    bySite.set(String(s.id), t);
+  });
+  return { bySite, hqs, sameHq };
+}
+const teamOfUser = (u) => String((u && u.team) || '').trim() || deptPieces(u && u.dept).find(x => /팀$/.test(x)) || '';
+// 사람이 읽는 팀 이름: 운영3팀·3팀 → CRM3팀, 영업4팀 → CRM 영업4팀, 이미 본부 글자가 있으면 그대로. 팀이 없으면 본부 이름
+const teamLabel = (hqName, team) => {
+  const hq = String(hqName || '').replace(/^윌앤비전\s*/, '').trim(), short = hq.replace(/(사업|운영)?본부$/, '').trim();
+  const t = String(team || '').trim();
+  if (!t) return hq;
+  const n = noSpace(t).match(/^(?:운영)?(\d+팀)$/);
+  if (n) return short + n[1];
+  return !short || noSpace(t).toUpperCase().startsWith(noSpace(short).toUpperCase()) ? t : short + ' ' + t;
+};
+
+// ── 이행현황판 (소유자 요청 2026-12-23): 로그인한 사람에 따라 묶는 단위가 다르다 ──
+//   hq     = 본부별: 시스템 관리자·안전관리자·안전보건관리책임자·대표이사·교육 담당·전사 임원·지원부서
+//   team   = 팀별(사업장 이름은 내려보내지 않음): 본부장(본부 임원·본부 대표자)·팀 공용·열람 전용
+//   person = 팀원별 + 사업장: 팀장
+//   site   = 자기 사업장: 사업 담당자·현장대리인·사업장이 지정된 팀원
+//   본부별·팀별은 합친 숫자만 보낸다. 사업장 이름은 visibleSitesFor 로 볼 수 있는 것만 보낸다.
+const BOARD_ITEMS = [
+  ['risk-regular', '위험성평가'], ['edu-onboarding', '채용 시 교육'], ['edu-customer', '고객응대 교육'],
+  ['edu-special', '특별교육'], ['edu-msds', 'MSDS 교육'], ['drill-h1', '상반기 훈련 보고서'], ['drill-h2', '하반기 훈련 보고서'],
+];
+app.get('/api/compliance-board', async (req, res) => {
+  try {
+    const { year, q } = yearQuarter(req);
+    const role = roleOf(req);
+    const me = (await pool.query('SELECT id, name, dept, team, "hqId", "extraHqIds", "siteIds" FROM users WHERE id=$1', [req.session && req.session.uid])).rows[0];
+    if (!me) return res.status(401).json({ error: '로그인이 필요합니다.' });
+    const hqs = (await pool.query('SELECT * FROM hq ORDER BY "sortOrder" NULLS LAST, id')).rows;
+    const active = (r) => !['inactive', '종료', '비활성'].includes(String(r.status || ''));   // 옛 값 '운영중'도 운영 중으로 센다
+    const allSites = (await pool.query('SELECT id, name, manager, "hqId", status FROM sites ORDER BY name')).rows.filter(active);
+
+    const allCompany = ['admin', 'safety', 'hs_chief', 'edu'].includes(role) || (role === 'ceo' && /이화택/.test(String(me.name || '')));
+    const wvOnly = role === 'exec' && String(me.extraHqIds || '').split(',').map(x => x.trim()).includes('*');
+    // 지원부서 = 맡은 사업장이 없고, 소속 본부가 없거나 그 본부에 사업장이 없는 사람. 팀원(staff)이 아니면 부서 이름으로도 확인한다.
+    const noHq = me.hqId == null || !allSites.some(s => String(s.hqId) === String(me.hqId));
+    const support = !String(me.siteIds || '').trim() && ((role === 'staff' && SUPPORT_SITE_DEPT_RE.test(deptTeamText(me))) || noHq
+      && (role === 'staff' || (['exec', 'viewer', 'manager', 'team'].includes(role) && SUPPORT_DEPT_RE.test(deptTeamText(me)))));
+
+    let mode, sites;
+    if (allCompany || wvOnly || support) {
+      mode = 'hq';
+      const wv = new Set(hqs.filter(h => /^윌앤비전/.test(String(h.name || '').trim())).map(h => String(h.id)));
+      sites = wvOnly ? allSites.filter(s => wv.has(String(s.hqId))) : allSites;
+    } else {
+      const ids = new Set((await visibleSitesFor(req)).rows.map(r => String(r.id)));
+      sites = allSites.filter(s => ids.has(String(s.id)));
+      mode = ['exec', 'ceo', 'viewer', 'team'].includes(role) ? 'team' : role === 'manager' ? 'person' : 'site';
+    }
+
+    // 사업장 × 항목 상태 (이행사항 제출현황과 같은 우선순위: 자동 연동 > 대응훈련 보고서 > 직접 제출)
+    const auto = (await complianceAuto(year, q)).items;
+    const st = {};
+    (await pool.query('SELECT "siteId", "itemKey", status FROM compliance_submissions WHERE period=$1', [`${year}년 ${q}분기`])).rows
+      .forEach(r => { st[r.siteId + '__' + r.itemKey] = r.status || 'submitted'; });
+    const drill = {};
+    (await pool.query('SELECT "siteId", period, status FROM drill_reports WHERE period IN ($1,$2)', [year + '-H1', year + '-H2'])).rows.forEach(r => {
+      const k = r.siteId + '__drill-' + String(r.period).slice(-2).toLowerCase();
+      if (drill[k] !== 'submitted') drill[k] = r.status === 'submitted' ? 'submitted' : 'in-progress';
+    });
+    const statusOf = (id, key) => {
+      const k = id + '__' + key;
+      const s = (auto[k] && auto[k].status) || drill[k] || st[k] || (key === 'drill-h2' && q <= 2 ? 'na' : 'missing');
+      return ['submitted', 'in-progress', 'na'].includes(s) ? s : 'missing';
+    };
+    const summarize = (list) => {
+      const out = { siteCount: list.length, done: 0, total: 0, items: {} };
+      BOARD_ITEMS.forEach(([key]) => {
+        const it = out.items[key] = { done: 0, total: 0 };
+        list.forEach(s => { const v = statusOf(s.id, key); if (v === 'na') return; it.total++; if (v === 'submitted') it.done++; });
+        out.done += it.done; out.total += it.total;
+      });
+      return out;
+    };
+    const siteRow = (s) => ({ id: s.id, name: s.name, status: Object.fromEntries(BOARD_ITEMS.map(([k]) => [k, statusOf(s.id, k)])), ...summarize([s]) });
+    const names = (v) => String(v || '').split(/[,·\/]/).map(x => x.trim()).filter(Boolean);
+
+    const groups = new Map();
+    const add = (key, name, s, last) => { if (!groups.has(key)) groups.set(key, { key, name, last: !!last, list: [] }); groups.get(key).list.push(s); };
+    if (mode === 'hq') {
+      hqs.forEach(h => sites.filter(s => String(s.hqId) === String(h.id)).forEach(s => add('h' + h.id, h.name, s)));
+      const known = new Set(hqs.map(h => String(h.id)));
+      sites.filter(s => !known.has(String(s.hqId))).forEach(s => add('none', '본부 미지정', s, true));
+    } else if (mode === 'team') {
+      const { bySite } = await siteTeams(sites);
+      sites.forEach(s => {
+        const t = bySite.get(String(s.id));
+        if (!t) return add('none', '팀 확인 안 됨', s, true);
+        add(t.key, teamLabel((hqs.find(x => String(x.id) === String(t.hq)) || {}).name, t.name), s);
+      });
+    } else if (mode === 'person') {
+      sites.forEach(s => { const n = names(s.manager)[0]; add(n ? 'p' + noSpace(n) : 'none', n || '담당자 미지정', s, !n); });
+    }
+    const list = [...groups.values()];
+    if (mode !== 'hq') list.sort((a, b) => a.last - b.last || a.name.localeCompare(b.name, 'ko', { numeric: true }));
+    res.json({
+      mode, year, q, teamName: mode === 'person' ? teamLabel((hqs.find(h => String(h.id) === String(me.hqId)) || {}).name, teamOfUser(me)) : undefined, items: BOARD_ITEMS.map(([key, label]) => ({ key, label })), total: summarize(sites),
+      groups: list.map(g => ({ key: g.key, name: g.name, unknown: g.last, ...summarize(g.list), ...(mode === 'person' ? { sites: g.list.map(siteRow) } : {}) })),
+      sites: mode === 'site' ? sites.map(siteRow) : undefined,
+    });
+  } catch (e) {
+    console.error('GET /api/compliance-board', e.message);
+    res.status(500).json({ error: '이행현황을 불러오지 못했습니다.' });
   }
 });
 
@@ -4707,7 +4842,19 @@ app.get('/api/sites', async (req, res) => {
   try { scoped = await visibleSitesFor(req); }
   catch (e) { return res.status(500).json({ error: '사업장 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' }); }
   const { rows, hqSiteIds } = scoped;
-  const result = { rows };
+  // 사업장 고르는 칸의 묶음 제목('CRM3팀 담당 사업장')에 쓸 팀 이름. 못 구해도 목록은 그대로 보낸다(본부별로 묶임).
+  let result = { rows };
+  try {
+    const { bySite, hqs, sameHq } = await siteTeams(rows);
+    const me = (await pool.query('SELECT dept, team, "hqId" FROM users WHERE id=$1', [req.session && req.session.uid])).rows[0] || {};
+    const hqName = (id) => (hqs.find(h => String(h.id) === String(id)) || {}).name || '';
+    const mine = teamOfUser(me), personal = ['biz_manager', 'staff'].includes(roleOf(req));
+    result = { rows: rows.map(s => {
+      const t = bySite.get(String(s.id));
+      const own = !!mine && sameHq(me.hqId, s.hqId) && (personal || !!(t && sameTeam(t.name, mine)));   // 개인 계정은 자기 담당이므로 자기 팀 이름으로
+      return { ...s, teamName: own ? teamLabel(hqName(me.hqId), mine) : teamLabel(hqName(s.hqId), t && t.name), teamMine: own, teamUnknown: !own && !t };
+    }) };
+  } catch (e) { console.error('사업장 팀 이름:', e.message); }
   // 최근(2024~) 급여기초 가져오기의 '실제 신규 등록 수'(마이그레이션 실행 시 기록된 값)
   let recentImport = null;
   try {
