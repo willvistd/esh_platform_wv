@@ -218,6 +218,12 @@ window.WV_DATA = (() => {
 //   (서버 index.js의 SUPPORT_SITE_DEPT_RE와 같은 기준)
 window.WV_SUPPORT_SITE_RE = /노무지원|인사|총무|회계/;
 window.WV_SUPPORT_RISK_RE = /노무지원|인사/;
+// 역할 id 를 화면에 보여줄 이름으로(모르는 역할은 id 그대로)
+window.WV_roleName = (id) => { const r = ((window.WV_DATA && window.WV_DATA.roles) || []).find(x => x.id === id); return (r && r.name) || id || "미지정"; };
+// 가입 승인 확인창 문구(가입 승인 관리 · 계정 목록 관리 공통)
+window.WV_approveText = (u) => `[${u.name}] (${u.email}) 의 가입을 승인하시겠습니까?\n소속: ${window.WV_deptTeam(u) || "미입력"}\n권한: ${window.WV_roleName(u.role)}\n`
+  + (u.role === "staff" && window.WV_SUPPORT_SITE_RE.test(window.WV_deptTeamKey(u)) ? "이 부서의 팀원은 전 사업장을 볼 수 있습니다. 소속이 맞는지 꼭 확인해 주세요.\n" : "")
+  + "승인 시 즉시 로그인 가능합니다.";
 // 부서와 팀을 함께 쓴 글자. 화면에 소속을 보여줄 때 쓴다(권한 판정은 아래 WV_deptTeamKey).
 window.WV_deptTeam = (u) => {
   const d = String((u && u.dept) || "").trim(), t = String((u && u.team) || "").trim();

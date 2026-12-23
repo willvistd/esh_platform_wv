@@ -4368,11 +4368,17 @@ const riskWarnSaveFailed = (why) => {
   RISK_SAVE_WARNED = now;
   try { window.dispatchEvent(new CustomEvent("wv-risk-save-failed", { detail: why || "" })); } catch (e) {}
 };
-const riskPushServer = (key, value) => {
+let RISK_TOMB_SENT = Promise.resolve();   // 마지막 삭제·되살림 기록 전송
+// quiet403: 로그인 직후 자동 동기화에서만 씀. 이 기기에 남은 다른 팀의 옛 자료가 거절되는 것은 정상이라 경고하지 않는다.
+const riskPushServer = (key, value, quiet403) => {
   if (!RISK_OWNER || !isSyncedRiskKey(key)) return;
   try {
-    fetch("/api/risk-store", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: RISK_OWNER, key, value }) })
-      .then(r => { if (!r.ok) riskWarnSaveFailed(r.status === 401 ? "login" : r.status === 403 ? "readonly" : "server"); })
+    const send = () => fetch("/api/risk-store", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: RISK_OWNER, key, value }) });
+    // 목록은 삭제·되살림 기록이 서버에 먼저 들어간 뒤 보낸다. 서버는 삭제 기록이 있는 평가만 목록에서 빼기 때문.
+    let req;
+    if (key === "wv_risk_deletedEvals" || key === "wv_risk_undeletedEvals") { req = RISK_TOMB_SENT.then(send); RISK_TOMB_SENT = req.catch(() => {}); }
+    else req = key === "wv_risk_evalList" ? RISK_TOMB_SENT.then(send) : send();
+    req.then(r => { if (!r.ok && !(quiet403 && r.status === 403)) riskWarnSaveFailed(r.status === 401 ? "login" : r.status === 403 ? (riskIsReadOnly() ? "readonly" : "scope") : "server"); })
       .catch(() => riskWarnSaveFailed("network"));
   } catch (e) { riskWarnSaveFailed("network"); }
 };
@@ -4531,7 +4537,7 @@ window.__hydrateRiskStore = async (userId) => {
         return;
       }
       try { localStorage.setItem(k, finalMap[k]); } catch (e) {}
-      if (!sharedKeys.has(k) || finalMap[k] !== merged[k]) riskPushServer(k, finalMap[k]);
+      if (!sharedKeys.has(k) || finalMap[k] !== merged[k]) riskPushServer(k, finalMap[k], true);
     });
     // 레거시 데이터는 공유로 이관 후 삭제(공유에 이미 합쳐 보존됨)
     if (legacyItems.length > 0 && legacyOwner && legacyOwner !== RISK_SHARED_OWNER) {
@@ -9468,6 +9474,7 @@ const RiskHazardTypesView = ({ onNav }) => (
     login: "로그인이 풀려 저장되지 않았습니다. 새 창에서 다시 로그인한 뒤 저장해 주세요.",
     full: "이 브라우저의 저장 공간이 가득 차 저장하지 못했습니다. 사진 수를 줄이거나 알려 주세요.",
     readonly: "이 계정은 열람 전용이라 위험성평가를 저장할 수 없습니다. 작성 권한이 있는 계정으로 로그인해 주세요.",
+    scope: "담당 사업장의 위험성평가가 아니라서 서버에 저장되지 않았습니다. 이 기기에서만 보이고 다른 사람은 볼 수 없습니다. 담당 사업장 지정이 맞는지 본사 관리자에게 문의해 주세요.",
   };
   window.addEventListener("wv-risk-save-failed", (e) => {
     const why = (e && e.detail) || "server";

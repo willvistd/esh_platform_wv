@@ -2559,6 +2559,7 @@ const ManageUsersView = ({ currentUser }) => {
                       </div>
                       <div style={{ display: "flex", gap: 14, fontSize: 12, color: "var(--fg-3)", flexWrap: "wrap" }}>
                         {window.WV_deptTeam(u) && <span><Icon name="users" size={11} /> {window.WV_deptTeam(u)}</span>}
+                        <span style={{ fontSize: 13, color: "var(--fg-2)" }}>권한: {window.WV_roleName(u.role)}</span>
                         {u.position && <span>· {u.position}</span>}
                         {u.requestedAt && <span>· 신청일 {new Date(u.requestedAt).toLocaleDateString("ko-KR")}</span>}
                       </div>
@@ -2568,7 +2569,7 @@ const ManageUsersView = ({ currentUser }) => {
                         className="btn btn-sm"
                         style={{ background: "var(--success)", color: "#fff" }}
                         onClick={async () => {
-                          if (!window.confirm(`[${u.name}] (${u.email}) 의 가입을 승인하시겠습니까?\n승인 시 즉시 로그인 가능합니다.`)) return;
+                          if (!window.confirm(window.WV_approveText(u))) return;
                           try {
                             const res = await window.WV_API.approveUser(u.id);
                             if (res?.success) {
