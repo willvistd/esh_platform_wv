@@ -97,29 +97,29 @@ const NO   = w => ({ s: 'no',   why: w });
 
 const LEGAL_ITEMS = [
   { n:"1",  t:"안전 및 보건에 관한 계획수립 (대표이사 이사회보고)", owner:"본사", keep:"3년", docs:["안전보건계획서","이사회 보고·승인 자료"],
-    r:c=>c.n>=500?REQ("상시 500인↑ — 산안법 제14조, 대표이사 안전보건계획 수립·이사회 보고·승인 의무 (시공능력순위 1,000위 이내 건설사도 별도 해당)"):NO("500인 미만 — 산안법 제14조 이사회보고 대상 아님 (5인↑ 안전보건목표·경영방침 수립은 24번 항목 참고)") },
+    r:c=>c.n>=500?REQ("상시 500인 이상: 산안법 제14조, 대표이사 안전보건계획 수립·이사회 보고·승인 의무 (시공능력순위 1,000위 이내 건설사도 별도 해당)"):NO("500인 미만: 산안법 제14조 이사회보고 대상 아님 (5인 이상 안전보건목표·경영방침 수립은 24번 항목 참고)") },
   { n:"2",  t:"산업안전보건위원회",                     owner:"본사",        keep:"2년", docs:["회의록(분기)"],
-    r:c=>c.n>=_wiwonN(c)?REQ(`상시 ${_wiwonN(c)}인↑ — 위원회 구성·분기 개최 의무(별표9)`):NO(`구성 기준 ${_wiwonN(c)}인 미만 — 의무 없음`) },
+    r:c=>c.n>=_wiwonN(c)?REQ(`상시 ${_wiwonN(c)}인 이상: 위원회 구성·분기 개최 의무(별표9)`):NO(`구성 기준 ${_wiwonN(c)}인 미만: 의무 없음`) },
   { n:"3",  t:"관리감독자 업무수행 증빙",               owner:"사업장",      keep:"3년", docs:["업무 일지(매일)"],
-    r:c=>c.n>=5?REQ("관리감독자 지정 사업장 — 업무수행 증빙 보존"):COND("5인 미만 — 해당 시") },
+    r:c=>c.n>=5?REQ("관리감독자 지정 사업장: 업무수행 증빙 보존"):COND("5인 미만: 해당 시") },
   { n:"4",  t:"근로자 채용 시 교육",                    owner:"사업장",      keep:"3년", docs:["교육일지/수료증"],
-    r:c=>c.n<5?NO("5인 미만 — 교육 적용 제외"):(c.office?COND("사무직만 종사 사업장 — 산안법 시행령 별표1에 따라 채용 시 교육 제외 여부 확인 필요"):REQ("상시 5인↑ — 채용 시 교육 의무")) },
+    r:c=>c.n<5?NO("5인 미만: 교육 적용 제외"):(c.office?COND("사무직만 종사 사업장: 산안법 시행령 별표1에 따라 채용 시 교육 제외 여부 확인 필요"):REQ("상시 5인 이상: 채용 시 교육 의무")) },
   { n:"5",  t:"근로자 정기교육",                        owner:"사업장",      keep:"3년", docs:["교육일지/수료증(매반기)"],
-    r:c=>c.n<5?NO("5인 미만 — 교육 적용 제외"):(c.office?COND("사무직만 종사 사업장 — 별표1에 따라 사무직 근로자 정기교육 제외 여부 확인 필요"):REQ("상시 5인↑ — 정기교육(매반기) 의무")) },
+    r:c=>c.n<5?NO("5인 미만: 교육 적용 제외"):(c.office?COND("사무직만 종사 사업장: 별표1에 따라 사무직 근로자 정기교육 제외 여부 확인 필요"):REQ("상시 5인 이상: 정기교육(매반기) 의무")) },
   { n:"6",  t:"작업내용 변경 시 교육",                  owner:"사업장",      keep:"3년", docs:["교육일지/수료증"],
-    r:c=>c.n>=5?COND("작업내용 변경이 발생할 때"):NO("5인 미만 — 교육 적용 제외") },
+    r:c=>c.n>=5?COND("작업내용 변경이 발생할 때"):NO("5인 미만: 교육 적용 제외") },
   { n:"7",  t:"근로자 특별교육",                        owner:"사업장",      keep:"3년", docs:["교육일지"],
     r:_=>COND("유해·위험작업(특별교육 대상작업) 취급 시") },
   { n:"8",  t:"관리감독자 교육 (연 16시간)",            owner:"사업장",      keep:"3년", docs:["교육일지/수료증"],
-    r:c=>c.n>=5?REQ("관리감독자 지정 사업장 — 연 16시간 교육 의무"):NO("5인 미만 — 적용 제외") },
+    r:c=>c.n>=5?REQ("관리감독자 지정 사업장: 연 16시간 교육 의무"):NO("5인 미만: 적용 제외") },
   { n:"9",  t:"물질안전보건(MSDS) 교육",                owner:"사업장",      keep:"3년", docs:["교육일지"],
-    r:c=>c.chem?REQ("대상물질 취급 — 취급 근로자 MSDS 교육 의무"):COND("화학물질·MSDS 대상물질 취급 시") },
+    r:c=>c.chem?REQ("대상물질 취급: 취급 근로자 MSDS 교육 의무"):COND("화학물질·MSDS 대상물질 취급 시") },
   { n:"10", t:"정기 위험성평가",                        owner:"사업장",      keep:"5년", docs:["정기 위험성평가 결과보고서"],
-    r:_=>REQ("전 사업장 의무 — 연 1회 정기 실시·5년 보존") },
+    r:_=>REQ("전 사업장 의무: 연 1회 정기 실시·5년 보존") },
   { n:"11", t:"수시·상시 위험성평가",                   owner:"사업장",      keep:"5년", docs:["수시 위험성평가 결과보고서"],
-    r:_=>REQ("전 사업장 의무 — 설비·작업 변경·산재 발생 시 수시 실시") },
+    r:_=>REQ("전 사업장 의무: 설비·작업 변경·산재 발생 시 수시 실시") },
   { n:"12", t:"일일 TBM 활동",                          owner:"사업장 전 근로자", keep:"3년", docs:["단체방 / TBM 일지 / 조·석회 (택1)"],
-    r:_=>COND("권장 활동 — 위험작업 사업장은 운영 권고") },
+    r:_=>COND("권장 활동: 위험작업 사업장은 운영 권고") },
   { n:"13", t:"작업계획 수립 및 작업허가",              owner:"사업장",      keep:"3년", docs:["작업계획서","작업허가서"],
     r:_=>COND("차량계·고소·중량물 등 계획 대상작업 발생 시") },
   { n:"14", t:"유해·위험기계기구 및 공도구 관리",       owner:"사업장",      keep:"3년", docs:["사용점검대장","등록관리대장","사다리 사용관리대장"],
@@ -127,51 +127,51 @@ const LEGAL_ITEMS = [
   { n:"15", t:"안전인증 대상 관리",                     owner:"사업장",      keep:"3년", docs:["안전인증 기계기구 인증서","보호구 인증서"],
     r:_=>COND("안전인증 대상 기계기구·보호구 보유 시") },
   { n:"16", t:"안전보호구 지급 및 관리대장",            owner:"사업장",      keep:"3년", docs:["지급대장","관리대장"],
-    r:c=>c.n>=5?REQ("보호구 지급 사업장 — 지급·관리대장 비치"):COND("해당 시") },
+    r:c=>c.n>=5?REQ("보호구 지급 사업장: 지급·관리대장 비치"):COND("해당 시") },
   { n:"17", t:"건강검진 실시 (일반/특수)",              owner:"사업장",      keep:"일반 5년 · 발암성 특수 30년", docs:["개인별 건강검진 결과"],
     r:c=>REQ("일반건강진단(사무직 2년 1회·그 외 1년 1회) 전 근로자 의무"+(c.chem?" · 유해인자 노출자 특수건강진단(유해인자별 주기) 추가":" (특수검진은 유해인자 노출 시)")) },
   { n:"18", t:"건강검진 유소견자 관리",                 owner:"사업장",      keep:"3년", docs:["유소견자 상담일지(관리감독자 자필)"],
     r:_=>COND("건강검진 유소견자(D·R 판정) 발생 시") },
   { n:"19", t:"근골격계부담작업",                       owner:"사업장",      keep:"3년", docs:["체크리스트","유해요인조사표","증상조사표","개선계획서"],
-    r:_=>COND("근골격계부담작업 보유 시 — 3년 주기 유해요인조사") },
+    r:_=>COND("근골격계부담작업 보유 시: 3년 주기 유해요인조사") },
   { n:"20", t:"안전보건관리규정 작성·게시",             owner:"본사",        keep:"상시 비치", docs:["안전보건관리규정"],
-    r:c=>{ const th=c.tier==='B'?300:100; return c.n>=th?REQ(`상시 ${th}인↑ — 산안법 제25조, 안전보건관리규정 작성·게시 의무 (별표2 기준 업종별 100인 또는 300인)`):NO(`${th}인 미만 — 작성 의무 대상 아님(별표2)`); } },
+    r:c=>{ const th=c.tier==='B'?300:100; return c.n>=th?REQ(`상시 ${th}인 이상: 산안법 제25조, 안전보건관리규정 작성·게시 의무 (별표2 기준 업종별 100인 또는 300인)`):NO(`${th}인 미만: 작성 의무 대상 아님(별표2)`); } },
   { n:"22", t:"고객 폭언 등 건강장해 예방조치",        owner:"사업장",      keep:"3년", docs:["고객응대 매뉴얼","건강장해 예방교육"],
-    r:c=>c.customer?REQ("고객응대 직종(보안·안내) — 예방조치 의무"):COND("보안·안내 등 고객응대 직종 있을 시") },
+    r:c=>c.customer?REQ("고객응대 직종(보안·안내): 예방조치 의무"):COND("보안·안내 등 고객응대 직종 있을 시") },
   { n:"23", t:"산업재해 발생보고 및 재발방지",         owner:"사업장",      keep:"3년", docs:["산업재해조사표","재발방지 대책","수시 위험성평가"],
     r:_=>COND("산업재해 발생 시 (발생일 1개월 이내 보고)") },
   { n:"24", t:"중대재해처벌법 대응 서류",              owner:"본사",        keep:"3년", docs:["안전보건목표·경영방침","관계법령 이행점검","예산편성","책임자 평가표"],
-    r:c=>c.n>=5?REQ("상시 5인↑ — 중처법 안전보건확보 의무"+(c.n>=500?" · 전담조직 설치 대상(500인↑)":"")):NO("5인 미만 — 중처법 적용 제외") },
+    r:c=>c.n>=5?REQ("상시 5인 이상: 중처법 안전보건확보 의무"+(c.n>=500?" · 전담조직 설치 대상(500인 이상)":"")):NO("5인 미만: 중처법 적용 제외") },
   { n:"25", t:"종사자 의견 청취 및 개선",             owner:"본사",        keep:"3년", docs:["의견청취 절차서","의견청취서"],
-    r:c=>c.n>=5?REQ("상시 5인↑ — 반기 1회 의견청취"+(c.n>=300?" · 사업장 단위 작성 대상(300인↑)":"")):NO("5인 미만 — 적용 제외") },
+    r:c=>c.n>=5?REQ("상시 5인 이상: 반기 1회 의견청취"+(c.n>=300?" · 사업장 단위 작성 대상(300인 이상)":"")):NO("5인 미만: 적용 제외") },
   { n:"26", t:"중대산업재해 대응교육 및 훈련",        owner:"본사/사업장", keep:"3년", docs:["대응 절차서","실시 보고서","점검표"],
-    r:c=>c.n>=5?REQ("상시 5인↑ — 비상대응 매뉴얼·반기 훈련"):NO("5인 미만 — 적용 제외") },
+    r:c=>c.n>=5?REQ("상시 5인 이상: 비상대응 매뉴얼·반기 훈련"):NO("5인 미만: 적용 제외") },
   { n:"27", t:"물질안전보건자료(MSDS)",               owner:"사업장",      keep:"3년", docs:["MSDS 관리대장","MSDS 자료(개별 물품)"],
-    r:c=>c.chem?REQ("대상물질 취급 — 취급장소 비치·관리대장 작성"):COND("화학물질·MSDS 대상물질 취급 시") },
+    r:c=>c.chem?REQ("대상물질 취급: 취급장소 비치·관리대장 작성"):COND("화학물질·MSDS 대상물질 취급 시") },
   { n:"+1", add:true, t:"온열질환(폭염) 예방조치",   owner:"사업장",      keep:"연말까지", docs:["위험성평가 폭염 반영","5대 기본수칙 점검표","체감온도·휴식 기록","자각증상 점검표"],
-    r:c=>c.outdoor?REQ("폭염작업(체감온도 31℃↑·2h↑) — 법정 보건조치·기록 연말 보관"):COND("옥외·고열 작업 있을 시 (2025.7.17 의무화)") },
+    r:c=>c.outdoor?REQ("폭염작업(체감온도 31℃ 이상, 2시간 이상): 법정 보건조치·기록 연말 보관"):COND("옥외·고열 작업 있을 시 (2025.7.17 의무화)") },
   { n:"+2", add:true, t:"밀폐공간 보건작업 프로그램",owner:"사업장",      keep:"3년", docs:["작업프로그램","출입·작업 허가서","가스농도 측정기록","특별교육"],
-    r:c=>c.conf?REQ("밀폐공간 보유 — 작업프로그램 수립·허가제 운영"):COND("정화조·물탱크·집수정·맨홀 등 보유 시") },
+    r:c=>c.conf?REQ("밀폐공간 보유: 작업프로그램 수립·허가제 운영"):COND("정화조·물탱크·집수정·맨홀 등 보유 시") },
   { n:"+3", add:true, t:"작업환경측정",               owner:"사업장",      keep:"5년/30년", docs:["측정 결과보고서","측정대상 유해인자 목록"],
-    r:c=>c.chem?REQ("소음·분진·유기화합물 등 노출 — 6개월~1년 주기 측정"):COND("유해인자(소음·분진·화학물질) 노출 시") },
+    r:c=>c.chem?REQ("소음·분진·유기화합물 등 노출: 6개월~1년 주기 측정"):COND("유해인자(소음·분진·화학물질) 노출 시") },
   { n:"+4", add:true, t:"안전보건 관리체계 선임 서류",owner:"본사/사업장", keep:"3년", docs:[],
     r:c=>{
       const roles=[];
       if(c.n>=_respN(c)) roles.push(`안전보건관리책임자(${_respN(c)}인↑)`);
-      if(c.n>=50 && c.tier!=='B') roles.push("안전관리자·보건관리자(50인↑)");
+      if(c.n>=50 && c.tier!=='B') roles.push("안전관리자·보건관리자(50인 이상)");
       if(c.tier==='B' && c.n>=50) roles.push("안전관리자(50인↑·사무직만 사업장은 제외 가능)");
       if(c.mgmt5 && c.n>=20 && c.n<50) roles.push("안전보건관리담당자(20~50인 미만·5개 업종)");
-      if(c.n>=500) roles.push("대표이사 안전보건계획 이사회 보고(500인↑)");
+      if(c.n>=500) roles.push("대표이사 안전보건계획 이사회 보고(500인 이상)");
       return roles.length
-        ? REQ("선임/지정 대상: "+roles.join(", ")+" — 선임 후 14일 내 보고")
-        : COND("현재 규모·업종에서는 법정 선임의무 없음 — 관리감독자 지정만 운영");
+        ? REQ("선임/지정 대상: "+roles.join(", ")+" (선임 후 14일 내 보고)")
+        : COND("현재 규모·업종에서는 법정 선임의무 없음, 관리감독자 지정만 운영");
     }},
   { n:"+5", add:true, t:"도급사업 안전·보건 조치",   owner:"사업장",      keep:"3년", docs:["안전보건협의체 회의록","합동 안전점검","순회점검","적격수급 평가"],
-    r:c=>c.contract?REQ("도급·협력업체 운영 — 협의체·합동점검·순회점검 의무"):COND("도급(협력업체) 있을 시") },
+    r:c=>c.contract?REQ("도급·협력업체 운영: 협의체·합동점검·순회점검 의무"):COND("도급(협력업체) 있을 시") },
   { n:"+6", add:true, t:"비상조치계획·소방훈련",      owner:"본사/사업장", keep:"3년", docs:["비상대피도","비상연락망","소방계획서","합동 훈련일지"],
-    r:_=>COND("소방안전관리 대상물 — 연 1회↑ 훈련") },
+    r:_=>COND("소방안전관리 대상물: 연 1회 이상 훈련") },
   { n:"+7", add:true, t:"휴게시설 설치·관리",         owner:"사업장",      keep:"-", docs:["설치현황","관리기준(면적·온도·위치)"],
-    r:c=>c.n>=20?REQ("상시 20인↑ — 휴게시설 설치·관리기준 준수 의무"):COND("특정 직종 2인↑ 등 요건 충족 시") },
+    r:c=>c.n>=20?REQ("상시 20인 이상: 휴게시설 설치·관리기준 준수 의무"):COND("특정 직종 2인 이상 등 요건 충족 시") },
 ];
 // 관계법령 이행여부 점검(pages-law-check.jsx)에서 같은 항목을 씀
 window.WV_LEGAL_ITEMS = LEGAL_ITEMS;
@@ -251,7 +251,6 @@ function LegalCheckerView({ onNav, currentUser, initialLawQuery = "", initialTab
       {tab === "checker" && (<>
       <div className="content-hd">
         <div>
-          <h1 className="content-title">법적의무 자동판정</h1>
           <div className="content-sub">
             상시근로자 수·업종을 입력하면 필수·해당·제외 서류를 자동 분류합니다. (시행령 별표2·3·5·9 기준)
           </div>
@@ -335,7 +334,7 @@ function LegalCheckerView({ onNav, currentUser, initialLawQuery = "", initialTab
         {/* 작업 특성 칩 */}
         <div style={{ marginTop:16, paddingTop:14, borderTop:"1px solid var(--line-2)" }}>
           <div style={{ fontSize:12, fontWeight:700, color:"var(--fg-4)", marginBottom:8 }}>
-            작업 특성 선택 — 켜면 해당 항목이 '필수'로 올라갑니다
+            작업 특성 선택 (켜면 해당 항목이 '필수'로 올라갑니다)
           </div>
           <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
             {COND_CHIPS.map(chip => (
@@ -372,9 +371,9 @@ function LegalCheckerView({ onNav, currentUser, initialLawQuery = "", initialTab
 
       {/* 결과 그룹 */}
       {[
-        { key:"req",  title:"필수 — 반드시 챙겨야 할 서류",        foldDefault:false },
-        { key:"cond", title:"해당 시 — 조건 발생 시 갖춰야 할 서류", foldDefault:false },
-        { key:"no",   title:"우리 규모 제외 — 현재 인원·업종에서 의무 아님", foldDefault:true },
+        { key:"req",  title:"필수: 반드시 챙겨야 할 서류",        foldDefault:false },
+        { key:"cond", title:"해당 시: 조건 발생 시 갖춰야 할 서류", foldDefault:false },
+        { key:"no",   title:"우리 규모 제외: 현재 인원·업종에서 의무 아님", foldDefault:true },
       ].map(({ key, title, foldDefault }) => {
         const col = colors[key];
         const items = buckets[key];
@@ -469,30 +468,62 @@ const legalFetch = async (url) => {
   return { json: async () => d };
 };
 
-// 법령/고시/판결문 본문을 읽기 좋게 정리(【항목】·조문·번호 앞에서 줄바꿈) — 공용
-function WV_prettyLegal(s) {
-  let t = String(s || "").replace(/\r/g, "").replace(/ /g, " ");
-  t = t.replace(/[ \t]{2,}/g, " ");
-  t = t.replace(/\s*【\s*([^】]+?)\s*】\s*/g, "\n\n【$1】\n");       // 【항목】
-  t = t.replace(/\s+(\d{1,2}\.\s)/g, "\n$1");                        // 1. 2.
-  t = t.replace(/\s+([가나다라마바사아자차카타파하]\.\s)/g, "\n$1"); // 가. 나.
-  t = t.replace(/\s*([①-⑮⑯-⑳])\s*/g, "\n$1 ");                      // ① ②
-  t = t.replace(/\s+(\(\s*\d{1,2}\s*\)\s)/g, "\n$1");                // (1) (2)
-  t = t.replace(/\n{3,}/g, "\n\n").trim();
-  return t;
+// 원문에 섞여 오는 화면용 표시를 글자로 되돌림 — 공용
+//   <br/> 가 '&lt;br/&gt;' 로 한 번 바뀐 채 오는 자료가 있어, 글자를 먼저 되돌린 뒤 줄바꿈으로 바꾼다.
+//   (예전에는 순서가 반대라 <br/> 가 화면에 그대로 보였다.) '<개정 2020. 1. 1.>' 같은 법령 표기는 남긴다.
+function WV_legalPlain(s) {
+  let t = String(s || "");
+  for (let i = 0; i < 2; i++) {
+    t = t.replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&(?:#39|apos);/gi, "'")
+      .replace(/&nbsp;|&#160;|&#xa0;/gi, " ").replace(/&middot;/gi, "·").replace(/&#x?0*(?:d|13);/gi, "").replace(/&#x?0*(?:a|10);/gi, "\n").replace(/&amp;/gi, "&");
+  }
+  return t.replace(/\r/g, "").replace(/\u00a0/g, " ")
+    .replace(/<\/?em(?:\s[^<>]*)?>/gi, "")
+    .replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(?:p|div|tr|li|h[1-6])\s*>/gi, "\n").replace(/<\/t[dh]\s*>/gi, " ")
+    .replace(/<\/?(?:p|div|span|a|b|i|u|s|strong|em|font|center|pre|img|table|tbody|thead|tr|td|th|ul|ol|li|h[1-6]|sup|sub|br|hr|script|style)(?:\s[^<>]*)?\/?>/gi, "");   // 화면용 태그만 지움(농도<LEL, <KOSHA GUIDE …> 같은 원문은 남김)
 }
-// 정리된 본문을 HTML로(【항목】 굵게, 검색어 형광펜). termRe는 /g 플래그 정규식 또는 null.
+// 한 줄로 보여주는 곳(제목·미리보기)용
+const WV_legalOneLine = (s) => WV_legalPlain(s).replace(/\s+/g, " ").trim();
+// 본문을 읽기 좋게 줄을 나눔(【항목】·조·항·호·목 앞에서 줄바꿈). 글자는 바꾸지 않고 배치만 정리한다.
+function WV_prettyLegal(s) {
+  let t = WV_legalPlain(s).replace(/[ \t]{2,}/g, " ");
+  // 날짜(2019. 12. 26.)가 '12.' 앞에서 끊기지 않게 붙여 둠
+  t = t.replace(/(\d{4}\.)[ \t]*(\d{1,2}\.)(?:[ \t]*(\d{1,2}\.))?/g, (m, y, mo, d) => y + "\u00a0" + mo + (d ? "\u00a0" + d : ""));
+  t = t.replace(/\s*【\s*([^】]+?)\s*】\s*/g, "\n\n【$1】\n");       // 【항목】
+  t = t.replace(/\s+(제\d+조(?:의\d+)?\s*\([^)\n]{1,60}\))(?=\s*①)/g, "\n\n$1");   // 제5조(제목) ①
+  t = t.replace(/[ \t]+(\d{1,2}\.\s)/g, "\n$1");                     // 1. 2.
+  t = t.replace(/[ \t]+([가나다라마바사아자차카타파하]\.\s)/g, "\n$1"); // 가. 나.
+  t = t.replace(/(제?)(\s*)([①-⑳])(?!\s*(?:부터|까지|및|또는|[,∼~ㆍ·])|항|(?:의|에|과|와|을|를)\s)(\s*)/g, (m, je, sp, no) => je ? m : "\n" + no + " ");   // ① ② (①부터 ③까지 는 그대로)
+  t = t.replace(/[ \t]+(\(\s*\d{1,2}\s*\)\s)/g, "\n$1");             // (1) (2)
+  return t.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+// 검색어 표시를 위해 글자를 안전하게 바꾸고 형광펜을 입힘
+function WV_legalMark(txt, termRe) {
+  let t = String(txt || "").replace(/[\u0001\u0002]/g, "");
+  if (termRe) { try { t = t.replace(termRe, "\u0001$1\u0002"); } catch (e) {} }
+  return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\u0001/g, "<mark>").replace(/\u0002/g, "</mark>");
+}
+// 정리된 본문을 HTML로: 항·호·목은 단계별로 들여쓰고, 긴 문단은 문장마다 줄을 나누고, 개정 이력은 흐리게. termRe는 /g 정규식 또는 null.
 function WV_prettyLegalHTML(raw, termRe) {
-  const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return WV_prettyLegal(raw).split("\n").map(ln => {
+  const level = (t) => /^[①-⑳]/.test(t) ? 1 : /^\d{1,2}\.\s/.test(t) ? 2 : /^[가-하]\.\s/.test(t) ? 3 : /^(?:\(\s*\d{1,2}\s*\)|\d{1,2}\))\s/.test(t) ? 4 : 0;
+  const NOTE = /(<(?:개정|신설|전문개정|본조신설|삭제|시행일)[^<>]*>|\[(?:전문개정|본조신설|제목개정|시행일)[^\[\]]*\])/;
+  const out = [];
+  WV_prettyLegal(raw).split("\n").forEach(ln => {
     const t = ln.trim();
-    if (!t) return "<div style='height:6px'></div>";
-    let safe = esc(ln);
-    if (termRe) { try { safe = safe.replace(termRe, "<mark>$1</mark>"); } catch (e) {} }
-    return /^【.+】$/.test(t)
-      ? `<div style="font-weight:800;margin:9px 0 2px;color:var(--fg)">${safe}</div>`
-      : `<div style="margin:0 0 4px;line-height:1.85">${safe}</div>`;
-  }).join("");
+    if (!t) { out.push('<div style="height:10px"></div>'); return; }
+    if (/^【.+】$/.test(t) || /^제\d+조(?:의\d+)?\s*\([^)]*\)$/.test(t) || /^제\d+[편장절관](?:\s|$).{0,40}$/.test(t)) {
+      out.push(`<div style="font-weight:800;font-size:15px;margin:14px 0 6px;color:var(--fg)">${WV_legalMark(t, termRe)}</div>`); return;
+    }
+    const lv = level(t);
+    const pad = [0, 20, 38, 56, 72][lv];
+    // 160자가 넘는 문단은 '~다.' 문장 끝에서 줄을 나눈다
+    const sents = t.length > 160 ? t.replace(/([가-힣]다\.)[ \u00a0]+(?=[^\s<\[)])/g, "$1\n").split("\n") : [t];
+    sents.forEach((x, i) => {
+      const html = x.split(NOTE).map((seg, k) => k % 2 ? `<span style="color:var(--fg-3);font-size:12px">${WV_legalMark(seg, termRe)}</span>` : WV_legalMark(seg, termRe)).join("");
+      out.push(`<div style="margin:${i === 0 && lv === 1 ? 10 : 0}px 0 6px;padding-left:${pad}px;${i === 0 && lv ? "text-indent:-18px;" : ""}line-height:1.8;word-break:keep-all;overflow-wrap:anywhere">${html}</div>`);
+    });
+  });
+  return out.join("");
 }
 
 // ── 안전보건법령 스마트검색 (공공데이터포털 KOSHA OpenAPI) ──
@@ -551,8 +582,8 @@ function LawSmartSearch({ initialQuery = "" }) {
       setData({ merged, counts, media, totalCount: total, query });
       if (merged.length === 0 && media.length === 0) {
         if (needKeyAny) setNeedKey(true);
-        else if (errs.length) setErr(errs.join("  /  "));
-      }
+        else if (errs.length) { setData(null); setErr("법령 자료를 불러오지 못했습니다. 잠시 뒤 다시 검색해 주세요."); }
+      } else if (errs.length) setErr("일부 자료는 불러오지 못했습니다(" + errs.map(x => x.split(":")[0]).join(", ") + "). 아래에는 불러온 것만 나옵니다. 잠시 뒤 다시 검색해 주세요.");
     } catch (e) { setData(null); setErr("검색 중 오류: " + e.message); }
     finally { setLoading(false); }
   };
@@ -565,8 +596,8 @@ function LawSmartSearch({ initialQuery = "" }) {
 
   // <em class='smart'>...</em> 강조 → <mark>로 변환(그 외 태그 제거)
   const hl = (s) => {
-    const safe = String(s || "").replace(/<(?!\/?em\b)[^>]*>/gi, "");
-    return { __html: safe.replace(/<em[^>]*>/gi, "<mark>").replace(/<\/em>/gi, "</mark>") };
+    const kept = String(s || "").replace(/[\u0001\u0002]/g, "").replace(/<em\b[^>]*>|&lt;em\b.*?&gt;/gi, "\u0001").replace(/<\/em>|&lt;\/em&gt;/gi, "\u0002");
+    return { __html: WV_legalOneLine(kept).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\u0001/g, "<mark>").replace(/\u0002/g, "</mark>") };
   };
 
   const toggle = (v) => setSel(s => ({ ...s, [v]: !s[v] }));
@@ -580,11 +611,10 @@ function LawSmartSearch({ initialQuery = "" }) {
   const shown = fType === "전체" ? merged : merged.filter(it => String(it.category) === String(fType));
 
   // 검색어 위치 찾기: 공단 강조(<em>)가 없으면 본문에서 검색어(띄어쓰기 단위)를 직접 찾아 그 주변을 발췌·강조
-  const plain = (s) => String(s || "").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const plain = WV_legalPlain;
   const terms = String((data && data.query) || "").split(/\s+/).filter(t => t.length >= 1);
   const termRe = terms.length ? new RegExp("(" + terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "g") : null;
-  const markTerms = (txt) => { const e = esc(txt); return termRe ? e.replace(termRe, "<mark>$1</mark>") : e; };
+  const markTerms = (txt) => WV_legalMark(txt, termRe);
   const excerptOf = (txt) => {
     if (!termRe) return null;
     termRe.lastIndex = 0; const m = termRe.exec(txt); termRe.lastIndex = 0;
@@ -600,10 +630,10 @@ function LawSmartSearch({ initialQuery = "" }) {
     const open = !!openRows[k];
     const body = plain(it.content || it.highlight_content);
     const apiHl = /<em\b/i.test(String(it.highlight_content || ""));
-    const ex = apiHl ? null : excerptOf(body);
+    const ex = apiHl ? null : excerptOf(WV_legalOneLine(body));
     const noHit = !apiHl && !ex && !(termRe && (termRe.lastIndex = 0, termRe.test(plain(it.title))));
     if (termRe) termRe.lastIndex = 0;
-    const summary = apiHl ? hl(it.highlight_content) : { __html: markTerms(ex || body) };
+    const summary = apiHl ? hl(it.highlight_content) : { __html: markTerms(ex || WV_legalOneLine(body)) };
     return (
       <div key={i} style={{ padding: "14px 2px", borderBottom: "1px solid var(--line-2)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 4 }}>
@@ -613,9 +643,9 @@ function LawSmartSearch({ initialQuery = "" }) {
             : <span onClick={() => body && toggleRow(k)} style={{ fontSize: 15, fontWeight: 700, cursor: body ? "pointer" : "default" }} dangerouslySetInnerHTML={hl(it.title)} />}
         </div>
         {open
-          ? <div style={{ fontSize: 13, color: "var(--fg-2)", lineHeight: 1.7, maxHeight: 420, overflowY: "auto", background: "var(--bg-sunk)", borderRadius: 8, padding: "12px 14px" }}
+          ? <div style={{ fontSize: 14, color: "var(--fg)", lineHeight: 1.8, maxHeight: 520, overflowY: "auto", background: "var(--bg-sunk)", borderRadius: 8, padding: "16px 18px" }}
               dangerouslySetInnerHTML={{ __html: WV_prettyLegalHTML(body, termRe) }} />
-          : <div onClick={() => body && toggleRow(k)} style={{ fontSize: 13, color: "var(--fg-2)", lineHeight: 1.55, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", cursor: body ? "pointer" : "default" }}
+          : <div onClick={() => body && toggleRow(k)} style={{ fontSize: 13.5, color: "var(--fg-2)", lineHeight: 1.7, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", cursor: body ? "pointer" : "default" }}
               dangerouslySetInnerHTML={summary} />}
         {(body || noHit) && <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
           {body && <button type="button" onClick={() => toggleRow(k)} className="btn btn-secondary btn-sm" style={{ padding: "3px 10px", fontSize: 12 }}>{open ? "본문 접기 ▲" : "본문 전체 보기 ▼"}</button>}
@@ -632,7 +662,6 @@ function LawSmartSearch({ initialQuery = "" }) {
     <div>
       <div className="content-hd">
         <div>
-          <h1 className="content-title">안전보건법령 검색</h1>
           <div className="content-sub">
             구분을 <b>체크</b>해서 산업안전보건법·시행령·규칙, KOSHA GUIDE, 중대재해처벌법 등을 <b>한 번에</b> 검색합니다. (출처: 안전보건공단 공공데이터)
           </div>
@@ -644,7 +673,7 @@ function LawSmartSearch({ initialQuery = "" }) {
         <label style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontSize: 16, fontWeight: 800, cursor: "pointer", paddingBottom: 11, marginBottom: 11, borderBottom: "1px solid var(--line)" }}>
           <input type="checkbox" checked={allOn} onChange={e => setAll(e.target.checked)} /> 전체
         </label>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: "9px 10px", alignItems: "start" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(118px, 1fr))", gap: "9px 10px", alignItems: "start" }}>
           {CATS.map(c => (
             <label key={c.v} style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 13, cursor: "pointer", color: "var(--fg)" }}>
               <input type="checkbox" checked={!!sel[c.v]} onChange={() => toggle(c.v)} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -666,7 +695,7 @@ function LawSmartSearch({ initialQuery = "" }) {
 
       {needKey && (
         <div style={{ ...card, marginBottom: 16, borderColor: "#fdba74", background: "#fff7ed" }}>
-          <div style={{ fontSize: 14, fontWeight: 800, color: "#c2410c", marginBottom: 6 }}>🔑 공공데이터 인증키 설정이 필요합니다</div>
+          <div style={{ fontSize: 14, fontWeight: 800, color: "#c2410c", marginBottom: 6 }}>공공데이터 인증키 설정이 필요합니다</div>
           <div style={{ fontSize: 13, color: "var(--fg-2)", lineHeight: 1.75 }}>
             이 검색은 공공데이터포털(data.go.kr)의 <b>안전보건공단 안전보건법령 스마트검색</b> API를 사용합니다.<br />
             1) data.go.kr에서 해당 API <b>활용신청</b> → 인증키(serviceKey) 발급<br />
@@ -822,7 +851,7 @@ function LawGoSearch({ initialQuery = "" }) {
   };
   // 검색어 주변 발췌(앞뒤 radius 글자), 최대 max개
   const makeSnippet = (text, query, radius = 95, max = 2) => {
-    const t = String(text || "").replace(/\s+/g, " ").trim();
+    const t = WV_legalOneLine(text);
     if (!t) return [];
     const terms = Array.from(new Set([String(query || "").trim(), ...String(query || "").trim().split(/\s+/)].filter(Boolean)));
     const out = []; const used = [];
@@ -909,46 +938,24 @@ function LawGoSearch({ initialQuery = "" }) {
     if (m && it.id) return `https://www.law.go.kr/LSW/${m[0]}.do?${m[1]}=${encodeURIComponent(String(it.id))}`;
     return "https://www.law.go.kr";
   };
-  // 판결문/결정문 본문을 읽기 좋게 정리(【항목】·번호 앞에서 줄바꿈)
-  const prettyLegal = (s) => {
-    let t = String(s || "").replace(/\r/g, "").replace(/ /g, " ");
-    t = t.replace(/[ \t]{2,}/g, " ");
-    t = t.replace(/\s*【\s*([^】]+?)\s*】\s*/g, "\n\n【$1】\n");          // 【주문】 【이유】 【질의】 【회시】 등
-    t = t.replace(/\s+(\d{1,2}\.\s)/g, "\n$1");                          // 1.  2.
-    t = t.replace(/\s+([가나다라마바사아자차카타파하]\.\s)/g, "\n$1");   // 가. 나. 다.
-    t = t.replace(/\s*([①-⑮⑯-⑳])\s*/g, "\n$1 ");                        // ① ② …
-    t = t.replace(/\s+(\(\s*\d{1,2}\s*\)\s)/g, "\n$1");                  // (1) (2)
-    t = t.replace(/\n{3,}/g, "\n\n").trim();
-    return t;
-  };
   const isSummaryTitle = (t) => /판시사항|판결요지|결정요지|재결요지|회답|회신|회시|요지/.test(String(t || ""));
-  const renderLegalBody = (txt, muted) => prettyLegal(txt).split("\n").map((ln, i) => {
-    const line = ln.trim();
-    const isHd = /^【.+】$/.test(line);
-    if (!line) return <div key={i} style={{ height: 8 }} />;
-    return <div key={i} style={{ fontWeight: isHd ? 800 : 400, color: isHd ? "var(--fg)" : (muted ? "var(--fg-2)" : "var(--fg)"), margin: isHd ? "8px 0 2px" : "0 0 3px", fontSize: isHd ? 13 : 13.5, lineHeight: 1.85 }}>{isHd ? line : highlight(line)}</div>;
-  });
+  const readerTermRe = () => {
+    const terms = queryTerms();
+    if (!terms.length) return null;
+    try { return new RegExp("(" + terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).sort((a, b) => b.length - a.length).join("|") + ")", "gi"); } catch (e) { return null; }
+  };
+  const renderLegalBody = (txt) => <div style={{ fontSize: 14, color: "var(--fg)" }} dangerouslySetInnerHTML={{ __html: WV_prettyLegalHTML(txt, readerTermRe()) }} />;
   // 인쇄/PDF 저장용 창 열기
   const printReader = () => {
     if (!rData) return;
     const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    const terms = queryTerms();
-    const hlHtml = (safe) => {
-      if (!terms.length) return safe;
-      try { return safe.replace(new RegExp("(" + terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi"), "<mark style='background:#fde68a'>$1</mark>"); }
-      catch (e) { return safe; }
-    };
-    const toHtml = (txt) => esc(prettyLegal(txt)).split("\n").map(l => {
-      const t = l.trim();
-      if (!t) return "<div style='height:8px'></div>";
-      return /^【.+】$/.test(t) ? `<div class='hd'>${t}</div>` : `<div class='ln'>${hlHtml(t)}</div>`;
-    }).join("");
+    const toHtml = (txt) => WV_prettyLegalHTML(txt, readerTermRe());
     const title = (rData.name) || (reader && (reader.name || reader.caseNo)) || "문서";
     const meta = [TLABEL[reader && reader._t], reader && reader.caseNo, (rData.effDate ? fmtDate(rData.effDate) : (reader && reader.date ? fmtDate(reader.date) : ""))].filter(Boolean).join("  ·  ");
     let body = "";
     if (rData.prec && rData.sections) body = rData.sections.map(s => `<h2>${esc(s.title)}</h2>${toHtml(s.content)}`).join("");
     else if (rData.articles) {
-      body = rData.articles.map(a => `<h2>${a.no ? "제" + esc(a.no) + "조" : ""}${a.title ? "(" + esc(a.title) + ")" : ""}</h2>${toHtml(a.content)}`).join("");
+      body = rData.articles.map(a => (/^\s*제\d+조/.test(a.content || "") ? "" : `<h2>${a.no ? "제" + esc(a.no) + "조" : ""}${a.title ? "(" + esc(a.title) + ")" : ""}</h2>`) + toHtml(a.content)).join("");
       if (rData.buchik) body += `<h2>부칙</h2>${toHtml(rData.buchik)}`;
     }
     const w = window.open("", "_blank", "width=860,height=900");
@@ -956,7 +963,7 @@ function LawGoSearch({ initialQuery = "" }) {
     w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title>
 <style>body{font-family:'Malgun Gothic','Apple SD Gothic Neo','맑은 고딕',sans-serif;max-width:800px;margin:34px auto;padding:0 26px;color:#1f2937;}
 h1{font-size:19px;margin:0 0 5px;line-height:1.5;} .meta{font-size:12px;color:#6b7280;margin-bottom:22px;border-bottom:1px solid #e5e7eb;padding-bottom:12px;}
-h2{font-size:14px;color:#1d4ed8;margin:22px 0 8px;} .hd{font-weight:800;margin:9px 0 3px;font-size:13px;} .ln{font-size:13.5px;line-height:1.9;margin-bottom:3px;}
+h2{font-size:14px;color:#1d4ed8;margin:22px 0 8px;} body{font-size:13.5px;} mark{background:#fde68a;color:inherit;}
 .src{margin-top:30px;font-size:11px;color:#9ca3af;border-top:1px solid #e5e7eb;padding-top:10px;}
 @media print{body{margin:0;max-width:none;}}</style></head>
 <body><h1>${esc(title)}</h1><div class="meta">${esc(meta)}</div>${body}
@@ -1002,8 +1009,8 @@ h2{font-size:14px;color:#1d4ed8;margin:22px 0 8px;} .hd{font-weight:800;margin:9
       setData({ merged, counts, query });
       if (merged.length === 0) {
         if (needKeyAny) setNeedKey(true);
-        else if (errs.length) setErr(errs.join("  /  "));
-      }
+        else if (errs.length) { setData(null); setErr("법령 자료를 불러오지 못했습니다. 잠시 뒤 다시 검색해 주세요."); }
+      } else if (errs.length) setErr("일부 자료는 불러오지 못했습니다(" + errs.map(x => x.split(":")[0]).join(", ") + "). 아래에는 불러온 것만 나옵니다. 잠시 뒤 다시 검색해 주세요.");
     } catch (e) { setData(null); setErr("검색 중 오류: " + e.message); }
     finally { setLoading(false); }
   };
@@ -1022,7 +1029,6 @@ h2{font-size:14px;color:#1d4ed8;margin:22px 0 8px;} .hd{font-weight:800;margin:9
     <div>
       <div className="content-hd">
         <div>
-          <h1 className="content-title">국가법령정보센터 검색</h1>
           <div className="content-sub">구분을 <b>체크</b>해서 판례·헌재결정·행정해석·행정심판·노동위·산재재심사 등을 <b>한 번에</b> 검색합니다. 제목을 누르면 앱에서 본문을 바로 읽어요. (출처: 국가법령정보센터)</div>
         </div>
       </div>
@@ -1032,7 +1038,7 @@ h2{font-size:14px;color:#1d4ed8;margin:22px 0 8px;} .hd{font-weight:800;margin:9
         <label style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontSize: 16, fontWeight: 800, cursor: "pointer", paddingBottom: 11, marginBottom: 11, borderBottom: "1px solid var(--line)" }}>
           <input type="checkbox" checked={allOn} onChange={e => setAll(e.target.checked)} /> 전체
         </label>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: "9px 10px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(118px, 1fr))", gap: "9px 10px" }}>
           {TYPES.map(t => (
             <label key={t.v} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13.5, cursor: "pointer", color: "var(--fg)", whiteSpace: "nowrap" }}>
               <input type="checkbox" checked={!!sel[t.v]} onChange={() => toggle(t.v)} /> {t.l}
@@ -1048,7 +1054,7 @@ h2{font-size:14px;color:#1d4ed8;margin:22px 0 8px;} .hd{font-weight:800;margin:9
           style={{ flex: "1 1 240px", minWidth: 180, border: "1px solid var(--line)", borderRadius: "var(--r-sm)", padding: "9px 12px", fontSize: 14, background: "var(--bg-elev)", color: "var(--fg)" }} />
         <button className="btn btn-primary" onClick={() => { setLimit(20); run(null, 20); }} disabled={loading}>{loading ? "검색 중…" : "검색"}</button>
         <button className="btn btn-secondary" onClick={() => setShowCatalog(v => !v)} title="안전·보건·노무 관계법령을 검색 없이 한눈에">
-          📋 관계법령 전체 목록
+          관계법령 전체 목록
         </button>
       </div>
 
@@ -1092,7 +1098,7 @@ h2{font-size:14px;color:#1d4ed8;margin:22px 0 8px;} .hd{font-weight:800;margin:9
 
       {needKey && (
         <div style={{ ...card, marginBottom: 16, borderColor: "#fdba74", background: "#fff7ed" }}>
-          <div style={{ fontSize: 14, fontWeight: 800, color: "#c2410c", marginBottom: 6 }}>🔑 국가법령정보센터 인증(OC)/해당 API 신청이 필요합니다</div>
+          <div style={{ fontSize: 14, fontWeight: 800, color: "#c2410c", marginBottom: 6 }}>국가법령정보센터 인증(OC)/해당 API 신청이 필요합니다</div>
           <div style={{ fontSize: 13, color: "var(--fg-2)", lineHeight: 1.75 }}>
             선택한 구분 중 일부는 open.law.go.kr에서 해당 API(목록·본문 XML) 신청/승인이 필요합니다. (인증 ID는 <code>LAWGO_OC</code>)
           </div>
@@ -1124,7 +1130,7 @@ h2{font-size:14px;color:#1d4ed8;margin:22px 0 8px;} .hd{font-weight:800;margin:9
                   <span className="chip chip-primary">{TLABEL[it._t] || it.kind || it.org}</span>
                   <button onClick={() => openReader(it)}
                     style={{ border: "none", background: "transparent", cursor: "pointer", padding: 0, textAlign: "left", fontSize: 15, fontWeight: 700, color: "var(--primary)", fontFamily: "inherit" }}>
-                    {it.name || it.caseNo || "(제목 없음)"}
+                    {WV_legalOneLine(it.name || it.caseNo) || "(제목 없음)"}
                   </button>
                   <button onClick={() => togglePreview(it)}
                     style={{ fontSize: 11.5, cursor: "pointer", color: (pv && pv.open) ? "#fff" : "var(--fg-3)", background: (pv && pv.open) ? "var(--primary)" : "var(--bg-elev)", border: "1px solid var(--line)", borderRadius: 6, padding: "2px 8px", fontFamily: "inherit" }}>
@@ -1171,7 +1177,7 @@ h2{font-size:14px;color:#1d4ed8;margin:22px 0 8px;} .hd{font-weight:800;margin:9
             style={{ width: "100%", maxWidth: 760, maxHeight: "86vh", display: "flex", flexDirection: "column", padding: 0, overflow: "hidden" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "16px 20px", borderBottom: "1px solid var(--line)" }}>
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 16, fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{(rData && rData.name) || reader.name || reader.caseNo}</div>
+                <div style={{ fontSize: 16, fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{WV_legalOneLine((rData && rData.name) || reader.name || reader.caseNo)}</div>
                 <div style={{ fontSize: 11.5, color: "var(--fg-4)", marginTop: 2 }}>
                   {[TLABEL[reader._t], reader.caseNo, (rData && rData.effDate) ? fmtDate(rData.effDate) : (reader.date ? fmtDate(reader.date) : "")].filter(Boolean).join("  ·  ")}
                 </div>
@@ -1194,7 +1200,7 @@ h2{font-size:14px;color:#1d4ed8;margin:22px 0 8px;} .hd{font-weight:800;margin:9
                     ? { marginBottom: 16, padding: "12px 14px", background: "var(--primary-soft, #eef3ff)", border: "1px solid var(--line)", borderRadius: 10 }
                     : { marginBottom: 18 }}>
                     <div style={{ fontSize: 13.5, fontWeight: 800, color: "var(--primary)", marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
-                      {hi ? "⭐ " : ""}{s.title}{hi ? <span style={{ fontSize: 11, fontWeight: 600, color: "var(--fg-4)" }}>핵심 요지</span> : null}
+                      {s.title}{hi ? <span style={{ fontSize: 11, fontWeight: 600, color: "var(--fg-4)" }}>핵심 요지</span> : null}
                     </div>
                     <div>{renderLegalBody(s.content)}</div>
                   </div>
@@ -1202,7 +1208,7 @@ h2{font-size:14px;color:#1d4ed8;margin:22px 0 8px;} .hd{font-weight:800;margin:9
               })}
               {rData && !rData.prec && (rData.articles || []).map((a, i) => (
                 <div key={i} style={{ marginBottom: 16, paddingBottom: 14, borderBottom: "1px solid var(--line-2)" }}>
-                  {(a.no || a.title) && <div style={{ fontSize: 13.5, fontWeight: 800, color: "var(--primary)", marginBottom: 5 }}>
+                  {(a.no || a.title) && !/^\s*제\d+조/.test(a.content || "") && <div style={{ fontSize: 13.5, fontWeight: 800, color: "var(--primary)", marginBottom: 5 }}>
                     {a.no ? `제${a.no}조` : ""}{a.title ? `(${a.title})` : ""}
                   </div>}
                   <div>{renderLegalBody(a.content)}</div>
@@ -1211,7 +1217,7 @@ h2{font-size:14px;color:#1d4ed8;margin:22px 0 8px;} .hd{font-weight:800;margin:9
               {rData && !rData.prec && rData.buchik && (
                 <div style={{ marginTop: 10 }}>
                   <div style={{ fontSize: 13.5, fontWeight: 800, color: "var(--fg-3)", marginBottom: 5 }}>부칙</div>
-                  <div style={{ fontSize: 13, lineHeight: 1.8, whiteSpace: "pre-wrap", color: "var(--fg-2)" }}>{rData.buchik}</div>
+                  <div>{renderLegalBody(rData.buchik)}</div>
                 </div>
               )}
             </div>
@@ -1285,7 +1291,7 @@ function LegalAIView({ initialQuery = "" }) {
             <div key={i} style={first
               ? { marginBottom: 12, padding: "12px 14px", background: "var(--primary-soft, #eef3ff)", border: "1px solid var(--line)", borderRadius: 10 }
               : { marginBottom: 14, paddingBottom: 12, borderBottom: i < blocks.length - 1 ? "1px solid var(--line-2)" : "none" }}>
-              {b.title && <div style={{ fontSize: 13, fontWeight: 800, color: "var(--primary)", marginBottom: 6 }}>{first ? "✅ " : ""}{b.title}</div>}
+              {b.title && <div style={{ fontSize: 13, fontWeight: 800, color: "var(--primary)", marginBottom: 6 }}>{b.title}</div>}
               {b.body.map((ln, j) => ln.trim()
                 ? <div key={j} style={{ fontSize: 14, lineHeight: 1.85, color: "var(--fg)", margin: "0 0 4px" }}>{inlineBold(ln, j)}</div>
                 : <div key={j} style={{ height: 6 }} />)}
@@ -1301,7 +1307,6 @@ function LegalAIView({ initialQuery = "" }) {
     <div>
       <div className="content-hd">
         <div>
-          <h1 className="content-title">AI 근거 정리</h1>
           <div className="content-sub">질문을 입력하면 산업안전보건 법령 자료를 찾아 <b>근거와 함께 정리</b>해 드려요. (근거: 안전보건공단 공공데이터 · 정리: Gemini AI)</div>
         </div>
       </div>
@@ -1325,7 +1330,7 @@ function LegalAIView({ initialQuery = "" }) {
 
       {needKey && (
         <div style={{ ...card, marginBottom: 14, borderColor: "#fdba74", background: "#fff7ed" }}>
-          <div style={{ fontSize: 14, fontWeight: 800, color: "#c2410c", marginBottom: 6 }}>🔑 AI(Gemini) 인증키 설정이 필요합니다</div>
+          <div style={{ fontSize: 14, fontWeight: 800, color: "#c2410c", marginBottom: 6 }}>AI(Gemini) 인증키 설정이 필요합니다</div>
           <div style={{ fontSize: 13, color: "var(--fg-2)", lineHeight: 1.75 }}>
             Google AI Studio에서 <b>Gemini API 키</b>를 발급받아 서버 환경변수 <code>GEMINI_API_KEY</code>로 등록하면 활성화됩니다.
           </div>
@@ -1343,14 +1348,14 @@ function LegalAIView({ initialQuery = "" }) {
         <>
           <div style={{ ...card, marginBottom: 14, borderLeft: "4px solid var(--primary)" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 800, color: "var(--primary)" }}>🤖 AI 정리 결과</div>
+              <div style={{ fontSize: 12.5, fontWeight: 800, color: "var(--primary)" }}>AI 정리 결과</div>
               <button onClick={copyAnswer} className="btn btn-secondary btn-sm" style={{ fontSize: 12, padding: "3px 10px" }}>{copied ? "복사됨 ✓" : "복사"}</button>
             </div>
             {renderSections(res.answer)}
           </div>
           {(res.sources || []).length > 0 && (
             <div style={card}>
-              <div style={{ fontSize: 12.5, fontWeight: 800, color: "var(--fg-2)", marginBottom: 10 }}>📎 참고한 자료 ({res.sources.length})</div>
+              <div style={{ fontSize: 12.5, fontWeight: 800, color: "var(--fg-2)", marginBottom: 10 }}>참고한 자료 ({res.sources.length})</div>
               {res.sources.map((s, i) => (
                 <div key={i} style={{ padding: "10px 2px", borderBottom: i < res.sources.length - 1 ? "1px solid var(--line-2)" : "none" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 3 }}>
@@ -1481,8 +1486,7 @@ function LegalQAManager({ currentUser }) {
     <div>
       <div className="content-hd">
         <div>
-          <h1 className="content-title">질의회시 DB</h1>
-          <div className="content-sub">질의회시(행정해석) PDF를 올리면 AI가 질의·회시·관련법령을 자동 추출해 저장하고, <b>AI 근거 정리</b>가 이 자료를 근거로 활용합니다.</div>
+          <div className="content-sub">질의회시(행정해석) PDF를 올리면 AI가 질의·회시·관련법령을 자동 추출해 저장하고, <b>AI에게 질문하기</b>가 이 자료를 근거로 활용합니다.</div>
         </div>
       </div>
 

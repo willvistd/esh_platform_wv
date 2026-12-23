@@ -74,6 +74,7 @@ function SiteBudgetView({ onNav, currentUser }) {
   const [onlyTodo, setOnlyTodo] = React.useState(false);
   const [open, setOpen] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
+  const [loadErr, setLoadErr] = React.useState(false);
   const [guide, setGuide] = React.useState(SB_GUIDE_DEFAULT);
   const [editGuide, setEditGuide] = React.useState(null);
 
@@ -90,8 +91,9 @@ function SiteBudgetView({ onNav, currentUser }) {
   }, []);
   const loadRows = React.useCallback(() => {
     setLoading(true);
-    fetch("/api/site-budgets?period=" + year).then(r => r.json())
-      .then(d => setRows(Array.isArray(d.items) ? d.items : [])).catch(() => setRows([])).finally(() => setLoading(false));
+    setLoadErr(false);
+    fetch("/api/site-budgets?period=" + year).then(r => { if (!r.ok) throw new Error(); return r.json(); })
+      .then(d => setRows(Array.isArray(d.items) ? d.items : [])).catch(() => { setRows([]); setLoadErr(true); }).finally(() => setLoading(false));
   }, [year]);
   React.useEffect(() => { loadRows(); }, [loadRows]);
 
@@ -151,7 +153,7 @@ function SiteBudgetView({ onNav, currentUser }) {
       </div>
 
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", margin: "6px 0 12px" }}>
-        <span style={{ fontSize: 13.5 }}><b>{year}년</b> · 사업장 {sites.length}곳 중 제출 <b style={{ color: "#15803d" }}>{done}</b> · 임시저장 <b style={{ color: "#b45309" }}>{draft}</b> · 미작성 <b>{sites.length - done - draft}</b></span>
+        <span style={{ fontSize: 13.5 }}><b>{year}년</b>{!loadErr && <> · 사업장 {sites.length}곳 중 제출 <b style={{ color: "#15803d" }}>{done}</b> · 임시저장 <b style={{ color: "#b45309" }}>{draft}</b> · 미작성 <b>{sites.length - done - draft}</b></>}</span>
         <span style={{ flex: 1 }} />
         <input placeholder="사업장 검색" value={q} onChange={e => setQ(e.target.value)} style={{ padding: "7px 10px", border: "1px solid var(--line)", borderRadius: 8, minWidth: 180, background: "var(--bg-elev)", color: "var(--fg)" }} />
         <label style={{ fontSize: 13, display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={onlyTodo} onChange={e => setOnlyTodo(e.target.checked)} /> 미제출만</label>
@@ -159,6 +161,7 @@ function SiteBudgetView({ onNav, currentUser }) {
 
       <div className="card" style={{ padding: 0, overflow: "hidden" }}>
         {loading ? <div style={{ padding: 40, textAlign: "center", color: "var(--fg-3)" }}>불러오는 중...</div>
+          : loadErr ? <div style={{ padding: 40, textAlign: "center", color: "var(--danger)" }}>작성 현황을 불러오지 못했습니다. <button className="btn btn-secondary btn-sm" onClick={loadRows} style={{ marginLeft: 6 }}>다시 불러오기</button></div>
           : filtered.length === 0 ? <div style={{ padding: 40, textAlign: "center", color: "var(--fg-3)" }}>{sites.length === 0 ? "담당 사업장이 없습니다." : "조건에 맞는 사업장이 없습니다."}</div>
           : (
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
@@ -198,14 +201,15 @@ function SiteBudgetEditor({ site, year, canWrite, existing, guide, onBack }) {
   const [busy, setBusy] = React.useState("");
   const [msg, setMsg] = React.useState("");
   const [loaded, setLoaded] = React.useState(!existing);
+  const [failed, setFailed] = React.useState(false);
 
   React.useEffect(() => {
     if (!existing) return;
-    fetch("/api/site-budgets/" + existing.id).then(r => r.json()).then(j => {
+    fetch("/api/site-budgets/" + existing.id).then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(j => {
       let data = {}; try { data = JSON.parse((j.item && j.item.data) || "{}") || {}; } catch (e) {}
       setD({ ...sbEmpty(), ...data });
       setStatus(j.item ? j.item.status : "");
-    }).catch(() => setMsg("불러오지 못했습니다.")).finally(() => setLoaded(true));
+    }).then(() => setLoaded(true)).catch(() => setFailed(true));   // 못 불러왔으면 빈 양식을 열지 않음(저장하면 원래 내용이 지워짐)
   }, [existing && existing.id]);
 
   const locked = !canWrite || status === "submitted";
@@ -243,6 +247,7 @@ function SiteBudgetEditor({ site, year, canWrite, existing, guide, onBack }) {
   const cell = { border: "1px solid var(--line)", padding: "6px 8px" };
   const subBg = "rgba(234,200,90,.22)", totBg = "rgba(120,145,220,.28)";
 
+  if (failed) return <div className="content"><div style={{ padding: 40, textAlign: "center", color: "var(--danger)" }}>예산 편성표 내용을 불러오지 못했습니다. 잠시 후 다시 열어 주세요. <button className="btn btn-secondary btn-sm" onClick={onBack} style={{ marginLeft: 6 }}>목록으로</button></div></div>;
   if (!loaded) return <div className="content"><div style={{ padding: 40, textAlign: "center", color: "var(--fg-3)" }}>불러오는 중...</div></div>;
 
   return (

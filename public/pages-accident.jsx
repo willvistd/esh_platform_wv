@@ -409,7 +409,7 @@ const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
             { label: (curYear ? curYear + "년 " : "전체 ") + "재해 건수", value: yearScope.length, color: "var(--primary)" },
             { label: "중대재해", value: yearScope.filter(a => a.isSerious).length, color: "#dc2626" },
             { label: "재해자 수(출퇴근 제외)", value: iaVictimCount(yearScope), color: "#0369a1" },
-            { label: "재해율" + (curYear ? "(" + curYear + ")" : ""), value: curYear ? iaRateFmt(yearRate) : "—", color: "#b45309" },
+            { label: "재해율" + (curYear ? "(" + curYear + ")" : ""), value: curYear ? iaRateFmt(yearRate) : "-", color: "#b45309" },
           ].map(c => (
             <div key={c.label} className="card" style={{ padding: "14px 16px" }}>
               <div style={{ fontSize: 24, fontWeight: 800, color: c.color }}>{c.value}</div>
@@ -1220,7 +1220,7 @@ const AccidentDashboard = ({ list, sites, siteMap, hqMap, hqs, onOpenDetail, sho
 const iaYearOf = (a) => parseInt(iaDatePart(a.occurredAt).slice(0, 4)) || 0;
 // 출퇴근재해는 재해율 통계에서 제외
 const iaIsCommute = (a) => /출퇴근/.test(a.category || "");
-const iaRateFmt = (r) => r == null ? "—" : (r === 0 ? "0%" : r.toFixed(2) + "%");
+const iaRateFmt = (r) => r == null ? "-" : (r === 0 ? "0%" : r.toFixed(2) + "%");
 
 const AccidentRateView = ({ list, sites, siteMap, hqMap, headcounts, canWrite, onReload }) => {
   const curYear = new Date().getFullYear();
@@ -1424,7 +1424,7 @@ const AccidentRateView = ({ list, sites, siteMap, hqMap, headcounts, canWrite, o
                 <tr key={r.y}>
                   <td style={{ ...TD, textAlign: "left", fontWeight: 700 }}>{r.y}</td>
                   <td style={TD}>{r.n}명</td>
-                  <td style={TD}>{r.workers ? r.workers.toLocaleString() + "명" : "—"}</td>
+                  <td style={TD}>{r.workers ? r.workers.toLocaleString() + "명" : "-"}</td>
                   <td style={{ ...TD, fontWeight: 800, color: r.rate == null ? "var(--fg-4)" : "#dc2626" }}>{iaRateFmt(r.rate)}</td>
                   <td style={{ ...TD, textAlign: "left", fontSize: 11.5, color: "#92400e" }}>
                     {[r.missing ? `근로자수 미입력 사업장 ${r.missing}곳 제외` : "", r.unmatched ? `사업장 미지정 재해 ${r.unmatched}건 제외` : ""].filter(Boolean).join(" · ") || <span style={{ color: "var(--fg-4)" }}>-</span>}
@@ -1451,7 +1451,7 @@ const AccidentRateView = ({ list, sites, siteMap, hqMap, headcounts, canWrite, o
           return <>
             {sec("① 사업장 미지정 재해", "비슷한 사업장이 추천되면 '연결' 버튼으로 바로 연결할 수 있어요 (출퇴근재해 제외)", checks.unmatched.length,
               checks.unmatched.map(x => <div key={x.hq + x.loc} style={{ ...li, padding: "6px 0" }}>
-                <div><b>{x.loc}</b> <span style={{ color: "var(--fg-3)" }}>· {x.hq} · {[...x.ys].sort().join(", ")}</span> — {x.n}건</div>
+                <div><b>{x.loc}</b> <span style={{ color: "var(--fg-3)" }}>· {x.hq} · {[...x.ys].sort().join(", ")}</span> {x.n}건</div>
                 {x.suggest && x.suggest.length > 0 && canWrite && (
                   <div style={{ marginTop: 4, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                     <span style={{ fontSize: 11, color: "var(--fg-4)" }}>추천:</span>
@@ -1481,7 +1481,7 @@ const AccidentRateView = ({ list, sites, siteMap, hqMap, headcounts, canWrite, o
         {gapSites.length === 0 ? <div style={{ color: "var(--fg-4)", fontSize: 13 }}>해당 사업장이 없습니다. (근로자수 미입력 시 계산되지 않음)</div> :
           gapSites.slice(0, 5).map(({ s, allR, offR, allN, offN }) => (
             <div key={s.id} style={{ background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: 10, padding: "10px 14px", fontSize: 12.5, color: "#9a3412", marginBottom: 8 }}>
-              <b>{siteName(s.id)}</b> — 전체 기준 <b style={{ color: "#c2410c" }}>{iaRateFmt(allR)}</b>({allN}건) 이지만 공식 기준은 <b>{iaRateFmt(offR)}</b>({offN}건) · 공상처리 {allN - offN}건 누락
+              <b>{siteName(s.id)}</b>: 전체 기준 <b style={{ color: "#c2410c" }}>{iaRateFmt(allR)}</b>({allN}건) 이지만 공식 기준은 <b>{iaRateFmt(offR)}</b>({offN}건) · 공상처리 {allN - offN}건 누락
             </div>
           ))}
       </div>
@@ -1489,7 +1489,7 @@ const AccidentRateView = ({ list, sites, siteMap, hqMap, headcounts, canWrite, o
       {/* 연속 사업장 비교 */}
       <div style={card}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-          <div><h3 style={h3}>연속 계약 사업장 — 연도별 재해율</h3><p style={cs}>내부 비교용 · 분석기간 내내 계약 유지된 사업장만 (재해율 = 재해자수 ÷ 근로자수 × 100)</p></div>
+          <div><h3 style={h3}>연속 계약 사업장의 연도별 재해율</h3><p style={cs}>내부 비교용 · 분석기간 내내 계약 유지된 사업장만 (재해율 = 재해자수 ÷ 근로자수 × 100)</p></div>
           <div style={{ display: "flex", gap: 6 }}>
             <button style={pill(view === "table")} onClick={() => setView("table")}>표</button>
             <button style={pill(view === "chart")} onClick={() => setView("chart")}>그래프</button>
@@ -1516,7 +1516,7 @@ const AccidentRateView = ({ list, sites, siteMap, hqMap, headcounts, canWrite, o
                 </tbody>
               </table>
               {years.some(y => contSites.some(s => getHc(s.id, y) == null)) &&
-                <div style={{ fontSize: 11.5, color: "var(--fg-4)", marginTop: 8 }}>※ 재해율이 "—"인 칸은 해당 연도 근로자수가 비어있어서예요. 아래에서 입력하면 자동 계산됩니다.</div>}
+                <div style={{ fontSize: 11.5, color: "var(--fg-4)", marginTop: 8 }}>※ 재해율이 "-"인 칸은 해당 연도 근로자수가 비어있어서예요. 아래에서 입력하면 자동 계산됩니다.</div>}
             </div>
           ) : (
             <div>
@@ -1571,7 +1571,7 @@ const AccidentRateView = ({ list, sites, siteMap, hqMap, headcounts, canWrite, o
                         <input type="number" value={hc[s.id + ":" + y] ?? ""} onChange={e => setHc(prev => ({ ...prev, [s.id + ":" + y]: e.target.value }))}
                           onBlur={e => saveCell(s.id, y, e.target.value)}
                           style={{ width: 64, textAlign: "center", border: "1px solid var(--line)", borderRadius: 6, padding: "4px 4px", fontSize: 12.5, fontFamily: "inherit" }} />
-                      ) : (getHc(s.id, y) ?? "—")}
+                      ) : (getHc(s.id, y) ?? "-")}
                     </td>
                   ))}
                 </tr>

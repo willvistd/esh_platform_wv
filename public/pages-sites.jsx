@@ -1209,12 +1209,12 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
               if (!st) return null;
               if (st.state === "expired") {
                 return <div style={{ fontSize: 12, color: "var(--danger)", marginTop: 6, fontWeight: 700 }}>
-                  ⛔ 이미 만료됨 — 이 사업장의 현장 계정은 로그인이 차단됩니다.
+                  ⛔ 이미 만료됨. 이 사업장의 현장 계정은 로그인이 차단됩니다.
                 </div>;
               }
               if (st.state === "soon") {
                 return <div style={{ fontSize: 12, color: "#c2410c", marginTop: 6, fontWeight: 600 }}>
-                  {st.days === 0 ? "⚠️ 오늘 만료 — 오늘까지 사용 가능합니다." : `⚠️ 만료 ${st.days}일 전 — 계약 연장 시 종료일을 갱신하세요.`}
+                  {st.days === 0 ? "⚠️ 오늘 만료. 오늘까지 사용 가능합니다." : `⚠️ 만료 ${st.days}일 전. 계약 연장 시 종료일을 갱신하세요.`}
                 </div>;
               }
               return <div style={{ fontSize: 12, color: "var(--fg-3)", marginTop: 6 }}>
@@ -1518,7 +1518,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
                   {stats.dups > 0 && (
                     <div style={{ marginBottom: 12, padding: "10px 12px", background: "#fff7ed", border: "1px solid #fdba74", borderRadius: 8 }}>
                       <div style={{ fontSize: 13, fontWeight: 700, color: "#c2410c", marginBottom: 6 }}>
-                        ⚠️ 이미 등록된 사업장 {stats.dups}건이 발견되었습니다 — 이 사업장들은 <u>등록에서 제외</u>됩니다.
+                        ⚠️ 이미 등록된 사업장 {stats.dups}건이 발견되었습니다. 이 사업장들은 <u>등록에서 제외</u>됩니다.
                       </div>
                       <div style={{ maxHeight: 96, overflowY: "auto", fontSize: 12, color: "var(--fg-2)", background: "var(--bg)", border: "1px solid var(--line)", borderRadius: 6, padding: "6px 8px", marginBottom: 8 }}>
                         {stats.dupNames.map((n, i) => <div key={i}>· {n}</div>)}
@@ -1578,7 +1578,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
                 <div style={{ marginTop: 8, color: "var(--danger)" }}>
                   • 실패 {result.errors.length}건:
                   <ul style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: 12 }}>
-                    {result.errors.slice(0, 8).map((e, i) => <li key={i}>{e.name || `${e.row}행`} — {e.reason}</li>)}
+                    {result.errors.slice(0, 8).map((e, i) => <li key={i}>{e.name || `${e.row}행`}: {e.reason}</li>)}
                   </ul>
                 </div>
               )}
@@ -1729,7 +1729,7 @@ const SiteNameCleanupModal = ({ sites = [], onDone, onClose }) => {
                 <div style={{ marginTop: 8, color: "var(--danger)" }}>
                   • 실패 {result.errors.length}건
                   <ul style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: 12 }}>
-                    {result.errors.slice(0, 8).map((e, i) => <li key={i}>{e.name || e.id} — {e.reason}</li>)}
+                    {result.errors.slice(0, 8).map((e, i) => <li key={i}>{e.name || e.id}: {e.reason}</li>)}
                   </ul>
                 </div>
               )}

@@ -242,7 +242,7 @@ const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCa
             );
           })(),
           "legal-checker": () => allow("legal-checker") && (
-            <NavLink active={route.name === "legal-checker"} icon="shield" onClick={() => onNav({ name: "legal-checker" })}>법적의무 자동판정</NavLink>
+            <NavLink active={route.name === "legal-checker" && (route.tab || "checker") === "checker"} icon="shield" onClick={() => onNav({ name: "legal-checker" })}>법적의무 자동판정</NavLink>
           ),
           "tool-org-chart": () => allow("tool-org-chart") && (
             <NavLink active={route.name === "tool-org-chart"} icon="users" onClick={() => onNav({ name: "tool-org-chart" })}>안전보건 조직도</NavLink>
@@ -345,7 +345,7 @@ const Sidebar = ({ route, onNav, role, currentUser, onLogout, categories: propCa
           {myUser?.name?.[0] || "U"}
         </div>
         <div className="sb-user-text" style={{ flex: 1, minWidth: 0 }}>
-          <span className="sb-user-name">{myUser?.name || "—"}</span>
+          <span className="sb-user-name">{myUser?.name || "-"}</span>
           <span className="sb-user-role">{D.roles.find((r) => r.id === role)?.name}</span>
         </div>
         {onLogout && (
@@ -404,7 +404,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, onUpdateProfile, ca
     if (allowedMenus.has(window.WV_PERM_V2 || "perm:v2")) return allowedMenus.has(id);
     return legacy;
   };
-  const on = (n) => route.name === n || (n === "serious-disaster" && ["drill-report", "sd-intro", "sd-hazard"].includes(route.name)) || (n === "legal-checker" && route.name === "legal-checker" && (route.tab || "checker") === "checker");
+  const on = (n) => (route.name === n && n !== "legal-checker") || (n === "serious-disaster" && ["drill-report", "sd-intro", "sd-hazard"].includes(route.name)) || (n === "legal-checker" && route.name === "legal-checker" && (route.tab || "checker") === "checker");
   const can = D.can[role] || D.can["staff"];
   const roleColor = D.roles.find((r) => r.id === role)?.color;
   const hidden = new Set(Array.isArray(menuHidden) ? menuHidden : []);
@@ -787,7 +787,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, onUpdateProfile, ca
             style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
             <div className="tn-user-av" style={{ background: roleColor }}>{myUser?.name?.[0] || "U"}</div>
             <div className="tn-user-tx">
-              <span className="tn-user-nm">{myUser?.name || "—"}</span>
+              <span className="tn-user-nm">{myUser?.name || "-"}</span>
               <span className="tn-user-rl">{roleInfo?.name}</span>
             </div>
           </div>

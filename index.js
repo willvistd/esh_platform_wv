@@ -3673,7 +3673,7 @@ const sendAnomalyAlert = async (u, ip, userAgent, atIso) => {
       body: JSON.stringify({
         from: process.env.MAIL_FROM,
         to: recipients,
-        subject: `[보안 알림] 이상 로그인 감지 — ${u.name || u.email || '사용자'}`,
+        subject: `[보안 알림] 이상 로그인 감지: ${u.name || u.email || '사용자'}`,
         html: `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px">
           <h2 style="margin:0 0 8px;color:#c0392b">⚠️ 이상 로그인 감지</h2>
           <p style="color:#555;font-size:14px;margin:0 0 16px">평소와 다른 IP에서 로그인이 발생했습니다. 본인(또는 해당 직원)의 정상 접속인지 확인해 주세요.</p>
@@ -4141,7 +4141,7 @@ app.get('/api/hq', async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM hq ORDER BY "sortOrder", id');
     if (result.rows.length === 0) {
-      console.warn('[HQ] 본부 테이블이 비어 있음 — 시드 데이터를 확인하세요');
+      console.warn('[HQ] 본부 테이블이 비어 있음. 시드 데이터를 확인하세요');
     }
     res.json({ hq: result.rows });
   } catch (e) {
@@ -5392,14 +5392,26 @@ app.delete('/api/safety-board/:id', async (req, res) => {
 // ── 반기 대응훈련 보고서 (중대재해처벌법 대응) ──
 //   사업장이 작성·저장하고 본사가 사업장별로 모아 본다.
 //   조회/작성: 본사급은 전체, 현장 계정은 담당 사업장(users.siteIds)만. 열람 전용(viewer)은 쓰기 불가.
+//   관리자·안전관리자·안전보건관리책임자(와 이화택 대표이사)는 전체, 나머지 본사 계정은 visibleSitesFor 와 같은 기준.
+//   현장 계정·열람 전용·교육 담당은 계정에 지정된 사업장(users.siteIds).
 async function drillSiteScope(req) {
-  // null = 전체 허용, 배열 = 허용 사업장 ID 목록
-  if (isSiteMgrLevel(req) || roleOf(req) === 'exec') return null;   // 임원: 전사 열람(쓰기 불가는 각 라우트에서 막음)
-  try {
-    const u = await pool.query('SELECT "siteIds" FROM users WHERE id=$1', [req.session && req.session.uid]);
-    return String((u.rows[0] && u.rows[0].siteIds) || '').split(',').map(x => x.trim()).filter(Boolean).map(Number);
-  } catch (e) { return []; }
+  // null = 전체 허용, 배열 = 허용 사업장 ID 목록. 범위를 못 구하면 던진다(각 라우트가 오류로 돌려줌, 빈 목록으로 속이지 않음)
+  const role = roleOf(req);
+  if (['admin', 'safety', 'hs_chief'].includes(role)) return null;
+  if (isSiteMgrLevel(req) || role === 'exec') {
+    if (role === 'ceo') {
+      const u = await pool.query('SELECT name FROM users WHERE id=$1', [req.session && req.session.uid]);
+      if (/이화택/.test(String((u.rows[0] && u.rows[0].name) || ''))) return null;
+    }
+    return (await visibleSitesFor(req)).rows.map(r => Number(r.id));
+  }
+  const u = await pool.query('SELECT "siteIds" FROM users WHERE id=$1', [req.session && req.session.uid]);
+  return String((u.rows[0] && u.rows[0].siteIds) || '').split(',').map(x => x.trim()).filter(Boolean).map(Number);
 }
+const siteDocFail = (res, e, where) => {
+  console.error(where || '사업장 서류', e.message);
+  res.status(500).json({ error: '서버 연결이 원활하지 않습니다. 잠시 후 다시 시도해 주세요.' });
+};
 const drillPeriodOf = (dateStr) => {
   const m = String(dateStr || '').match(/^(\d{4})-(\d{2})/);
   const d = new Date();
@@ -5412,8 +5424,8 @@ app.get('/api/drill-reports', async (req, res) => {
   try {
     const scope = await drillSiteScope(req);
     const r = await pool.query(`SELECT ${drillLight} FROM drill_reports ORDER BY "trainDate" DESC NULLS LAST, id DESC`);
-    res.json({ items: await onlyVisibleSites(req, scope ? r.rows.filter(x => scope.includes(Number(x.siteId))) : r.rows) });
-  } catch (e) { console.error('GET /api/drill-reports', e.message); res.status(500).json({ error: '서버 연결이 원활하지 않습니다' }); }
+    res.json({ items: scope ? r.rows.filter(x => scope.includes(Number(x.siteId))) : r.rows });
+  } catch (e) { siteDocFail(res, e, 'GET /api/drill-reports'); }
 });
 app.get('/api/drill-reports/:id', async (req, res) => {
   try {
@@ -5422,7 +5434,7 @@ app.get('/api/drill-reports/:id', async (req, res) => {
     const scope = await drillSiteScope(req);
     if (scope && !scope.includes(Number(r.rows[0].siteId))) return res.status(403).json({ error: '담당 사업장의 보고서만 볼 수 있습니다.' });
     res.json({ item: r.rows[0] });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { siteDocFail(res, e); }
 });
 app.post('/api/drill-reports', async (req, res) => {
   if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 작성할 수 없습니다.')) return;
@@ -5442,7 +5454,7 @@ app.post('/api/drill-reports', async (req, res) => {
       [siteId, (sr.rows[0] && sr.rows[0].name) || '', drillPeriodOf(b.trainDate), parseInt(b.scenario) || null, String(b.trainDate || '').slice(0, 10),
        status, JSON.stringify(b.data || {}), JSON.stringify(b.reports || {}), req.session.uid, (me.rows[0] && me.rows[0].name) || '', now, status === 'submitted' ? now : null]);
     res.json({ item: r.rows[0] });
-  } catch (e) { console.error('POST /api/drill-reports', e.message); res.status(500).json({ error: e.message }); }
+  } catch (e) { siteDocFail(res, e, 'POST /api/drill-reports'); }
 });
 app.put('/api/drill-reports/:id', async (req, res) => {
   if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 수정할 수 없습니다.')) return;
@@ -5474,7 +5486,7 @@ app.put('/api/drill-reports/:id', async (req, res) => {
     vals.push(req.params.id);
     const r = await pool.query(`UPDATE drill_reports SET ${sets.join(', ')} WHERE id = $${vals.length} RETURNING ${drillLight}`, vals);
     res.json({ item: r.rows[0] });
-  } catch (e) { console.error('PUT /api/drill-reports', e.message); res.status(500).json({ error: e.message }); }
+  } catch (e) { siteDocFail(res, e, 'PUT /api/drill-reports'); }
 });
 app.delete('/api/drill-reports/:id', async (req, res) => {
   if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 삭제할 수 없습니다.')) return;
@@ -5486,7 +5498,7 @@ app.delete('/api/drill-reports/:id', async (req, res) => {
     if (cur.rows[0].status === 'submitted' && !isAdminLevel(req)) return res.status(403).json({ error: '제출한 보고서는 관리자만 삭제할 수 있습니다.' });
     await pool.query('DELETE FROM drill_reports WHERE id=$1', [req.params.id]);
     res.json({ success: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { siteDocFail(res, e); }
 });
 
 // ── 안전보건 관계법령 이행여부 점검 (중대재해처벌법 시행령 제5조, 반기 1회) ──
@@ -5500,7 +5512,7 @@ app.get('/api/law-checks', async (req, res) => {
     if (lawPeriodOk(req.query.period)) { params.push(req.query.period); where = 'WHERE period=$1'; }
     const r = await pool.query(`SELECT ${lawLight} FROM law_checks ${where} ORDER BY id DESC`, params);
     res.json({ items: scope ? r.rows.filter(x => scope.includes(Number(x.siteId))) : r.rows });
-  } catch (e) { console.error('GET /api/law-checks', e.message); res.status(500).json({ error: e.message }); }
+  } catch (e) { siteDocFail(res, e, 'GET /api/law-checks'); }
 });
 app.get('/api/law-checks/:id', async (req, res) => {
   try {
@@ -5509,7 +5521,7 @@ app.get('/api/law-checks/:id', async (req, res) => {
     const scope = await drillSiteScope(req);
     if (scope && !scope.includes(Number(r.rows[0].siteId))) return res.status(403).json({ error: '담당 사업장의 점검표만 볼 수 있습니다.' });
     res.json({ item: r.rows[0] });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { siteDocFail(res, e); }
 });
 // 저장(없으면 새로 만들고, 같은 사업장·반기가 있으면 그 건을 고침)
 app.post('/api/law-checks', async (req, res) => {
@@ -5539,7 +5551,7 @@ app.post('/api/law-checks', async (req, res) => {
         [siteId, (sr.rows[0] && sr.rows[0].name) || '', b.period, status, data, checkDate, req.session.uid, (me.rows[0] && me.rows[0].name) || '', now, status === 'submitted' ? now : null]);
     }
     res.json({ item: r.rows[0] });
-  } catch (e) { console.error('POST /api/law-checks', e.message); res.status(500).json({ error: e.message }); }
+  } catch (e) { siteDocFail(res, e, 'POST /api/law-checks'); }
 });
 app.delete('/api/law-checks/:id', async (req, res) => {
   if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 삭제할 수 없습니다.')) return;
@@ -5551,7 +5563,7 @@ app.delete('/api/law-checks/:id', async (req, res) => {
     if (cur.rows[0].status === 'submitted' && !isAdminLevel(req)) return res.status(403).json({ error: '제출한 점검표는 관리자만 삭제할 수 있습니다.' });
     await pool.query('DELETE FROM law_checks WHERE id=$1', [req.params.id]);
     res.json({ success: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { siteDocFail(res, e); }
 });
 
 // ── 안전보건예산 편성표 (시행령 제4조 제4호, 연 1회) ──
@@ -5565,7 +5577,7 @@ app.get('/api/site-budgets', async (req, res) => {
     if (budPeriodOk(req.query.period)) { params.push(req.query.period); where = 'WHERE period=$1'; }
     const r = await pool.query(`SELECT ${budLight} FROM site_budgets ${where} ORDER BY id DESC`, params);
     res.json({ items: scope ? r.rows.filter(x => scope.includes(Number(x.siteId))) : r.rows });
-  } catch (e) { console.error('GET /api/site-budgets', e.message); res.status(500).json({ error: e.message }); }
+  } catch (e) { siteDocFail(res, e, 'GET /api/site-budgets'); }
 });
 app.get('/api/site-budgets/:id', async (req, res) => {
   try {
@@ -5574,7 +5586,7 @@ app.get('/api/site-budgets/:id', async (req, res) => {
     const scope = await drillSiteScope(req);
     if (scope && !scope.includes(Number(r.rows[0].siteId))) return res.status(403).json({ error: '담당 사업장의 편성표만 볼 수 있습니다.' });
     res.json({ item: r.rows[0] });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { siteDocFail(res, e); }
 });
 app.post('/api/site-budgets', async (req, res) => {
   if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 작성할 수 없습니다.')) return;
@@ -5602,7 +5614,7 @@ app.post('/api/site-budgets', async (req, res) => {
         [siteId, (sr.rows[0] && sr.rows[0].name) || '', b.period, status, JSON.stringify(b.data || {}), total, req.session.uid, (me.rows[0] && me.rows[0].name) || '', now, status === 'submitted' ? now : null]);
     }
     res.json({ item: r.rows[0] });
-  } catch (e) { console.error('POST /api/site-budgets', e.message); res.status(500).json({ error: e.message }); }
+  } catch (e) { siteDocFail(res, e, 'POST /api/site-budgets'); }
 });
 app.delete('/api/site-budgets/:id', async (req, res) => {
   if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 삭제할 수 없습니다.')) return;
@@ -5614,7 +5626,7 @@ app.delete('/api/site-budgets/:id', async (req, res) => {
     if (cur.rows[0].status === 'submitted' && !isAdminLevel(req)) return res.status(403).json({ error: '제출한 편성표는 관리자만 삭제할 수 있습니다.' });
     await pool.query('DELETE FROM site_budgets WHERE id=$1', [req.params.id]);
     res.json({ success: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { siteDocFail(res, e); }
 });
 
 // ── 사업장별 관리감독자 현황 (시행령 제4조 제5호) ──
@@ -5639,12 +5651,37 @@ async function supSave(req, b, id) {
     [...vals, req.session.uid, (me.rows[0] && me.rows[0].name) || '', now]);
   return r.rows[0];
 }
+// 관리감독자 줄을 이 계정이 다룰 수 있는지. 사업장이 연결된 줄은 사업장으로,
+//   본사 부서로 등록된 줄(siteId 없음)은 내 본부 이름이거나 내가 등록한 것만.
+async function supAccess(req) {
+  const scope = await drillSiteScope(req);
+  if (!scope) return { scope: null, row: () => true, hqName: () => true };
+  // 노무지원·인사·총무·회계 팀원은 전 사업장을 보므로 본사 부서 줄도 모두 본다
+  if (roleOf(req) === 'staff') {
+    const u = (await pool.query('SELECT dept, team FROM users WHERE id=$1', [req.session.uid])).rows[0];
+    if (SUPPORT_SITE_DEPT_RE.test(deptTeamText(u))) return { scope, row: (x) => !x.siteId || scope.includes(Number(x.siteId)), hqName: () => true };
+  }
+  const nm = (v) => String(v || '').replace(/\s+/g, '').toLowerCase();
+  const names = new Set(), all = new Set();
+  if (isSiteMgrLevel(req) || roleOf(req) === 'exec') {
+    const me = (await pool.query('SELECT "hqId" FROM users WHERE id=$1', [req.session.uid])).rows[0] || {};
+    const ids = new Set(me.hqId != null ? [String(me.hqId)] : []);
+    // 본부 단위로 보는 역할은 보이는 사업장의 본부(겸임·물류와 KBCI·전사 임원)까지
+    if (['team', 'manager', 'exec', 'ceo', 'staff'].includes(roleOf(req)) && scope.length) {
+      (await pool.query('SELECT DISTINCT "hqId" FROM sites WHERE id = ANY($1::int[])', [scope])).rows.forEach(r => { if (r.hqId != null) ids.add(String(r.hqId)); });
+    }
+    (await pool.query('SELECT id, name FROM hq')).rows.forEach(h => { all.add(nm(h.name)); if (ids.has(String(h.id))) names.add(nm(h.name)); });
+  }
+  const hqName = (n) => names.has(nm(n)) || !all.has(nm(n));   // 다른 본부 이름으로는 등록할 수 없다
+  const row = (x) => x.siteId ? scope.includes(Number(x.siteId)) : (names.has(nm(x.siteName)) || (names.size > 0 && String(x.createdBy) === String(req.session.uid)));
+  return { scope, row, hqName, none: !scope.length && !names.size };
+}
 app.get('/api/supervisors', async (req, res) => {
   try {
-    const scope = await drillSiteScope(req);
-    const r = await pool.query(`SELECT ${supLight} FROM site_supervisors WHERE status='active' ORDER BY "siteName", name`);
-    res.json({ items: scope ? r.rows.filter(x => scope.includes(Number(x.siteId))) : r.rows });
-  } catch (e) { console.error('GET /api/supervisors', e.message); res.status(500).json({ error: e.message }); }
+    const acc = await supAccess(req);
+    const r = await pool.query(`SELECT ${supLight}, "createdBy" FROM site_supervisors WHERE status='active' ORDER BY "siteName", name`);
+    res.json({ items: r.rows.filter(acc.row).map(({ createdBy, ...x }) => x) });
+  } catch (e) { siteDocFail(res, e, 'GET /api/supervisors'); }
 });
 app.post('/api/supervisors', async (req, res) => {
   if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 작성할 수 없습니다.')) return;
@@ -5656,30 +5693,31 @@ app.post('/api/supervisors', async (req, res) => {
     const scope = await drillSiteScope(req);
     if (scope && !scope.includes(siteId)) return res.status(403).json({ error: '담당 사업장에만 작성할 수 있습니다.' });
     res.json({ item: await supSave(req, b, null) });
-  } catch (e) { console.error('POST /api/supervisors', e.message); res.status(500).json({ error: e.message }); }
+  } catch (e) { siteDocFail(res, e, 'POST /api/supervisors'); }
 });
 app.put('/api/supervisors/:id', async (req, res) => {
   if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 수정할 수 없습니다.')) return;
   try {
-    const cur = await pool.query('SELECT "siteId" FROM site_supervisors WHERE id=$1', [req.params.id]);
+    const cur = await pool.query('SELECT "siteId", "siteName", "createdBy" FROM site_supervisors WHERE id=$1', [req.params.id]);
     if (!cur.rowCount) return res.status(404).json({ error: '관리감독자를 찾을 수 없습니다.' });
-    const scope = await drillSiteScope(req);
-    if (scope && !scope.includes(Number(cur.rows[0].siteId))) return res.status(403).json({ error: '담당 사업장만 수정할 수 있습니다.' });
-    const b = req.body || {};
-    if (b.siteId && scope && !scope.includes(parseInt(b.siteId))) return res.status(403).json({ error: '담당 사업장만 선택할 수 있습니다.' });
+    const acc = await supAccess(req), scope = acc.scope;
+    if (!acc.row(cur.rows[0])) return res.status(403).json({ error: '담당 사업장만 수정할 수 있습니다.' });
+    const b = { ...(req.body || {}) };
+    if (scope && !parseInt(b.siteId)) { b.siteId = cur.rows[0].siteId; b.siteName = cur.rows[0].siteName; }   // 사업장을 비워 보내면 원래 연결을 유지
+    if (parseInt(b.siteId) && scope && !scope.includes(parseInt(b.siteId))) return res.status(403).json({ error: '담당 사업장만 선택할 수 있습니다.' });
     res.json({ item: await supSave(req, b, parseInt(req.params.id)) });
-  } catch (e) { console.error('PUT /api/supervisors', e.message); res.status(500).json({ error: e.message }); }
+  } catch (e) { siteDocFail(res, e, 'PUT /api/supervisors'); }
 });
 app.delete('/api/supervisors/:id', async (req, res) => {
   if (deny(!['viewer', 'exec'].includes(roleOf(req)), res, '열람 전용 계정은 삭제할 수 없습니다.')) return;
   try {
-    const cur = await pool.query('SELECT "siteId" FROM site_supervisors WHERE id=$1', [req.params.id]);
+    const cur = await pool.query('SELECT "siteId", "siteName", "createdBy" FROM site_supervisors WHERE id=$1', [req.params.id]);
     if (!cur.rowCount) return res.status(404).json({ error: '관리감독자를 찾을 수 없습니다.' });
-    const scope = await drillSiteScope(req);
-    if (scope && !scope.includes(Number(cur.rows[0].siteId))) return res.status(403).json({ error: '담당 사업장만 삭제할 수 있습니다.' });
+    const acc = await supAccess(req);
+    if (!acc.row(cur.rows[0])) return res.status(403).json({ error: '담당 사업장만 삭제할 수 있습니다.' });
     await pool.query('DELETE FROM site_supervisors WHERE id=$1', [req.params.id]);
     res.json({ success: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { siteDocFail(res, e); }
 });
 // 엑셀 일괄 등록(본사급): [{siteName,name,jikjong,hqTeam,eduDate}] → 사업장명으로 siteId 매칭
 app.post('/api/supervisors/bulk', async (req, res) => {
@@ -5687,7 +5725,11 @@ app.post('/api/supervisors/bulk', async (req, res) => {
   try {
     const list = Array.isArray(req.body && req.body.rows) ? req.body.rows : [];
     if (!list.length) return res.status(400).json({ error: '등록할 행이 없습니다.' });
-    const sites = (await pool.query('SELECT id, name FROM sites')).rows;
+    const acc = await supAccess(req);
+    if (acc.none) return res.status(403).json({ error: '계정에 본부나 담당 사업장이 지정되어 있지 않아 등록할 수 없습니다. 시스템 관리자에게 지정을 요청해 주세요.' });
+    const inScope = (id) => !acc.scope || acc.scope.includes(Number(id));
+    // 이름이 비슷한 사업장이 여럿이면 내가 볼 수 있는 곳을 먼저 고른다
+    const sites = (await pool.query('SELECT id, name FROM sites ORDER BY id')).rows.sort((a, b) => Number(inScope(b.id)) - Number(inScope(a.id)));
     const norm = (n) => String(n || '').replace(/\s+/g, '').toLowerCase();
     const loose = (n) => norm(n).replace(/\([^)]*\)/g, '');
     const corpStrip = (n) => loose(n).replace(/㈜/g, '(주)').replace(/\(주\)|주식회사/g, '');
@@ -5698,23 +5740,24 @@ app.post('/api/supervisors/bulk', async (req, res) => {
       '광주사업본부':'윌앤비전광주사업본부','부산사업본부':'윌앤비전부산사업본부','대구사업본부':'윌앤비전대구사업본부','대전사업본부':'윌앤비전대전사업본부',
       '공항사업본부':'윌앤비전공항사업본부','물류사업본부':'윌앤비전물류사업본부','it사업본부':'윌앤비전it사업본부' };
     const byExact = new Map(), byLoose = new Map(), byCorp = new Map();
-    sites.forEach(s => { byExact.set(norm(s.name), s.id); const l = loose(s.name); if (!byLoose.has(l)) byLoose.set(l, s.id); const c = corpStrip(s.name); if (c && !byCorp.has(c)) byCorp.set(c, s.id); });
+    sites.forEach(s => { if (!byExact.has(norm(s.name))) byExact.set(norm(s.name), s.id); const l = loose(s.name); if (!byLoose.has(l)) byLoose.set(l, s.id); const c = corpStrip(s.name); if (c && !byCorp.has(c)) byCorp.set(c, s.id); });
     const corpArr = [...byCorp.entries()];
     const hqs = (await pool.query('SELECT id, name FROM hq')).rows;
     const hqByNorm = new Map(); hqs.forEach(h => hqByNorm.set(norm(h.name), h));
-    const existing = (await pool.query('SELECT "siteId", name FROM site_supervisors')).rows;
-    const existKey = new Set(existing.map(e => norm(e.siteId + '|' + e.name)));
+    const existing = (await pool.query('SELECT "siteId", "siteName", name FROM site_supervisors')).rows;
+    const existKey = new Set(existing.map(e => norm((e.siteId || 'hq:' + e.siteName) + '|' + e.name)));
     const me = await pool.query('SELECT name FROM users WHERE id=$1', [req.session.uid]);
     const now = new Date().toISOString();
-    let added = 0, skipped = 0; const unmatched = [];
+    let added = 0, skipped = 0; const unmatched = [], outOfScope = [];
     for (const r of list) {
       const sn = r.siteName;
       let sid = byExact.get(norm(sn)) || byLoose.get(loose(sn)) || byCorp.get(corpStrip(sn)) || null;
       if (!sid) { const c = corpStrip(sn); if (c.length >= 3) { const hit = corpArr.find(([d]) => d.includes(c) || c.includes(d)); if (hit) sid = hit[1]; } }
       let resolvedName = sn;
       if (!sid) { const ak = hqAlias[norm(sn)] || hqAlias[norm(sn).replace(/\d+팀.*$/, '').replace(/운영팀$/, '')]; if (ak) { sid = byExact.get(ak) || byLoose.get(ak) || null; if (!sid) { const hq = hqByNorm.get(ak); resolvedName = hq ? hq.name : sn; } } }
+      if (sid ? !inScope(sid) : !acc.hqName(resolvedName)) { outOfScope.push(String(sn || '').trim().slice(0, 200)); continue; }   // 담당 밖 사업장·다른 본부에는 등록하지 않음
       const pName = String(r.name||'').trim().slice(0,60);
-      const dupKey = norm((sid || 'hq') + '|' + pName);
+      const dupKey = norm((sid || 'hq:' + String(resolvedName || sn || '').trim()) + '|' + pName);
       if (existKey.has(dupKey)) { skipped++; continue; }
       existKey.add(dupKey);
       const sName = sid ? ((sites.find(s => s.id === sid) || {}).name || sn) : String(resolvedName||sn||'').trim();
@@ -5724,8 +5767,8 @@ app.post('/api/supervisors/bulk', async (req, res) => {
         [sid, sName, pName, String(r.jikjong||'').slice(0,30), String(r.hqTeam||'').slice(0,60), String(r.eduDate||'').slice(0,10), req.session.uid, (me.rows[0]&&me.rows[0].name)||'', now]);
       added++;
     }
-    res.json({ added, skipped, unmatched });
-  } catch (e) { console.error('POST /api/supervisors/bulk', e.message); res.status(500).json({ error: e.message }); }
+    res.json({ added, skipped, unmatched, outOfScope });
+  } catch (e) { siteDocFail(res, e, 'POST /api/supervisors/bulk'); }
 });
 
 // ── 사이드바 고정 메뉴 순서(관리자만 변경) ──
@@ -6604,7 +6647,7 @@ app.get('/api/kosha-search', legalCacheJson(10 * 60 * 1000), async (req, res) =>
     let data;
     try { data = JSON.parse(text); }
     catch (e) {
-      return res.json({ ok: false, message: '공공데이터포털 응답 형식 오류 — 인증키/활용신청 승인 상태를 확인하세요.', raw: String(text).slice(0, 300) });
+      return res.json({ ok: false, message: '공공데이터포털 응답 형식 오류입니다. 인증키와 활용신청 승인 상태를 확인하세요.', raw: String(text).slice(0, 300) });
     }
     const resp = data.response || {};
     const head = resp.header || {};
@@ -6656,7 +6699,9 @@ app.get('/api/ai-legal', async (req, res) => {
       .replace(/안전보건법(?!령|규칙)/g, '산업안전보건법')
       .replace(/기준규칙/g, '안전보건기준규칙');
 
-    const stripTags = (s) => String(s || '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+    // 줄바꿈 표시(<br/>)가 &lt;br/&gt; 처럼 바뀌어 오기도 해서 글자를 먼저 되돌린 뒤 지운다(<개정 …> 같은 법령 표기는 남김)
+    const stripTags = (s) => { let t = String(s || ''); for (let k = 0; k < 2; k++) t = t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+      return t.replace(/<\/?em(?:\s[^<>]*)?>/gi, '').replace(/<\/?(?:p|div|span|a|b|i|u|s|strong|em|font|center|pre|img|table|tbody|thead|tr|td|th|ul|ol|li|h[1-6]|sup|sub|br|hr|script|style)(?:\s[^<>]*)?\/?>/gi, ' ').replace(/\s+/g, ' ').trim(); };
 
     // 1) 근거 자료 수집 — KOSHA 안전보건법령 스마트검색(전체 분류)
     const CAT_LABEL = { '0': '전체', '1': '산업안전보건법', '2': '시행령', '3': '시행규칙', '4': '안전보건기준규칙', '5': '고시·훈령·예규', '6': '미디어', '7': 'KOSHA GUIDE', '8': '중대재해처벌법', '9': '중대재해처벌법 시행령', '11': '유해·위험작업 취업제한 규칙' };
@@ -6843,11 +6888,13 @@ app.get('/api/lawgo-search', legalCacheJson(10 * 60 * 1000), async (req, res) =>
     const blockRe = new RegExp('<' + itemTag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + itemTag + '>', 'g');
     const blocks = []; let bm; while ((bm = blockRe.exec(xml)) !== null) blocks.push(bm[1]);
     if (blocks.length === 0) {
+      // 정말 0건인 응답은 실패가 아니다(화면이 '불러오지 못했습니다'로 안내하지 않게). 검색어 글자로 인증 문제라 오해하지 않도록 먼저 본다
+      if (/<totalCnt>\s*(?:<!\[CDATA\[)?\s*0\s*(?:\]\]>)?\s*<\/totalCnt>/.test(xml)) return res.json({ ok: true, target, totalCount: 0, items: [] });
       const authIssue = /<\s*html|등록되지 않은|미등록|인증|권한|로그인|사용자|승인/i.test(xml);
       return res.json({
         ok: false,
         message: authIssue
-          ? '국가법령정보센터에서 결과를 받지 못했습니다 — 인증(OC) 또는 공동활용 승인/해당 API 신청 상태를 확인하세요.'
+          ? '국가법령정보센터에서 결과를 받지 못했습니다. 인증(OC) 또는 공동활용 승인/해당 API 신청 상태를 확인하세요.'
           : '검색 결과가 없거나 응답 형식이 예상과 다릅니다.',
         raw: String(xml).slice(0, 300),
       });
@@ -6935,7 +6982,9 @@ app.get('/api/lawgo-detail', legalCacheJson(60 * 60 * 1000), async (req, res) =>
     const artRe = /<조문단위[^>]*>([\s\S]*?)<\/조문단위>/g; let m;
     while ((m = artRe.exec(xml)) !== null) {
       const blk = m[1];
-      const content = pick(blk, '조문내용');
+      // 조문내용에는 제목만 있고 항·호·목은 따로 오므로, 원문 순서대로 모두 모은다
+      const content = [...blk.matchAll(/<(조문내용|항내용|호내용|목내용)>([\s\S]*?)<\/\1>/g)]
+        .map(x => decodeEnt(x[2].replace(/<!\[CDATA\[|\]\]>/g, '').trim())).filter(Boolean).join('\n');
       if (content) articles.push({ no: pick(blk, '조문번호'), title: pick(blk, '조문제목'), content });
     }
     if (articles.length === 0) {

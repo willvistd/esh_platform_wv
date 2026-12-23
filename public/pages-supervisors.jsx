@@ -26,6 +26,7 @@ function SupervisorsView({ onNav, currentUser }) {
   const [rows, setRows] = React.useState([]);
   const [sites, setSites] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
+  const [loadErr, setLoadErr] = React.useState(false);
   const [q, setQ] = React.useState("");
   const [siteFilter, setSiteFilter] = React.useState("");
   const [edit, setEdit] = React.useState(null);   // 추가/수정 모달 대상(객체 또는 "new")
@@ -33,7 +34,8 @@ function SupervisorsView({ onNav, currentUser }) {
 
   const load = React.useCallback(() => {
     setLoading(true);
-    fetch("/api/supervisors").then(r => r.json()).then(d => setRows(Array.isArray(d.items) ? d.items : [])).catch(() => setRows([])).finally(() => setLoading(false));
+    setLoadErr(false);
+    fetch("/api/supervisors").then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(d => setRows(Array.isArray(d.items) ? d.items : [])).catch(() => { setRows([]); setLoadErr(true); }).finally(() => setLoading(false));
   }, []);
   React.useEffect(() => { load(); }, [load]);
   React.useEffect(() => {
@@ -77,7 +79,7 @@ function SupervisorsView({ onNav, currentUser }) {
       </div>
 
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", margin: "6px 0 12px" }}>
-        <span style={{ fontSize: 13.5 }}>관리감독자 <b>{rows.length}</b>명 · 사업장 <b>{siteCount}</b>곳</span>
+        <span style={{ fontSize: 13.5 }}>{!loadErr && <>관리감독자 <b>{rows.length}</b>명 · 사업장 <b>{siteCount}</b>곳</>}</span>
         <span style={{ flex: 1 }} />
         <div style={{ width: 240, maxWidth: "100%" }}><SiteSelect sites={sites} value={siteFilter} onChange={setSiteFilter} none="사업장 전체" /></div>
         <input placeholder="성명·사업장 검색" value={q} onChange={e => setQ(e.target.value)} style={{ padding: "7px 10px", border: "1px solid var(--line)", borderRadius: 8, minWidth: 200, background: "var(--bg-elev)", color: "var(--fg)" }} />
@@ -85,6 +87,7 @@ function SupervisorsView({ onNav, currentUser }) {
 
       <div className="card" style={{ padding: 0, overflow: "auto" }}>
         {loading ? <div style={{ padding: 40, textAlign: "center", color: "var(--fg-3)" }}>불러오는 중...</div>
+          : loadErr ? <div style={{ padding: 40, textAlign: "center", color: "var(--danger)" }}>명단을 불러오지 못했습니다. <button className="btn btn-secondary btn-sm" onClick={load} style={{ marginLeft: 6 }}>다시 불러오기</button></div>
           : filtered.length === 0 ? <div style={{ padding: 40, textAlign: "center", color: "var(--fg-3)" }}>{rows.length === 0 ? "등록된 관리감독자가 없습니다. 「관리감독자 추가」 또는 「엑셀 일괄 등록」으로 채워 주세요." : "조건에 맞는 사람이 없습니다."}</div>
           : (
             <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 920 }}>
@@ -295,6 +298,7 @@ function SupervisorBulkModal({ sites, onClose, onDone }) {
             <div style={{ padding: "14px 4px", fontSize: 14 }}>
               <div style={{ fontWeight: 700, color: "#15803d", marginBottom: 6 }}>{result.added}명을 등록했습니다.{result.skipped > 0 && ` (이미 등록된 ${result.skipped}명은 건너뜀)`}</div>
               {result.unmatched && result.unmatched.length > 0 && <div style={{ fontSize: 13, color: "#2563eb" }}>사업장 매칭 없이 부서명으로 등록된 {result.unmatched.length}명: {[...new Set(result.unmatched)].slice(0, 10).join(", ")}{[...new Set(result.unmatched)].length > 10 ? " 외" : ""}</div>}
+              {result.outOfScope && result.outOfScope.length > 0 && <div style={{ fontSize: 13, color: "#b91c1c", marginTop: 6, lineHeight: 1.6 }}>담당하지 않는 사업장이거나 다른 본부여서 등록하지 않은 {result.outOfScope.length}명: {[...new Set(result.outOfScope)].slice(0, 10).join(", ")}{[...new Set(result.outOfScope)].length > 10 ? " 외" : ""}. 등록이 필요하면 안전관리자나 시스템 관리자에게 요청해 주세요.</div>}
             </div>
           )}
         </div>

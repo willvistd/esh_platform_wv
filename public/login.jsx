@@ -567,14 +567,14 @@ const PasswordPolicyModal = ({ onClose }) => (
           <div className="policy-section-hd"><Icon name="shield" size={14} /> 계정 잠금 / 휴면</div>
           <ul className="policy-list">
             <li>로그인 <b>5회 연속 실패</b> 시 계정 잠금 (시스템 관리자에게 문의)</li>
-            <li><b>90일 이상 미접속</b> 시 휴면 계정 전환 — 관리자에게 해제 요청</li>
+            <li><b>90일 이상 미접속</b> 시 휴면 계정 전환 (관리자에게 해제 요청)</li>
             <li><b>180일 이상 미접속</b> 시 자동 비활성화</li>
           </ul>
         </div>
         <div className="policy-section">
           <div className="policy-section-hd"><Icon name="external-link" size={14} /> 외부 사용자 추가 정책</div>
           <ul className="policy-list">
-            <li>계정 <b>유효기간 1년</b> — 만료 7일 전 이메일 안내 발송</li>
+            <li>계정 <b>유효기간 1년</b> (만료 7일 전 이메일 안내 발송)</li>
             <li>사내 담당자가 [연장] 처리해야 계속 사용 가능</li>
             <li>승인된 카테고리/자료에만 접근 가능</li>
             <li>모든 다운로드/업로드는 감사 로그에 기록됨</li>
@@ -685,9 +685,9 @@ const RegisterScreen = ({ onBack }) => {
 
   const pwStrengthInfo = [
     { color: "var(--fg-4)", label: "" },
-    { color: "var(--danger)", label: "약함 — 더 길게 입력해 주세요" },
-    { color: "var(--warning)", label: "보통 — 영문/숫자 조합 권장" },
-    { color: "var(--success)", label: "강함 — 안전한 비밀번호입니다" },
+    { color: "var(--danger)", label: "약함: 더 길게 입력해 주세요" },
+    { color: "var(--warning)", label: "보통: 영문/숫자 조합 권장" },
+    { color: "var(--success)", label: "강함: 안전한 비밀번호입니다" },
   ][pwStrength];
 
   const handleSubmit = async (e) => {

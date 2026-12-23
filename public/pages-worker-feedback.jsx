@@ -515,7 +515,7 @@ const WorkerFeedbackList = ({ onNav, role }) => {
                   <span style={{ fontSize: 12, color: "var(--fg-3)" }}>{f.siteName}</span>
                   <div style={{ flex: 1 }} />
                   <span style={{ fontSize: 11.5, color: "var(--fg-4)" }}>
-                    👤 {f.reporterName || "—"}
+                    👤 {f.reporterName || "-"}
                     {f.createdAt && ` · ${String(f.createdAt).slice(0, 10)}`}
                   </span>
                 </div>
@@ -582,7 +582,7 @@ const WorkerFeedbackDetailModal = ({ feedback, onClose, onUpdate }) => {
             <span style={{ fontSize: 11, fontWeight: 700, color: cat.color, padding: "3px 9px", borderRadius: 4, background: `color-mix(in oklab, ${cat.color} 12%, transparent)` }}>{cat.label}</span>
             {feedback.hqCode && <span className="chip">{feedback.hqCode} · {feedback.siteName}</span>}
             <span className="meta" style={{ fontSize: 12 }}>
-              👤 {feedback.reporterName || "—"}
+              👤 {feedback.reporterName || "-"}
               {feedback.createdAt && ` · ${String(feedback.createdAt).slice(0, 19).replace("T", " ")}`}
             </span>
           </div>
@@ -590,7 +590,7 @@ const WorkerFeedbackDetailModal = ({ feedback, onClose, onUpdate }) => {
           <div className="field">
             <label className="field-label">상세 내용</label>
             <div style={{ padding: 14, background: "var(--bg-sunk)", borderRadius: 8, lineHeight: 1.6, whiteSpace: "pre-wrap", fontSize: 13.5 }}>
-              {feedback.detail || "—"}
+              {feedback.detail || "-"}
             </div>
           </div>
 
