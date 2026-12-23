@@ -2993,9 +2993,8 @@ async function initDB() {
 
   // ── 윌비모터스·동부캐리어 = 회사 전체가 한 사업장(소유자 확정 2026-12-23) ── 소속 사업장이 하나도 없을 때만 회사 이름으로 1곳 등록(1회)
   try {
-    const KEY = 'solo_company_sites_v1';
-    const READY = false;   // 두 회사 계정에 이 사업장을 연결할지 소유자 답을 받은 뒤 켠다(연결 없이 켜면 저장이 막히는 직원이 생김)
-    if (READY && (await pool.query('SELECT 1 FROM app_settings WHERE key=$1', [KEY])).rowCount === 0) {
+    const KEY = 'solo_company_sites_v2';
+    if ((await pool.query('SELECT 1 FROM app_settings WHERE key=$1', [KEY])).rowCount === 0) {
       const c = await pool.connect();
       try {
         await c.query('BEGIN');
@@ -3010,6 +3009,7 @@ async function initDB() {
               VALUES ($1,'','','','','active',$2,'','계열사',$1)`, [name, h.id]);
             out.push(name + ':등록');
           }
+          out.push('계정연결:' + await linkSoloAccounts(c));
           await c.query('INSERT INTO app_settings (key, value) VALUES ($1,$2)', [KEY, JSON.stringify(out)]);
           console.log('[DB] 회사 전체가 한 사업장인 계열사:', out.join(', ') || '본부 없음');
         }
@@ -3022,6 +3022,21 @@ async function initDB() {
 }
 // 여러 현장을 맡는 아웃소싱 회사가 아니라 회사 전체가 한 사업장인 계열사
 const isSoloCompany = (name) => ['윌비모터스', '동부캐리어'].includes(noSpace(name));
+// 그 회사의 사업 담당자·팀원·현장 계정은 담당 사업장이 비어 있으면 자기 회사 사업장으로 채운다(소유자 확정: 회사 본사 담당자들이 직접 한다)
+//   마이그레이션과 계정 만들기·수정·승인 뒤에 함께 쓴다. 이미 지정된 계정과 승인 전·비활성 계정은 건드리지 않는다
+async function linkSoloAccounts(db = pool) {
+  let n = 0;
+  const rows = (await db.query('SELECT s.id, s.name, s."hqId", h.name AS hq FROM sites s JOIN hq h ON h.id=s."hqId" ORDER BY s.id')).rows
+    .filter(r => isSoloCompany(r.hq) && noSpace(r.name) === noSpace(r.hq));
+  for (const s of rows) {
+    n += (await db.query(`UPDATE users SET "siteIds"=$1 WHERE "hqId"=$2 AND COALESCE(TRIM("siteIds"),'')='' AND COALESCE(status,'active')='active'
+      AND role IN ('biz_manager','staff','site_manager','site_staff')
+      AND NOT (role='staff' AND REGEXP_REPLACE(COALESCE(dept,'')||COALESCE(team,''),'\\s','','g') ~ $3)`,   // 인사·회계 등 전 사업장을 보는 팀원은 그대로
+      [String(s.id), s.hqId, SUPPORT_SITE_DEPT_RE.source])).rowCount;
+  }
+  return n;
+}
+const linkSoloSafe = () => linkSoloAccounts().catch(e => console.error('계열사 계정 연결:', e.message));
 
 // ── Users ──
 // ── 계정 변경 권한(서버에서 재확인) ──
@@ -3174,6 +3189,7 @@ app.post('/api/users/bulk', async (req, res) => {
       created++;
     }
     if (created) { try { await saveInitialPwHash(hash); } catch (e) { console.warn('초기 비밀번호 보관 실패:', e.message); } }   // 되돌리기 버튼이 같은 값을 쓰도록
+    await linkSoloSafe();
     res.json({ created, skipped });
   } catch (e) { console.error('POST /api/users/bulk 오류:', e); res.status(500).json({ error: e.message }); }
 });
@@ -3201,6 +3217,7 @@ app.post('/api/users', async (req, res) => {
        team]
     );
     const { password: _pw, sessionToken: _t, ...safeUser } = result.rows[0];
+    await linkSoloSafe();
     res.json({ user: safeUser });
   } catch (e) {
     console.error('POST /api/users 오류:', e);
@@ -3250,6 +3267,7 @@ app.put('/api/users/:id', async (req, res) => {
          extraHqIdsSent]
       );
       const { password: _p, sessionToken: _t, ...safe } = result.rows[0];
+      await linkSoloSafe();
       res.json({ user: safe });
     } else {
       // 비밀번호는 그대로 두고 '다시 설정' 표시만 켤 수도 있음
@@ -3264,6 +3282,7 @@ app.put('/api/users/:id', async (req, res) => {
          extraHqIdsSent]
       );
       const { password: _p, sessionToken: _t, ...safe } = result.rows[0];
+      await linkSoloSafe();
       res.json({ user: safe });
     }
   } catch (e) {
@@ -3463,6 +3482,7 @@ app.post('/api/users/:id/approve', async (req, res) => {
       [req.params.id]
     );
     if (result.rowCount === 0) return res.status(404).json({ error: '대기 중인 가입 신청을 찾을 수 없습니다.' });
+    await linkSoloSafe();
     res.json({ success: true, user: result.rows[0] });
   } catch (e) {
     console.error('POST /api/users/:id/approve 오류:', e);
@@ -4324,11 +4344,9 @@ app.get('/api/compliance-board', async (req, res) => {
       mode = 'hq';
       const wv = new Set(hqs.filter(h => /^윌앤비전/.test(String(h.name || '').trim())).map(h => String(h.id)));
       sites = wvOnly ? allSites.filter(s => wv.has(String(s.hqId))) : allSites;
-      // 홈의 본부별 현황에는 위드윌을 넣지 않는다(소유자 요청). 이행사항 제출현황에서는 아래 표와 숫자가 같아야 해서 그대로 둔다
-      if (req.query.home) {
-        const hide = new Set(hqs.filter(h => noSpace(h.name) === '위드윌').map(h => String(h.id)));
-        sites = sites.filter(s => !hide.has(String(s.hqId)));
-      }
+      // 본부별 현황에는 위드윌을 넣지 않는다(소유자 요청). 제출현황 표(pages-admin accessibleSites)도 같은 기준
+      const hide = new Set(hqs.filter(h => noSpace(h.name) === '위드윌').map(h => String(h.id)));
+      sites = sites.filter(s => !hide.has(String(s.hqId)));
     } else {
       const ids = new Set((await visibleSitesFor(req)).rows.map(r => String(r.id)));
       sites = allSites.filter(s => ids.has(String(s.id)));

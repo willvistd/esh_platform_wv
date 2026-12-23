@@ -58,10 +58,10 @@ const ComplianceBoard = ({ onNav, currentUser, period, from }) => {
   React.useEffect(() => {
     let off = false;
     setErr(false); setD(null);
-    fetch(`/api/compliance-board?year=${year}&q=${q}${from === "submissions" ? "" : "&home=1"}`).then(r => { if (!r.ok) throw new Error(); return r.json(); })
+    fetch(`/api/compliance-board?year=${year}&q=${q}`).then(r => { if (!r.ok) throw new Error(); return r.json(); })
       .then(x => { if (!off) setD(x); }).catch(() => { if (!off) setErr(true); });
     return () => { off = true; };
-  }, [year, q, n, uid, from]);
+  }, [year, q, n, uid]);
 
   const back = from === "submissions" ? { back: { name: "submissions" }, backLabel: "이행사항 제출현황" } : { back: { name: "dashboard" }, backLabel: "홈" };
   const menus = (window.WV_menusFor && currentUser && window.WV_menusFor(currentUser, currentUser.role)) || [];
