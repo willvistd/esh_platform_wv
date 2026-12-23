@@ -481,37 +481,41 @@ const SignupApprovalView = ({ onNav, currentUser }) => {
   const role = currentUser?.role || "staff";
   const [users, setUsers] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
+  const [loadErr, setLoadErr] = React.useState(false);
 
   React.useEffect(() => {
     fetch("/api/users")
-      .then(r => r.json())
+      .then(r => { if (!r.ok) throw new Error("load"); return r.json(); })
       .then(data => {
-        setUsers((data.users || []).filter(u => u.status === "inactive" || !u.status));
+        setUsers((data.users || []).filter(u => u.status === "pending"));
         setLoading(false);
-      }).catch(() => setLoading(false));
+      }).catch(() => { setLoadErr(true); setLoading(false); });
   }, []);
 
   const approve = async (u) => {
-    await fetch(`/api/users/${u.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...u, status: "active" }),
-    });
-    setUsers(prev => prev.filter(x => x.id !== u.id));
+    if (!window.confirm(window.WV_approveText(u))) return;
+    try {
+      const res = await window.WV_API.approveUser(u.id);
+      if (res && res.success) setUsers(prev => prev.filter(x => x.id !== u.id));
+      else alert("승인 실패: " + ((res && res.error) || "다시 시도해주세요."));
+    } catch (e) { alert("서버에 연결하지 못했습니다. 잠시 후 다시 시도해주세요."); }
   };
 
   return (
     <div className="content">
       <h1 className="content-title">가입 승인 관리</h1>
-      {loading ? <p>불러오는 중...</p> : users.length === 0 ? (
+      {loading ? <p>불러오는 중...</p> : loadErr ? (
+        <div className="card" style={{ padding: 40, textAlign: "center", color: "var(--fg-3)" }}>가입 신청 목록을 불러오지 못했습니다. 새로고침해 주세요.</div>
+      ) : users.length === 0 ? (
         <div className="card" style={{ padding: 40, textAlign: "center", color: "var(--fg-3)" }}>승인 대기 중인 계정이 없습니다.</div>
       ) : users.map(u => (
-        <div key={u.id} className="card" style={{ padding: 16, marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div>
+        <div key={u.id} className="card" style={{ padding: 16, marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
             <div style={{ fontWeight: 600 }}>{u.name}</div>
-            <div style={{ fontSize: 12, color: "var(--fg-3)" }}>{u.email} · {window.WV_deptTeam(u)}</div>
+            <div style={{ fontSize: 12, color: "var(--fg-3)" }}>{[u.email, window.WV_deptTeam(u)].filter(Boolean).join(" · ")}</div>
+            <div style={{ fontSize: 13, color: "var(--fg-2)", marginTop: 2 }}>권한: {window.WV_roleName(u.role)}</div>
           </div>
-          <button className="btn btn-primary btn-sm" onClick={() => approve(u)}>승인</button>
+          <button className="btn btn-primary btn-sm" style={{ flexShrink: 0 }} onClick={() => approve(u)}>승인</button>
         </div>
       ))}
     </div>

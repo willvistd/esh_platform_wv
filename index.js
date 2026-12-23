@@ -230,19 +230,24 @@ app.use('/api', async (req, res, next) => {
   const sess = verifySession(getCookie(req, 'wv_sess'));
   if (!sess) return res.status(401).json({ error: '로그인이 필요합니다.' });
   // 동시접속 차단(1계정 1세션): 쿠키의 sid가 서버에 저장된 현재 세션과 다르면
-  //   = 다른 곳에서 로그인해 밀려난 세션 → 차단. (sid 없는 옛 쿠키는 재로그인 전까지 허용)
+  //   = 다른 곳에서 로그인해 밀려난 세션 → 차단.
+  // 계정이 삭제·비활성·휴면·대기 상태이거나 이미 로그아웃한 쿠키도 차단한다.
+  //   (예전에는 로그인할 때만 상태를 봐서, 지운 계정이 이미 로그인한 기기에서는 최대 7일 더 쓸 수 있었다)
   //   역할(role)은 쿠키에 적힌 값 대신 DB의 현재 값을 씀(관리자가 역할을 바꾸면 다시 로그인하지 않아도 바로 반영).
   try {
-    const r = await pool.query('SELECT "sessionToken", role FROM users WHERE id=$1', [sess.uid]);
+    const r = await pool.query('SELECT "sessionToken", role, status FROM users WHERE id=$1', [sess.uid]);
     const row = r.rows[0];
-    if (sess.sid) {
-      const cur = row && row.sessionToken;
-      if (cur && cur !== sess.sid) {
-        res.set('X-Session-Superseded', '1');
-        return res.status(401).json({ error: '다른 기기/브라우저에서 로그인되어 로그아웃되었습니다.', superseded: true });
-      }
+    // 상태 기준은 로그인(/api/login)과 같다.
+    if (!row || ['pending', 'inactive', 'dormant'].includes(row.status)) {
+      return res.status(401).json({ error: '사용할 수 없는 계정입니다. 관리자에게 문의하세요.' });
     }
-    if (row && row.role) sess.role = row.role;
+    const cur = row.sessionToken;
+    if (!cur || !sess.sid) return res.status(401).json({ error: '로그인이 필요합니다.' });   // 로그아웃한 쿠키
+    if (cur !== sess.sid) {
+      res.set('X-Session-Superseded', '1');
+      return res.status(401).json({ error: '다른 기기/브라우저에서 로그인되어 로그아웃되었습니다.', superseded: true });
+    }
+    if (row.role) sess.role = row.role;
   } catch (e) { /* 조회 실패 시 통과(가용성 우선) */ }
   req.session = sess;
   next();
@@ -3261,14 +3266,15 @@ app.post('/api/users/:id/handover', async (req, res) => {
 // ── 회원가입: 신청 (status='pending'으로 저장, 관리자 승인 대기) ──
 app.post('/api/register', async (req, res) => {
   try {
-    const { name, email, password, dept, phone, hqId, position, siteIds } = req.body;
-    // 가입 신청으로는 시스템 관리자 역할을 요청할 수 없음(승인 후 관리자가 지정)
-    const role = req.body.role === 'admin' ? 'staff' : req.body.role;
+    const { name, password, dept, hqId, position } = req.body;
+    const email = String(req.body.email || '').trim();
+    // 가입 신청은 항상 '팀원'으로만 받는다. 권한과 담당 사업장은 승인한 뒤 관리자가 정한다.
+    //   (주소로 직접 신청하면 높은 권한을 요청할 수 있었고, 승인 화면에는 그 권한이 보이지 않았다)
     if (!name || !email || !password) {
       return res.status(400).json({ error: '이름/아이디/비밀번호는 필수 입력입니다.' });
     }
     // 아이디 중복 체크
-    const dup = await pool.query('SELECT id FROM users WHERE email=$1', [email]);
+    const dup = await pool.query('SELECT id FROM users WHERE LOWER(TRIM(email))=LOWER($1)', [email]);
     if (dup.rowCount > 0) {
       return res.status(409).json({ error: '이미 사용 중인 아이디입니다.' });
     }
@@ -3277,8 +3283,8 @@ app.post('/api/register', async (req, res) => {
       `INSERT INTO users (name, email, password, dept, role, status, phone, "hqId", "siteIds", position, "joinedAt", "requestedAt", "pwChangedAt")
        VALUES ($1,$2,$3,$4,$5,'pending',$6,$7,$8,$9,$10,$11,$12) RETURNING id, name, email, dept, status`,
       [
-        name, email, hashPw(password), dept||'', role||'staff',
-        '', hqId||null, siteIds||'', position||'',
+        name, email, hashPw(password), dept||'', 'staff',
+        '', hqId||null, '', position||'',
         nowIso, nowIso, nowIso
       ]
     );
@@ -3504,7 +3510,8 @@ const finalizeLogin = async (req, res, u) => {
     if (seen.size > 0 && clientIp && !seen.has(ipPrefix(clientIp))) anomaly = true;
   } catch (e) {}
   const sid = crypto.randomBytes(16).toString('hex');
-  try { await pool.query('UPDATE users SET "lastLoginAt"=$1, "lastLoginIp"=$2, "sessionToken"=$3 WHERE id=$4', [nowIso, clientIp, sid, u.id]); } catch (e) {}
+  // 세션 값이 저장되지 않으면 바로 다음 요청에서 막히므로, 실패를 삼키지 않고 로그인 실패로 알린다.
+  await pool.query('UPDATE users SET "lastLoginAt"=$1, "lastLoginIp"=$2, "sessionToken"=$3 WHERE id=$4', [nowIso, clientIp, sid, u.id]);
   try { await pool.query('INSERT INTO login_log ("userId", name, email, ip, "userAgent", anomaly, at) VALUES ($1,$2,$3,$4,$5,$6,$7)', [u.id, u.name || '', u.email || '', clientIp, userAgent, anomaly, nowIso]); } catch (e) {}
   // 이상 로그인이면 관리자에게 즉시 메일 알림(서버리스에서 응답 후 함수가 멈춰 누락되지 않도록 응답 전에 await)
   if (anomaly) { try { await sendAnomalyAlert(u, clientIp, userAgent, nowIso); } catch (e) {} }
@@ -3597,7 +3604,7 @@ app.post('/api/login', async (req, res) => {
         return res.json({ success: false, message: '인증코드 발송에 실패했습니다. 잠시 후 다시 시도하거나 관리자에게 문의하세요.' });
       }
     }
-    return finalizeLogin(req, res, u);
+    return await finalizeLogin(req, res, u);
   } catch (e) {
     console.error('POST /api/login 오류:', e);
     res.status(500).json({ success: false, message: '로그인 처리 중 오류가 발생했습니다.' });
@@ -3631,7 +3638,7 @@ app.post('/api/login/verify-otp', async (req, res) => {
       secure: (req.headers['x-forwarded-proto'] === 'https') || req.secure,
       maxAge: DEVICE_TTL_MS, path: '/',
     });
-    return finalizeLogin(req, res, u);
+    return await finalizeLogin(req, res, u);
   } catch (e) {
     console.error('POST /api/login/verify-otp 오류:', e);
     res.status(500).json({ success: false, message: '인증 처리 중 오류가 발생했습니다.' });
@@ -6640,10 +6647,12 @@ async function riskReadScope(req) {
   const names = new Set();
   const ids = new Set();
   for (const r of rows) {
-    if (r.사업장명) names.add(nmKey(r.사업장명));
+    if (r.name) names.add(nmKey(r.name));   // sites 표의 사업장명 칸 이름은 name
     if (r.id != null) ids.add(String(r.id));
   }
-  return { names, ids };
+  // 실제로 있는 사업장 번호 전체: siteId 가 이 안에 있으면 이름이 아니라 번호로만 판정한다
+  const allIds = new Set((await pool.query('SELECT id FROM sites')).rows.map(r => String(r.id)));
+  return { names, ids, allIds };
 }
 // 평가 한 건이 이 계정에 보여도 되는가
 const riskEvalVisible = (e, scope) => {
@@ -6651,6 +6660,8 @@ const riskEvalVisible = (e, scope) => {
   if (!e) return false;
   if (e.isTemplate) return true;                       // 표준(최초) 평가는 모두 열람
   if (e.siteId && scope.ids.has(String(e.siteId))) return true;
+  // 다른 사업장으로 연결된 평가는 이름이 같아도 열지 않는다. 이름 비교는 siteId 가 비었거나 없어진 사업장일 때만.
+  if (e.siteId && scope.allIds.has(String(e.siteId))) return false;
   const n = nmKey(e.사업장명);
   if (n && scope.names.has(n)) return true;
   if (!n && !e.siteId) return true;                    // 사업장이 비어 있는 옛 자료는 가리지 않음(화면 권한에 맡김)
@@ -6696,11 +6707,25 @@ async function riskKeyAllowed(owner, key, scope, write) {
     if (!n2) return true;
     try {
       const hit = await pool.query(
-        `SELECT 1 FROM sites WHERE REPLACE(LOWER("사업장명"), ' ', '') = $1 LIMIT 1`, [n2]);
+        `SELECT 1 FROM sites WHERE LOWER(REGEXP_REPLACE(name, '\\s', '', 'g')) = $1 LIMIT 1`, [n2]);
       if (hit.rowCount === 0) return true;     // 등록되지 않은 이름 = 본인이 자유 입력으로 만든 평가
-    } catch (e) { return true; }               // 조회 실패 시 막지 않음(작성이 멈추는 것을 피함)
+    } catch (e) { console.error('위험성평가 사업장명 확인 실패:', e.message); }   // 아래 범위 검사로 판정(예전에는 오류가 나면 누구나 저장됐다)
   }
   return riskEvalVisible(found, scope);
+}
+// 지워진 평가 ID 모음 = 지운 시각이 되살린 시각보다 나중인 것 (화면 getDeletedEvals 와 같은 규칙)
+async function riskDeletedIds(owner) {
+  const r = await pool.query("SELECT k, v FROM risk_store WHERE owner=$1 AND k IN ('wv_risk_deletedEvals','wv_risk_undeletedEvals')", [owner]);
+  const toMap = (k) => {
+    try {
+      const o = JSON.parse((r.rows.find(x => x.k === k) || {}).v);
+      if (Array.isArray(o)) return Object.fromEntries(o.filter(Boolean).map(id => [String(id), '1970-01-01T00:00:00.000Z']));   // 옛 배열 형태
+      return o && typeof o === 'object' ? o : {};
+    } catch (e) { return {}; }
+  };
+  const ms = (v) => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isNaN(t) ? -Infinity : t; };
+  const del = toMap('wv_risk_deletedEvals'), und = toMap('wv_risk_undeletedEvals');
+  return new Set(Object.keys(del).filter(id => ms(del[id]) > ms(und[id])));
 }
 // 전체 목록 응답을 범위에 맞게 거른다
 function riskFilterItems(items, scope) {
@@ -6758,24 +6783,28 @@ app.put('/api/risk-store', async (req, res) => {
     if (!(await riskKeyAllowed(owner, key, putScope, true))) {
       return res.status(403).json({ error: '담당하지 않는 사업장의 위험성평가는 저장할 수 없습니다.' });
     }
-    // ⚠ 읽기를 좁히면, 브라우저는 '좁혀진 목록'을 받아 그대로 다시 올린다.
-    //   그러면 그 계정에 안 보이던 **다른 팀 평가가 목록에서 통째로 지워진다.**
-    //   그래서 목록을 저장할 때는, 안 보이는 평가를 서버에 있던 것으로 되살려 합친다.
-    if (key === 'wv_risk_evalList' && value != null) {
-      const scope = putScope;
-      if (scope) {
-        try {
-          const cur = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, key]);
-          const old = cur.rows[0] ? JSON.parse(cur.rows[0].v) : [];
-          const sent = JSON.parse(value);
-          if (Array.isArray(old) && Array.isArray(sent)) {
-            const sentIds = new Set(sent.map(e => e && e.evalId).filter(Boolean));
-            // 이 계정에 안 보이는 평가는 보낸 목록에 없어도 그대로 유지
-            const hidden = old.filter(e => e && e.evalId && !sentIds.has(e.evalId) && !riskEvalVisible(e, scope));
-            if (hidden.length) value = JSON.stringify([...sent, ...hidden]);
-          }
-        } catch (e) { /* 읽기 실패 시 보낸 값 그대로 저장 */ }
-      }
+    // ⚠ 목록은 보낸 그대로 덮어쓰지 않고 서버에 있던 목록과 합친다.
+    //   읽기를 좁혔기 때문에 브라우저는 '좁혀진 목록'을 올리고, 예전 창은 '옛 목록'을 올린다.
+    //   그대로 저장하면 그 창이 몰랐던 평가가 통째로 지워진다(관리자 계정도 마찬가지).
+    //   합치는 중 오류가 나면 저장하지 않고 500 으로 알린다(예전에는 보낸 값 그대로 덮어썼다).
+    if (key === 'wv_risk_evalList') {
+      let sent = null;
+      try { sent = JSON.parse(value); } catch (e) {}
+      if (!Array.isArray(sent)) return res.status(400).json({ error: '평가 목록 형식이 올바르지 않습니다.' });
+      const cur = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, key]);
+      let old = [];
+      try { const o = JSON.parse(cur.rows[0].v); if (Array.isArray(o)) old = o; } catch (e) {}
+      const deleted = await riskDeletedIds(owner);
+      const oldById = new Map(old.filter(e => e && e.evalId).map(e => [e.evalId, e]));
+      const sentIds = new Set(sent.map(e => e && e.evalId).filter(Boolean));
+      // (1) 범위 밖 평가는 보낸 내용으로 바꾸지 않고 서버 원본을 쓴다
+      const mine = sent.map(e => {
+        const o = e && oldById.get(e.evalId);
+        return o && !riskEvalVisible(o, putScope) ? o : e;
+      });
+      // (2) 보낸 목록에 없는 평가는, 내 범위이면서 삭제 기록이 있는 것만 뺀다(화면은 삭제 기록을 먼저 남긴다)
+      const keep = old.filter(e => e && e.evalId && !sentIds.has(e.evalId) && !(deleted.has(e.evalId) && riskEvalVisible(e, putScope)));
+      value = JSON.stringify([...mine, ...keep]);
     }
     await pool.query(
       `INSERT INTO risk_store (owner, k, v, "updatedAt") VALUES ($1,$2,$3,NOW()::TEXT)
@@ -6795,6 +6824,7 @@ app.delete('/api/risk-store', async (req, res) => {
     const b = req.body || {};
     const owner = String(b.owner || req.query.owner || ''), key = String(b.key || req.query.key || '');
     if (!owner || !key) return res.status(400).json({ error: 'owner/key 필요' });
+    if (owner === 'org_shared_v1' && key === 'wv_risk_evalList') return res.status(400).json({ error: '평가 목록은 통째로 지울 수 없습니다.' });
     // 자기 범위 밖 평가의 자료는 지울 수 없다(목록·삭제기록 같은 공통 키, 지우는 중인 평가는 허용).
     const scope = await riskReadScope(req);
     if (!(await riskKeyAllowed(owner, key, scope))) {
