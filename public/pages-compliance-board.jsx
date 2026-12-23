@@ -21,7 +21,7 @@ const CbBar = ({ g }) => {
 // 본부·팀 카드: 항목마다 '완료한 사업장 수 / 대상 사업장 수'
 const CbGroupCard = ({ g, items }) => (
   <div className="cb-card">
-    <div className="cb-hd"><span className="cb-nm">{g.name}</span><span className="cb-sub">사업장 {g.siteCount}곳</span></div>
+    <div className="cb-hd"><span className="cb-nm">{g.name}</span><span className="cb-sub">{g.solo ? "회사 전체" : `사업장 ${g.siteCount}곳`}</span></div>
     <CbBar g={g} />
     <ul className="cb-items">
       {items.map(it => { const v = g.items[it.key]; return (

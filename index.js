@@ -2991,8 +2991,52 @@ async function initDB() {
     }
   } catch (e) { console.error('외국인 기초안전보건교육 하위메뉴 설정 실패:', e); }
 
+  // ── 윌비모터스·동부캐리어 = 회사 전체가 한 사업장(소유자 확정 2026-12-23) ── 소속 사업장이 하나도 없을 때만 회사 이름으로 1곳 등록(1회)
+  try {
+    const KEY = 'solo_company_sites_v2';
+    if ((await pool.query('SELECT 1 FROM app_settings WHERE key=$1', [KEY])).rowCount === 0) {
+      const c = await pool.connect();
+      try {
+        await c.query('BEGIN');
+        await c.query('SELECT pg_advisory_xact_lock(20261224)');
+        if ((await c.query('SELECT 1 FROM app_settings WHERE key=$1', [KEY])).rowCount === 0) {
+          const out = [];
+          for (const h of (await c.query('SELECT id, name FROM hq ORDER BY id')).rows.filter(x => isSoloCompany(x.name))) {
+            const name = noSpace(h.name);
+            const has = (await c.query(`SELECT 1 FROM sites WHERE "hqId"=$1 OR REPLACE(name,' ','')=$2 LIMIT 1`, [h.id, name])).rowCount;
+            if (has) { out.push(name + ':있음'); continue; }
+            await c.query(`INSERT INTO sites (name, region, client, manager, phone, status, "hqId", address, "orgType", "affiliateName")
+              VALUES ($1,'','','','','active',$2,'','계열사',$1)`, [name, h.id]);
+            out.push(name + ':등록');
+          }
+          out.push('계정연결:' + await linkSoloAccounts(c));
+          await c.query('INSERT INTO app_settings (key, value) VALUES ($1,$2)', [KEY, JSON.stringify(out)]);
+          console.log('[DB] 회사 전체가 한 사업장인 계열사:', out.join(', ') || '본부 없음');
+        }
+        await c.query('COMMIT');
+      } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
+    }
+  } catch (e) { console.error('계열사 사업장 등록 실패:', e); }
+
   console.log('DB 초기화 완료!');
 }
+// 여러 현장을 맡는 아웃소싱 회사가 아니라 회사 전체가 한 사업장인 계열사
+const isSoloCompany = (name) => ['윌비모터스', '동부캐리어'].includes(noSpace(name));
+// 그 회사의 사업 담당자·팀원·현장 계정은 담당 사업장이 비어 있으면 자기 회사 사업장으로 채운다(소유자 확정: 회사 본사 담당자들이 직접 한다)
+//   마이그레이션과 계정 만들기·수정·승인 뒤에 함께 쓴다. 이미 지정된 계정과 승인 전·비활성 계정은 건드리지 않는다
+async function linkSoloAccounts(db = pool) {
+  let n = 0;
+  const rows = (await db.query('SELECT s.id, s.name, s."hqId", h.name AS hq FROM sites s JOIN hq h ON h.id=s."hqId" ORDER BY s.id')).rows
+    .filter(r => isSoloCompany(r.hq) && noSpace(r.name) === noSpace(r.hq));
+  for (const s of rows) {
+    n += (await db.query(`UPDATE users SET "siteIds"=$1 WHERE "hqId"=$2 AND COALESCE(TRIM("siteIds"),'')='' AND COALESCE(status,'active')='active'
+      AND role IN ('biz_manager','staff','site_manager','site_staff')
+      AND NOT (role='staff' AND REGEXP_REPLACE(COALESCE(dept,'')||COALESCE(team,''),'\\s','','g') ~ $3)`,   // 인사·회계 등 전 사업장을 보는 팀원은 그대로
+      [String(s.id), s.hqId, SUPPORT_SITE_DEPT_RE.source])).rowCount;
+  }
+  return n;
+}
+const linkSoloSafe = () => linkSoloAccounts().catch(e => console.error('계열사 계정 연결:', e.message));
 
 // ── Users ──
 // ── 계정 변경 권한(서버에서 재확인) ──
@@ -3145,6 +3189,7 @@ app.post('/api/users/bulk', async (req, res) => {
       created++;
     }
     if (created) { try { await saveInitialPwHash(hash); } catch (e) { console.warn('초기 비밀번호 보관 실패:', e.message); } }   // 되돌리기 버튼이 같은 값을 쓰도록
+    await linkSoloSafe();
     res.json({ created, skipped });
   } catch (e) { console.error('POST /api/users/bulk 오류:', e); res.status(500).json({ error: e.message }); }
 });
@@ -3172,6 +3217,7 @@ app.post('/api/users', async (req, res) => {
        team]
     );
     const { password: _pw, sessionToken: _t, ...safeUser } = result.rows[0];
+    await linkSoloSafe();
     res.json({ user: safeUser });
   } catch (e) {
     console.error('POST /api/users 오류:', e);
@@ -3221,6 +3267,7 @@ app.put('/api/users/:id', async (req, res) => {
          extraHqIdsSent]
       );
       const { password: _p, sessionToken: _t, ...safe } = result.rows[0];
+      await linkSoloSafe();
       res.json({ user: safe });
     } else {
       // 비밀번호는 그대로 두고 '다시 설정' 표시만 켤 수도 있음
@@ -3235,6 +3282,7 @@ app.put('/api/users/:id', async (req, res) => {
          extraHqIdsSent]
       );
       const { password: _p, sessionToken: _t, ...safe } = result.rows[0];
+      await linkSoloSafe();
       res.json({ user: safe });
     }
   } catch (e) {
@@ -3434,6 +3482,7 @@ app.post('/api/users/:id/approve', async (req, res) => {
       [req.params.id]
     );
     if (result.rowCount === 0) return res.status(404).json({ error: '대기 중인 가입 신청을 찾을 수 없습니다.' });
+    await linkSoloSafe();
     res.json({ success: true, user: result.rows[0] });
   } catch (e) {
     console.error('POST /api/users/:id/approve 오류:', e);
@@ -4295,6 +4344,9 @@ app.get('/api/compliance-board', async (req, res) => {
       mode = 'hq';
       const wv = new Set(hqs.filter(h => /^윌앤비전/.test(String(h.name || '').trim())).map(h => String(h.id)));
       sites = wvOnly ? allSites.filter(s => wv.has(String(s.hqId))) : allSites;
+      // 본부별 현황에는 위드윌을 넣지 않는다(소유자 요청). 제출현황 표(pages-admin accessibleSites)도 같은 기준
+      const hide = new Set(hqs.filter(h => noSpace(h.name) === '위드윌').map(h => String(h.id)));
+      sites = sites.filter(s => !hide.has(String(s.hqId)));
     } else {
       const ids = new Set((await visibleSitesFor(req)).rows.map(r => String(r.id)));
       sites = allSites.filter(s => ids.has(String(s.id)));
@@ -4329,6 +4381,7 @@ app.get('/api/compliance-board', async (req, res) => {
     const names = (v) => String(v || '').split(/[,·\/]/).map(x => x.trim()).filter(Boolean);
 
     const groups = new Map();
+    const solo = (s) => hqs.find(h => String(h.id) === String(s.hqId) && isSoloCompany(h.name));   // 팀·담당자가 없어도 회사 이름으로 묶는다
     const add = (key, name, s, last) => { if (!groups.has(key)) groups.set(key, { key, name, last: !!last, list: [] }); groups.get(key).list.push(s); };
     if (mode === 'hq') {
       hqs.forEach(h => sites.filter(s => String(s.hqId) === String(h.id)).forEach(s => add('h' + h.id, h.name, s)));
@@ -4338,17 +4391,18 @@ app.get('/api/compliance-board', async (req, res) => {
       const { bySite } = await siteTeams(sites);
       sites.forEach(s => {
         const t = bySite.get(String(s.id));
+        if (!t && solo(s)) return add('h' + s.hqId, solo(s).name, s);
         if (!t) return add('none', '팀 확인 안 됨', s, true);
         add(t.key, teamLabel((hqs.find(x => String(x.id) === String(t.hq)) || {}).name, t.name), s);
       });
     } else if (mode === 'person') {
-      sites.forEach(s => { const n = names(s.manager)[0]; add(n ? 'p' + noSpace(n) : 'none', n || '담당자 미지정', s, !n); });
+      sites.forEach(s => { const n = names(s.manager)[0]; if (!n && solo(s)) return add('h' + s.hqId, solo(s).name, s); add(n ? 'p' + noSpace(n) : 'none', n || '담당자 미지정', s, !n); });
     }
     const list = [...groups.values()];
     if (mode !== 'hq') list.sort((a, b) => a.last - b.last || a.name.localeCompare(b.name, 'ko', { numeric: true }));
     res.json({
       mode, year, q, teamName: mode === 'person' ? teamLabel((hqs.find(h => String(h.id) === String(me.hqId)) || {}).name, teamOfUser(me)) : undefined, items: BOARD_ITEMS.map(([key, label]) => ({ key, label })), total: summarize(sites),
-      groups: list.map(g => ({ key: g.key, name: g.name, unknown: g.last, ...summarize(g.list), ...(mode === 'person' ? { sites: g.list.map(siteRow) } : {}) })),
+      groups: list.map(g => ({ key: g.key, name: g.name, unknown: g.last, solo: isSoloCompany(g.name) && g.list.length === 1, ...summarize(g.list), ...(mode === 'person' ? { sites: g.list.map(siteRow) } : {}) })),
       sites: mode === 'site' ? sites.map(siteRow) : undefined,
     });
   } catch (e) {
@@ -4852,7 +4906,7 @@ app.get('/api/sites', async (req, res) => {
     result = { rows: rows.map(s => {
       const t = bySite.get(String(s.id));
       const own = !!mine && sameHq(me.hqId, s.hqId) && (personal || !!(t && sameTeam(t.name, mine)));   // 개인 계정은 자기 담당이므로 자기 팀 이름으로
-      return { ...s, teamName: own ? teamLabel(hqName(me.hqId), mine) : teamLabel(hqName(s.hqId), t && t.name), teamMine: own, teamUnknown: !own && !t };
+      return { ...s, teamName: own ? teamLabel(hqName(me.hqId), mine) : teamLabel(hqName(s.hqId), t && t.name), teamMine: own, teamUnknown: !own && !t && !isSoloCompany(hqName(s.hqId)) };
     }) };
   } catch (e) { console.error('사업장 팀 이름:', e.message); }
   // 최근(2024~) 급여기초 가져오기의 '실제 신규 등록 수'(마이그레이션 실행 시 기록된 값)

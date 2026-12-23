@@ -33,9 +33,9 @@ const Dashboard = ({ role, currentUser, onNav, categories }) => {
   const quickActions = [
     menus.includes("manage-sites") && { label: "내 사업장 정보", icon: "building", color: "#8b5cf6", to: { name: "manage-sites" } },
     menus.includes("submissions") && { label: "이행사항 제출", icon: "upload", color: "#10b981", to: { name: "submissions" } },
+    noticeCat && { label: "공지사항", icon: "bell", color: "#ef4444", to: { name: "category", id: noticeCat.id } },
     menus.includes("cat:risk-assessment") && { label: "위험성평가 작성", icon: "alert", color: "#3b82f6", to: { name: "risk-assessment" } },
     { label: "안전보건교육", icon: "graduation", color: "#f59e0b", to: { name: "education-log" } },
-    noticeCat && { label: "공지사항", icon: "bell", color: "#ef4444", to: { name: "category", id: noticeCat.id } },
     { label: "중대재해처벌법", icon: "shield", color: "#0ea5e9", to: { name: "serious-disaster" } },
   ].filter(Boolean);
 
@@ -121,12 +121,6 @@ const Dashboard = ({ role, currentUser, onNav, categories }) => {
         .cat-card-desc { color: var(--fg-3); font-size: 11.5px; line-height: 1.4; }
 
         /* ── 섹션 헤더 ── */
-        .section-hd {
-          display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
-          margin: 32px 0 14px;
-        }
-        .section-hd h2 { font-size: 18px; font-weight: 700; letter-spacing: -0.012em; margin: 0; }
-        .section-hd-sub { color: var(--fg-3); font-size: 12.5px; margin-top: 3px; }
 
         /* ── 활동 ── */
         .activity-card { padding: 4px 0; }

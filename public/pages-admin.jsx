@@ -33,13 +33,12 @@ const quarterToHalf = (p) => { const m = String(p || "").match(/(\d{4})년\s*(\d
 // key: `${siteId}__${itemKey}` → status: "submitted" | "in-progress" | "missing"
 const COMPLIANCE_MOCK = {};
 
+const isWithwill = (h) => String((h && h.name) || "").replace(/\s/g, "") === "위드윌";
+
 // ─── 이행사항 제출 현황 (리디자인)
 const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
   const D = window.WV_DATA;
   const can = D.can[role] || D.can["staff"];
-  const [status, setStatus] = React.useState("all");
-  // 홈에서 사업장을 눌러 들어오면 그 사업장으로 바로 걸러서 보여줌
-  const [search, setSearch] = React.useState(focusSite || "");
   const [period, setPeriod] = React.useState(quarterNow());
   const boardFirst = ["exec", "ceo", "viewer"].includes(role);
   const [showSites, setShowSites] = React.useState(!!focusSite);
@@ -101,18 +100,19 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
   // ⚡ 권한 필터링 — 본인 본부의 사업장/본부만 보이도록
   //   운영 중인 곳만 센다(위 현황판과 같은 기준). 사업 담당자는 '담당자' 칸에 이름이 적힌 곳도 자기 사업장이다
   const accessibleSites = React.useMemo(() => {
-    const live = sites.filter(s => !["inactive", "종료", "비활성"].includes(s.status));
+    // 위드윌은 전사로 볼 때 넣지 않는다(소유자 요청, 위 현황판과 같은 기준). 위드윌 담당자 본인에게는 보인다
+    const scope = window.WV_siteScope(currentUser), hide = scope === "all" ? hqs.filter(isWithwill).map(h => String(h.id)) : [];
+    const live = sites.filter(s => !["inactive", "종료", "비활성"].includes(s.status) && !hide.includes(String(s.hqId)));
     const P = window.WV_PERMS; if (!P) return live;
-    return (window.WV_siteScope(currentUser) === "assigned" ? P.filterSitesByAssignment(live, currentUser, hqs) : P.filterSitesForUser(live, currentUser, hqs)) || live;
+    return (scope === "assigned" ? P.filterSitesByAssignment(live, currentUser, hqs) : P.filterSitesForUser(live, currentUser, hqs)) || live;
   }, [sites, currentUser, hqs]);
   const accessibleHQs = React.useMemo(
-    () => window.WV_PERMS?.filterHQsForUser(hqs, currentUser) || hqs,
+    () => (window.WV_PERMS?.filterHQsForUser(hqs, currentUser) || hqs).filter(h => window.WV_siteScope(currentUser) !== "all" || !isWithwill(h)),
     [hqs, currentUser]
   );
   const isCrossHQ = window.WV_PERMS?.isCrossHQ(currentUser);
 
   // mock data 안전 fallback
-  const allSubs = D.submissions || [];
   const allPosts = D.posts || [];
 
   // 새 제출 / 수정 처리 — 백엔드 저장
@@ -216,32 +216,6 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
     days: p.dueAt ? Math.round((new Date(p.dueAt) - D.today) / 86400000) : null,
   })).sort((a, b) => (a.days == null ? 999 : a.days) - (b.days == null ? 999 : b.days));
 
-  // 카운트
-  const counts = {
-    all: allSubs.length,
-    pending: allSubs.filter(s => s.status === "pending").length,
-    approved: allSubs.filter(s => s.status === "approved").length,
-    rejected: allSubs.filter(s => s.status === "rejected").length,
-  };
-
-  // 평균 진행률
-  const avgRate = postSubmissions.length > 0
-    ? Math.round(postSubmissions.reduce((sum, p) => sum + p.rate, 0) / postSubmissions.length * 100)
-    : 0;
-
-  // 필터 적용
-  let subs = allSubs;
-  if (status !== "all") subs = subs.filter(s => s.status === status);
-  if (search) {
-    const q = search.toLowerCase();
-    subs = subs.filter(s =>
-      (s.submitter || "").toLowerCase().includes(q) ||
-      (s.dept || "").toLowerCase().includes(q) ||
-      (s.postTitle || "").toLowerCase().includes(q) ||
-      (s.file || "").toLowerCase().includes(q)
-    );
-  }
-
   // 이행사항 제출현황 엑셀 내려받기 — 지금 보고 있는 분기의 사업장 × 이행항목 표를 그대로 받는다
   const exportMatrix = () => {
     // 화면에 보이는 것과 똑같이 거른다: 분기 · 본부 · 사업장 검색 · 미제출 있는 곳만
@@ -277,9 +251,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
         <div>
           <h1 className="content-title">{can.approve ? "이행사항 제출 현황" : "이행사항 제출"}</h1>
           <div className="content-sub">
-            {period} · {can.approve
-              ? "자료를 업로드하고 사업장별 이행 현황을 확인합니다."
-              : "이행 자료를 업로드하고 본인 제출 내역을 확인합니다."}
+            {period} · 위험성평가, 교육일지, 훈련 보고서를 저장하면 이행 현황에 자동으로 반영됩니다.
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -297,57 +269,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
         </div>
       </div>
 
-      {/* ── KPI 카드 5장 ── */}
       <ComplianceBoard onNav={onNav} currentUser={currentUser} period={quarterParts(period)} from="submissions" />
-
-      <div className="subs-kpi">
-        <div className="subs-kpi-card">
-          <div className="subs-kpi-ico" style={{ background: "color-mix(in oklab, var(--primary) 14%, transparent)", color: "var(--primary)" }}>
-            <Icon name="inbox" size={20} />
-          </div>
-          <div>
-            <div className="subs-kpi-label">전체 제출</div>
-            <div className="subs-kpi-value">{counts.all}<span className="subs-kpi-unit">건</span></div>
-          </div>
-        </div>
-        <div className="subs-kpi-card">
-          <div className="subs-kpi-ico" style={{ background: "color-mix(in oklab, var(--warning) 14%, transparent)", color: "var(--warning)" }}>
-            <Icon name="clock" size={20} />
-          </div>
-          <div>
-            <div className="subs-kpi-label">검토 대기</div>
-            <div className="subs-kpi-value">{counts.pending}<span className="subs-kpi-unit">건</span></div>
-          </div>
-        </div>
-        <div className="subs-kpi-card">
-          <div className="subs-kpi-ico" style={{ background: "color-mix(in oklab, var(--success) 14%, transparent)", color: "var(--success)" }}>
-            <Icon name="check-circle" size={20} />
-          </div>
-          <div>
-            <div className="subs-kpi-label">승인</div>
-            <div className="subs-kpi-value">{counts.approved}<span className="subs-kpi-unit">건</span></div>
-          </div>
-        </div>
-        <div className="subs-kpi-card">
-          <div className="subs-kpi-ico" style={{ background: "color-mix(in oklab, var(--danger) 14%, transparent)", color: "var(--danger)" }}>
-            <Icon name="x-circle" size={20} />
-          </div>
-          <div>
-            <div className="subs-kpi-label">반려</div>
-            <div className="subs-kpi-value">{counts.rejected}<span className="subs-kpi-unit">건</span></div>
-          </div>
-        </div>
-        <div className="subs-kpi-card subs-kpi-card-wide">
-          <div className="subs-kpi-ico" style={{ background: "color-mix(in oklab, var(--primary) 14%, transparent)", color: "var(--primary)" }}>
-            <Icon name="chart" size={20} />
-          </div>
-          <div style={{ flex: 1 }}>
-            <div className="subs-kpi-label">자료별 평균 제출률</div>
-            <div className="subs-kpi-value">{avgRate}<span className="subs-kpi-unit">%</span></div>
-            <div className="subs-kpi-bar"><div style={{ width: `${avgRate}%`, background: avgRate >= 80 ? "var(--success)" : avgRate >= 50 ? "var(--primary)" : "var(--warning)" }} /></div>
-          </div>
-        </div>
-      </div>
 
       {/* ── 사업장 × 이행항목 매트릭스 ── 본부장(임원·대표자)과 열람 전용은 팀별 현황판이 기본, 표는 눌러야 열림(소유자 요청) */}
       {boardFirst && <div style={{ margin: "0 0 20px" }}><button className="btn btn-secondary btn-sm" aria-expanded={showSites} onClick={() => setShowSites(v => !v)}>{showSites ? "사업장별 표 접기" : "사업장별 표 보기"}</button></div>}
@@ -426,114 +348,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
         </div>
       )}
 
-      {/* ── 개별 제출 내역 ── */}
-      <SectionHd
-        title="개별 제출 내역"
-        sub={`총 ${counts.all}건 중 ${subs.length}건 표시`}
-        action={
-          <div className="filter-group">
-            {[
-              { id: "all", label: "전체", c: counts.all },
-              { id: "pending", label: "검토중", c: counts.pending, tone: "warning" },
-              { id: "approved", label: "승인", c: counts.approved, tone: "success" },
-              { id: "rejected", label: "반려", c: counts.rejected, tone: "danger" },
-            ].map(f => (
-              <button key={f.id}
-                className={"subs-pill" + (status === f.id ? " active" : "")}
-                data-tone={f.tone}
-                onClick={() => setStatus(f.id)}>
-                {f.label} <span className="subs-pill-c">{f.c}</span>
-              </button>
-            ))}
-          </div>
-        }
-      />
-
-      {/* 검색 */}
-      <div style={{ marginBottom: 12 }}>
-        <div className="subs-search">
-          <Icon name="search" size={14} />
-          <input type="text" placeholder="제출자, 부서, 자료명, 파일명 검색..."
-            value={search} onChange={e => setSearch(e.target.value)} />
-          {search && (
-            <button className="subs-search-clear" onClick={() => setSearch("")}>
-              <Icon name="x" size={13} />
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="card" style={{ padding: 0, overflow: "hidden" }}>
-        <div className="sub-list-hd">
-          <div>제출자</div>
-          <div>자료</div>
-          <div>파일</div>
-          <div>제출일</div>
-          <div>상태</div>
-        </div>
-        {subs.length === 0 ? (
-          <div className="subs-empty" style={{ borderTop: "1px solid var(--line-2)" }}>
-            <Icon name="search" size={28} /><br />
-            조건에 맞는 제출 내역이 없습니다.
-          </div>
-        ) : (
-          subs.map(s => (
-            <div key={s.id} className="sub-list-row">
-              <div>
-                <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                  <div className="activity-avatar" style={{ flexShrink: 0 }}>{s.submitter[0]}</div>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>{s.submitter}</div>
-                    <div className="meta">{s.dept}</div>
-                  </div>
-                </div>
-              </div>
-              <div style={{ fontSize: 13, fontWeight: 500, color: "var(--fg-1)" }}>{s.postTitle}</div>
-              <div className="subs-file">
-                <span className="subs-file-name"><Icon name="paperclip" size={12} /> {s.file}</span>
-                {s.reason && <div className="subs-reject-reason">⚠ 반려 사유: {s.reason}</div>}
-              </div>
-              <div className="meta" style={{ fontSize: 12 }}>{s.submittedAt}</div>
-              {/* 승인·반려·다운로드 버튼은 서버에 저장되는 기능이 없어 삭제함(눌러도 아무 일이 없으면서
-                  '승인되었습니다'라고만 알려 오해를 부름). 실제 승인 기능이 생기면 '액션' 열과 함께 다시 넣을 것. */}
-              <div><StatusChip status={s.status} /></div>
-            </div>
-          ))
-        )}
-      </div>
-
       <style>{`
-        /* ── KPI 카드 ── */
-        .subs-kpi {
-          display: grid; grid-template-columns: repeat(4, 1fr) 1.4fr;
-          gap: 12px; margin-bottom: 24px;
-        }
-        @media (max-width: 1200px) { .subs-kpi { grid-template-columns: repeat(2, 1fr); } .subs-kpi-card-wide { grid-column: span 2; } }
-        @media (max-width: 600px)  { .subs-kpi { grid-template-columns: 1fr; } .subs-kpi-card-wide { grid-column: span 1; } }
-        .subs-kpi-card {
-          display: flex; align-items: center; gap: 14px;
-          background: var(--bg-elev);
-          border: 1px solid var(--line);
-          border-radius: 14px;
-          padding: 16px 18px;
-          box-shadow: 0 1px 3px rgba(15,23,42,.03);
-          transition: transform .15s, box-shadow .2s;
-        }
-        .subs-kpi-card:hover { transform: translateY(-1px); box-shadow: 0 6px 20px -10px rgba(15,23,42,.10); }
-        .subs-kpi-ico {
-          width: 44px; height: 44px; border-radius: 12px;
-          display: grid; place-items: center;
-          flex-shrink: 0;
-        }
-        .subs-kpi-label { font-size: 12px; color: var(--fg-3); font-weight: 600; margin-bottom: 2px; }
-        .subs-kpi-value { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; color: var(--fg); line-height: 1.15; }
-        .subs-kpi-unit { font-size: 13px; color: var(--fg-3); margin-left: 4px; font-weight: 500; }
-        .subs-kpi-bar {
-          height: 6px; background: var(--bg-sunk); border-radius: 4px;
-          margin-top: 8px; overflow: hidden;
-        }
-        .subs-kpi-bar > div { height: 100%; border-radius: 4px; transition: width .4s ease; }
-
         /* ── 자료별 진행률 카드 그리드 ── */
         .subs-prog-grid {
           display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
@@ -578,95 +393,6 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
         }
         .subs-prog-count b { font-size: 15px; font-weight: 700; color: var(--fg); }
         .subs-prog-pct { font-weight: 700; margin-left: auto; font-size: 13px; }
-
-        /* ── 필터 pill 그룹 ── */
-        .filter-group { display: inline-flex; gap: 6px; flex-wrap: wrap; }
-        .subs-pill {
-          display: inline-flex; align-items: center; gap: 6px;
-          height: 30px; padding: 0 12px;
-          font-size: 12.5px; font-weight: 600;
-          color: var(--fg-3);
-          background: var(--bg-elev);
-          border: 1px solid var(--line); border-radius: 999px;
-          cursor: pointer; transition: all .15s;
-        }
-        .subs-pill:hover { color: var(--fg); border-color: var(--fg-4); }
-        .subs-pill.active { color: var(--primary); background: var(--primary-soft); border-color: var(--primary-soft-2); }
-        .subs-pill.active[data-tone="warning"] { color: var(--warning); background: color-mix(in oklab, var(--warning) 12%, transparent); border-color: color-mix(in oklab, var(--warning) 28%, transparent); }
-        .subs-pill.active[data-tone="success"] { color: var(--success); background: color-mix(in oklab, var(--success) 12%, transparent); border-color: color-mix(in oklab, var(--success) 28%, transparent); }
-        .subs-pill.active[data-tone="danger"]  { color: var(--danger);  background: color-mix(in oklab, var(--danger) 12%, transparent);  border-color: color-mix(in oklab, var(--danger) 28%, transparent); }
-        .subs-pill-c {
-          display: inline-grid; place-items: center;
-          min-width: 18px; height: 18px; padding: 0 5px;
-          background: var(--bg-sunk); color: var(--fg-3);
-          font-size: 11px; font-weight: 700;
-          border-radius: 999px;
-        }
-        .subs-pill.active .subs-pill-c { background: rgba(255,255,255,.7); color: inherit; }
-
-        /* ── 검색 ── */
-        .subs-search {
-          display: flex; align-items: center; gap: 10px;
-          background: var(--bg-elev); border: 1px solid var(--line);
-          border-radius: 10px; padding: 0 14px; height: 40px;
-          color: var(--fg-3); transition: all .15s;
-        }
-        .subs-search:focus-within {
-          border-color: var(--primary);
-          box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 12%, transparent);
-          color: var(--primary);
-        }
-        .subs-search input { flex: 1; background: transparent; border: 0; outline: none; font-size: 13.5px; color: var(--fg); }
-        .subs-search-clear {
-          display: grid; place-items: center;
-          width: 22px; height: 22px; border-radius: 50%;
-          background: var(--bg-sunk); color: var(--fg-3);
-          border: 0; cursor: pointer;
-        }
-        .subs-search-clear:hover { background: var(--danger); color: #fff; }
-
-        /* ── 개별 제출 테이블 ── */
-        .sub-list-hd, .sub-list-row {
-          display: grid;
-          grid-template-columns: 200px 1.2fr 1.4fr 110px 110px;
-          gap: 16px; align-items: center;
-          padding: 14px 18px;
-          font-size: 13px;
-        }
-        @media (max-width: 1100px) {
-          /* 좁은 화면: '파일' 열만 접고 제출자·자료·제출일·상태는 보이게(상태를 볼 방법이 없어지면 안 됨) */
-          .sub-list-hd, .sub-list-row { grid-template-columns: 150px 1fr 100px 100px; }
-          .sub-list-hd > div:nth-child(3), .sub-list-row > div:nth-child(3) { display: none; }
-        }
-        @media (max-width: 620px) {
-          /* 휴대폰: 자료명 아래로 접고 제출자·자료·상태만(열 폭 합이 화면을 넘지 않게) */
-          .sub-list-hd, .sub-list-row { grid-template-columns: 1fr 86px; gap: 10px; padding: 12px 14px; }
-          .sub-list-hd > div:nth-child(1), .sub-list-row > div:nth-child(1),
-          .sub-list-hd > div:nth-child(4), .sub-list-row > div:nth-child(4) { display: none; }
-        }
-        .sub-list-hd {
-          color: var(--fg-4); font-size: 11px; font-weight: 700;
-          text-transform: uppercase; letter-spacing: 0.05em;
-          background: var(--bg-sunk); border-bottom: 1px solid var(--line);
-        }
-        [data-mood="technical"] .sub-list-hd { font-family: var(--font-mono); }
-        .sub-list-row { border-bottom: 1px solid var(--line-2); transition: background .12s; }
-        .sub-list-row:last-child { border-bottom: 0; }
-        .sub-list-row:hover { background: var(--bg-sunk); }
-
-        .subs-file { font-size: 12px; color: var(--fg-3); min-width: 0; }
-        .subs-file-name {
-          display: inline-flex; align-items: center; gap: 5px;
-          padding: 3px 9px; background: var(--bg-sunk); border-radius: 6px;
-          font-family: var(--font-mono, monospace); font-size: 11.5px;
-          color: var(--fg-2); max-width: 100%;
-          overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-        }
-        .subs-reject-reason {
-          color: var(--danger); margin-top: 6px; font-size: 11.5px;
-          padding: 4px 8px; background: color-mix(in oklab, var(--danger) 8%, transparent);
-          border-radius: 6px; font-weight: 500;
-        }
 
         .subs-empty {
           padding: 48px 24px; text-align: center; color: var(--fg-3);
