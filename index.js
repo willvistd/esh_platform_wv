@@ -270,6 +270,14 @@ const isEduAdmin = (req) => isAdminLevel(req) || roleOf(req) === 'edu';   // 안
 const isSiteAgent = (req) => ['site_manager', 'site_staff'].includes(roleOf(req));  // 현장대리인
 // 팀원(지원부서) 중 사업장관리·전 사업장 열람을 받는 부서(화면 data.js WV_SUPPORT_SITE_RE와 같은 기준)
 const SUPPORT_SITE_DEPT_RE = /노무지원|인사|총무|회계/;
+// 채용팀 팀원: 전 사업장 목록을 **보기만** 한다(소유자 요청 2026-12-24). 고치기·서류 네 가지·위험성평가는 계정에 지정된 사업장만
+const VIEW_SITE_DEPT_RE = /노무지원|인사|총무|회계|채용/;
+const isSiteViewOnly = async (req) => {
+  if (roleOf(req) !== 'staff') return null;
+  const u = (await pool.query('SELECT dept, team, "siteIds" FROM users WHERE id=$1', [req.session && req.session.uid])).rows[0] || {};
+  const t = deptTeamText(u);
+  return VIEW_SITE_DEPT_RE.test(t) && !SUPPORT_SITE_DEPT_RE.test(t) ? csvIds(u.siteIds) : null;   // 보기만 하는 사람이면 고칠 수 있는 사업장 번호, 아니면 null
+};
 // 이행현황판에서 '지원부서'로 보는 부서 이름(전 본부의 합친 숫자를 본다). 본인이 새로 적어 넣지 못하게 /self 에서도 쓴다
 const SUPPORT_DEPT_RE = /경영지원|노무|인사|총무|회계|재무|전산|(?<![A-Za-z])IT(?![A-Za-z])|마케팅|교육운영|감사|임원실|기획/i;
 
@@ -3061,6 +3069,8 @@ const canTouchRole = (req, r) => {
 const csvIds = (v) => String(v || '').split(',').map(s => s.trim()).filter(Boolean);
 // 이 계정이 다룰 수 있는 사업장 번호 모음(보이는 사업장과 같은 기준). 사업장 수정·담당 지정·현장 계정 관리가 함께 쓴다.
 async function editableSiteIds(req) {
+  const only = await isSiteViewOnly(req);
+  if (only) return new Set(only);
   return new Set((await visibleSitesFor(req)).rows.map(r => String(r.id)));
 }
 // newSiteIds 를 주면, 관리자급이 아닌 계정이 자기 범위 밖 사업장을 계정에 새로 붙이지 못하게 한다.
@@ -3641,7 +3651,7 @@ app.put('/api/users/:id/self', async (req, res) => {
     }
     // 지원부서 이름(인사·총무 등)은 사업장 열람 권한이 걸려 있으므로 본인이 새로 적어 넣을 수 없다
     const mine = (await pool.query('SELECT dept, team FROM users WHERE id=$1', [req.params.id])).rows[0] || {};
-    const guard = ['exec', 'viewer', 'manager', 'team'].includes(roleOf(req)) ? SUPPORT_DEPT_RE : SUPPORT_SITE_DEPT_RE;   // 이 역할들은 지원부서면 전 본부 현황이 보인다
+    const guard = ['exec', 'viewer', 'manager', 'team'].includes(roleOf(req)) ? SUPPORT_DEPT_RE : VIEW_SITE_DEPT_RE;   // 이 역할들은 지원부서면 전 본부 현황이 보인다
     const words = (v) => (noSpace(v).match(new RegExp(guard.source, 'gi')) || []).map(w => w.toUpperCase());
     if (roleOf(req) !== 'admin' && words(dept).some(w => !words(deptTeamText(mine)).includes(w))) {
       return res.status(403).json({ error: '이 부서로는 직접 바꿀 수 없습니다. 시스템 관리자에게 문의해 주세요.' });
@@ -4965,7 +4975,7 @@ async function visibleSitesFor(req) {
       dept = deptTeamText(u.rows[0]);   // 부서와 팀을 함께 봐야 인사팀 등의 권한이 유지된다
       myName = String((u.rows[0] && u.rows[0].name) || '').replace(/\s/g, '');
     } catch (e) { console.error('담당 사업장 조회 실패:', e); throw e; }
-    if (!(r0 === 'staff' && SUPPORT_SITE_DEPT_RE.test(dept))) {
+    if (!(r0 === 'staff' && VIEW_SITE_DEPT_RE.test(dept))) {
       // 계정에 지정된 사업장 + 사업장 '담당자' 칸에 본인 이름이 적힌 곳
       const isMine = (r) => {
         if (mine.includes(String(r.id))) return true;
@@ -5435,7 +5445,7 @@ app.delete('/api/sites/:id', async (req, res) => {
 app.get('/api/safety-board', async (req, res) => {
   try {
     const r = await pool.query('SELECT id, title, "fileUrl", "fileName", "thumbUrl", "sortOrder", "updatedAt" FROM safety_board ORDER BY "sortOrder" ASC, id ASC');
-    res.json({ items: r.rows, canEdit: isAdminLevel(req) });
+    res.json({ items: r.rows, canEdit: isAdminLevel(req), canDelete: roleOf(req) === 'admin' });
   } catch (e) { console.error('GET /api/safety-board', e.message); res.status(500).json({ error: e.message }); }
 });
 app.post('/api/safety-board', async (req, res) => {
@@ -5451,6 +5461,8 @@ app.put('/api/safety-board/:id', async (req, res) => {
   if (deny(isAdminLevel(req), res, '게시판 수정은 관리자만 가능합니다.')) return;
   try {
     const b = req.body || {};
+    // 파일을 비우는 것은 지우는 것과 같으므로 시스템 관리자만(새 파일로 바꾸는 것은 관리자급)
+    if (b.fileUrl !== undefined && !String(b.fileUrl || '').trim() && deny(roleOf(req) === 'admin', res, '안전보건게시판 자료는 시스템 관리자만 지울 수 있습니다.')) return;
     // 제공된 필드만 갱신(부분 수정 지원)
     const sets = [], vals = [];
     if (b.title !== undefined)    { vals.push(String(b.title).slice(0, 100)); sets.push(`title = $${vals.length}`); }
@@ -5467,7 +5479,7 @@ app.put('/api/safety-board/:id', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.delete('/api/safety-board/:id', async (req, res) => {
-  if (deny(isAdminLevel(req), res, '게시판 수정은 관리자만 가능합니다.')) return;
+  if (deny(roleOf(req) === 'admin', res, '안전보건게시판 자료는 시스템 관리자만 지울 수 있습니다.')) return;
   try {
     const r = await pool.query('DELETE FROM safety_board WHERE id=$1 RETURNING id', [req.params.id]);
     if (r.rowCount === 0) return res.status(404).json({ error: '항목을 찾을 수 없습니다.' });
@@ -5489,6 +5501,8 @@ async function drillSiteScope(req) {
       const u = await pool.query('SELECT name FROM users WHERE id=$1', [req.session && req.session.uid]);
       if (/이화택/.test(String((u.rows[0] && u.rows[0].name) || ''))) return null;
     }
+    const only = await isSiteViewOnly(req);
+    if (only) return only.map(Number);
     return (await visibleSitesFor(req)).rows.map(r => Number(r.id));
   }
   const u = await pool.query('SELECT "siteIds" FROM users WHERE id=$1', [req.session && req.session.uid]);
@@ -7183,7 +7197,7 @@ const guardRiskStore = (req, res, write) => {
 //   대표자(ceo)는 여기 넣지 않는다. 윌앤비전 대표이사만 전사이고 나머지는 자기 본부이므로,
 //   visibleSitesFor 의 본부 단위 거르기(이화택 → 전체)를 그대로 따른다.
 // 위험성평가를 지울 수 없는 역할 (소유자 지시 2026-12-24): 지원부서 팀원·교육 담당은 전 사업장을 보므로 실수로 다른 본부 것을 지울 수 있다.
-//   보기·작성·수정은 그대로. 화면(pages-risk canDelete)과 같은 기준
+//   단, **본인이 만든 평가**(ownerUid)는 지울 수 있다. 화면(pages-risk canDelete)과 같은 기준
 const RISK_NO_DELETE_ROLES = ['staff', 'edu'];
 const RISK_SCOPE_ALL_ROLES = ['admin', 'safety', 'hs_chief'];
 //   화면(pages-risk.jsx normSite)과 같은 기준: 공백 제거 + 소문자
@@ -7193,15 +7207,13 @@ async function riskReadScope(req) {
   // 전 사업장을 보는 계정은 '제한 없음'으로 둔다(사업장명이 등록 사업장과 안 맞는 평가도 보이게).
   //   건수 비교로 판정하면 사업장이 0건이거나 DB 오류일 때 모두에게 열려 버리므로 역할로 판정한다.
   const r = roleOf(req);
-  try {
-    const me = (await pool.query('SELECT name, dept, team FROM users WHERE id=$1', [req.session && req.session.uid])).rows[0] || {};
-    if (r === 'edu') return null;                                             // 교육 담당은 전 사업장(화면과 동일)
-    if (r === 'ceo' && /이화택/.test(String(me.name || ''))) return null;      // 윌앤비전 대표이사만 전사
-    // ⚠ 위험성평가 메뉴를 주는 기준은 사업장 열람 기준과 다르다(화면 WV_SUPPORT_RISK_RE = 노무지원·인사만).
-    //   총무·회계 팀원은 화면에 위험성평가 메뉴가 없으므로 서버도 열어 주지 않는다.
-    if (r === 'staff' && /노무지원|인사/.test(deptTeamText(me))) return null;
-  } catch (e) {}
-  const { rows } = await visibleSitesFor(req);
+  const uid = String((req.session && req.session.uid) || '');
+  const me = (await pool.query('SELECT name, "siteIds" FROM users WHERE id=$1', [uid])).rows[0] || {};
+  if (r === 'ceo' && /이화택/.test(String(me.name || ''))) return null;      // 윌앤비전 대표이사만 전사
+  // 원칙(소유자 지시 2026-12-24): **자기가 만든 평가 + 계정에 지정된 사업장의 평가**만 보인다.
+  //   지원부서 팀원·교육 담당은 사업장 메뉴에서는 전 사업장을 보지만, 위험성평가는 이 원칙을 따른다.
+  let { rows } = await visibleSitesFor(req);
+  if (RISK_NO_DELETE_ROLES.includes(r)) { const own = new Set(csvIds(me.siteIds)); rows = rows.filter(x => own.has(String(x.id))); }
   const names = new Set();
   const ids = new Set();
   for (const r of rows) {
@@ -7212,32 +7224,37 @@ async function riskReadScope(req) {
   const all = (await pool.query('SELECT id, name FROM sites')).rows;
   const allIds = new Set(all.map(r => String(r.id)));
   const hq = await myHqs(req);
-  return { names, ids, allIds, allNames: new Set(all.map(r => nmKey(r.name))), hqIds: hq.ids, hqNames: hq.names };
+  return { names, ids, allIds, allNames: new Set(all.map(r => nmKey(r.name))), hqIds: hq.ids, hqNames: hq.names, uid, wide: ['ceo', 'exec', 'viewer', 'team', 'manager'].includes(r) };
 }
+// 내가 만든 평가인가 (ownerUid 는 새로 만들 때 한 번만 적히고 바뀌지 않는다)
+const riskIsMine = (e, scope) => !!(e && scope && scope.uid && e.ownerUid && String(e.ownerUid) === scope.uid);
 // 평가 한 건이 이 계정에 보여도 되는가
 const riskEvalVisible = (e, scope) => {
   if (!scope) return true;
   if (!e) return false;
   if (e.isTemplate) return true;                       // 표준(최초) 평가는 모두 열람
+  if (riskIsMine(e, scope)) return true;
   if (e.siteId && scope.ids.has(String(e.siteId))) return true;
   // 다른 사업장으로 연결된 평가는 이름이 같아도 열지 않는다. 이름 비교는 siteId 가 비었거나 없어진 사업장일 때만.
   if (e.siteId && scope.allIds.has(String(e.siteId))) return false;
   const n = nmKey(e.사업장명);
   if (n && scope.names.has(n)) return true;
-  if (!n && !e.siteId) return true;                    // 사업장이 비어 있는 옛 자료는 가리지 않음(화면 권한에 맡김)
+  // 사업장이 비어 있는 옛 자료는 그 본부를 통째로 보는 계정에만 보인다(예전에는 누구에게나 보였다)
+  if (!n && !e.siteId) return scope.wide && riskSameHq(e, scope);
   return false;
 };
 // 평가 한 건을 이 계정이 고치거나 지워도 되는가 (표준은 모두 읽지만 관리자급만 고친다. 화면 canTpl 과 같은 역할)
 const riskHqKey = (v) => nmKey(v).replace(/^윌앤비전/, '');
+// 작성자 본부가 없는 예전 평가는 고른 공정표의 본부 이름으로 본다. 표가 없는 본부(부산·대구 등)의 예전 것은 관리자급이 지운다.
+const riskSameHq = (e, scope) => e.ownerHq ? scope.hqIds.has(String(e.ownerHq)) : [...scope.hqNames].map(riskHqKey).includes(riskHqKey(e.company));
 //   등록되지 않은 사업장 이름으로 만든 평가는 어느 담당 범위에도 안 걸리므로, 같은 본부 계정이면 고치고 지울 수 있게 한다.
 const riskEvalWritable = (e, scope, adminLevel) => {
   if (e && e.isTemplate) return !!adminLevel;
   if (riskEvalVisible(e, scope)) return true;
   const n = nmKey(e && e.사업장명);
-  if (!e || e.siteId || !n || scope.allNames.has(n)) return false;
-  if (e.ownerHq) return scope.hqIds.has(String(e.ownerHq));   // 만들 때 서버가 적어 둔 작성자 본부
-  // 작성자 본부가 없는 예전 평가는 고른 공정표의 본부 이름으로 본다. 표가 없는 본부(부산·대구 등)의 예전 것은 관리자급이 지운다.
-  return [...scope.hqNames].map(riskHqKey).includes(riskHqKey(e.company));
+  // 만든 사람이 적힌 평가는 만든 사람(위에서 통과)만 고친다. 같은 본부 허용은 만든 사람 기록이 없는 옛 평가에만
+  if (!e || e.ownerUid || e.siteId || (n && scope.allNames.has(n))) return false;
+  return riskSameHq(e, scope);
 };
 // 평가 목록(JSON 문자열)에서 보여도 되는 것만 남기고, 허용된 evalId 집합을 돌려준다
 function riskFilterEvalList(raw, scope) {
@@ -7262,6 +7279,7 @@ const riskEvalIdOfKey = (k) => {
 //     새 평가 창의 사업장명이 자유 입력이라, 등록 사업장과 글자가 조금만 달라도 siteId 가 비는데
 //     그걸 막으면 **본인이 만든 평가를 본인이 이어서 못 쓴다**(담당 사업장이 없는 현장 계정도 전부 막힘).
 async function riskKeyAllowed(owner, key, scope, write, adminLevel) {
+  if (owner !== 'org_shared_v1') return true;   // 내 옛 개인 저장소(남의 것은 앞에서 막힘)
   if (!scope && adminLevel) return true;
   const id = riskEvalIdOfKey(key);
   if (!id) return true;                       // 목록·삭제기록 등 공통 키
@@ -7273,12 +7291,12 @@ async function riskKeyAllowed(owner, key, scope, write, adminLevel) {
   const found = list.find(e => e && e.evalId === id);
   if (!found) return true;                    // 목록에 없음 = 지우는 중이거나 아직 안 만들어짐
   if (found.isTemplate) return !!adminLevel;  // 표준 평가는 여러 사업장이 복사해 쓰므로 관리자급만 고치고 지운다
-  if (!scope) return true;
-  if (write && !found.siteId) {
+  if (!scope || riskIsMine(found, scope)) return true;
+  if (write && !found.siteId && !found.ownerUid) {
     // 등록 사업장에 **아예 없는 이름**일 때만 허용한다. 이름이 실제 사업장과 같으면
     //   (siteId 만 안 붙은 것이므로) 그 사업장 담당만 저장할 수 있어야 한다.
     const n2 = nmKey(found.사업장명);
-    if (!n2) return true;
+    if (!n2) return riskSameHq(found, scope);
     try {
       const hit = await pool.query(
         `SELECT 1 FROM sites WHERE LOWER(REGEXP_REPLACE(name, '\\s', '', 'g')) = $1 LIMIT 1`, [n2]);
@@ -7309,7 +7327,7 @@ async function riskMergeStamps(owner, key, raw, scope, adminLevel, noDelete) {
     const t = Math.min(Date.parse(v), now);   // 미래 시각을 적어 두고 나중 작업을 무효로 만드는 것을 막음
     if (out.has(id) && Date.parse(out.get(id)) >= t) continue;
     const e = byId.get(id);
-    if (noDelete && key === 'wv_risk_deletedEvals') continue;   // 삭제할 수 없는 계정이 보낸 새 삭제 기록은 받지 않는다
+    if (noDelete && key === 'wv_risk_deletedEvals' && !riskIsMine(e, scope)) continue;   // 삭제할 수 없는 계정이 보낸 새 삭제 기록은 본인이 만든 평가만 받는다
     if (e && !riskEvalWritable(e, scope, adminLevel)) continue;
     out.set(id, new Date(t).toISOString());
   }
@@ -7342,12 +7360,42 @@ function riskFilterItems(items, scope) {
       return allowed.has(id);
     });
 }
+async function riskFindEval(owner, id) {
+  const r = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, 'wv_risk_evalList']);
+  try { return JSON.parse(r.rows[0].v).find(e => e && e.evalId === id) || null; } catch (e) { return null; }
+}
+// 화면이 물어보는 평가 번호 중
+//   show  = 이 기기에 남아 있으면 보여도 되는 것(만든 사람 기록이 없고 등록 안 된 사업장 이름으로 쓴 우리 본부 옛 평가. 본인이 쓴 것일 수 있다)
+//   taken = 이미 있는데 이 계정이 볼 수 없는 것(같은 사업장·연도로 새로 만들면 저장이 거절된다)
+app.post('/api/risk-store/check', async (req, res) => {
+  if (guardRiskStore(req, res, false)) return;
+  try {
+    const ids = new Set((Array.isArray(req.body && req.body.ids) ? req.body.ids : []).slice(0, 2000).map(String));
+    const scope = await riskReadScope(req);
+    const r = await pool.query("SELECT v FROM risk_store WHERE owner='org_shared_v1' AND k='wv_risk_evalList'");
+    const list = r.rows[0] ? JSON.parse(r.rows[0].v) : [];
+    const gone = await riskDeletedIds('org_shared_v1');
+    const hit = list.filter(e => e && ids.has(String(e.evalId)) && !gone.has(e.evalId) && !riskEvalVisible(e, scope));
+    res.json({ show: hit.filter(e => !e.ownerUid && !e.isTemplate && riskEvalWritable(e, scope, false)).map(e => e.evalId), taken: hit.map(e => e.evalId) });
+  } catch (e) {
+    console.error('POST /api/risk-store/check 오류:', e);
+    res.status(500).json({ error: '확인하지 못했습니다.' });
+  }
+});
+// 읽고 쓰는 저장소는 공용 저장소와 내 옛 개인 저장소뿐이다(예전에는 남의 계정 번호를 넣으면 그 사람 저장소가 열렸다)
+app.use('/api/risk-store', (req, res, next) => {
+  // 주소와 본문의 owner 를 둘 다 본다(하나만 보면 다른 쪽에 남의 번호를 넣어 돌아갈 수 있다)
+  const os = [req.body && req.body.owner, req.query && req.query.owner].flat().filter(Boolean).map(String);
+  if (os.some(o => o !== 'org_shared_v1' && o !== String(req.session && req.session.uid))) return res.status(403).json({ error: '다른 사람의 저장소는 열 수 없습니다.' });
+  next();
+});
 app.get('/api/risk-store', async (req, res) => {
   if (guardRiskStore(req, res, false)) return;
   try {
     const owner = String(req.query.owner || '');
     if (!owner) return res.json({ items: [] });
-    const scope = await riskReadScope(req);
+    // 예전 개인 저장소(owner = 내 계정 번호)는 내가 쓴 것이므로 거르지 않는다
+    const scope = owner === String(req.session.uid) ? null : await riskReadScope(req);
     const key = String(req.query.key || '');
     if (key) {
       const r1 = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, key]);
@@ -7412,14 +7460,24 @@ app.put('/api/risk-store', async (req, res) => {
         if (!e) return null;
         if (e.isTemplate && !adm) { if (!o) return null; e = { ...e, isTemplate: false }; }
         // 작성자 본부는 서버만 적는다(화면이 보낸 값은 쓰지 않음)
-        const { ownerHq: _x, ...rest } = e;
+        const { ownerHq: _x, ownerUid: _u, ...rest } = e;
         const own = o ? o.ownerHq : myHqId;
+        // 만든 사람은 새 평가일 때만 적는다. 이미 있는 평가의 만든 사람은 화면이 무엇을 보내도 바뀌지 않는다
+        //   (화면이 안 보낸 것은 비워 둔다: 같은 PC에 남아 있던 앞사람 자료가 지금 로그인한 사람 것으로 적히지 않게)
+        const by = o ? o.ownerUid : (/^\d+$/.test(String(e.ownerUid || '')) ? String(e.ownerUid) : '');
+        if (by) rest.ownerUid = by;
         // 고칠 수는 있지만 안 보이는 평가(등록 안 된 이름)는 사업장·본부를 못 바꾼다. 내 사업장으로 옮겨 본문을 읽는 것을 막음
         if (o && !riskEvalVisible(o, putScope)) for (const f of ['siteId', '사업장명', 'company']) { if (o[f] === undefined) delete rest[f]; else rest[f] = o[f]; }
         return own ? { ...rest, ownerHq: own } : rest;
       }).filter(Boolean);
       // (2) 보낸 목록에 없는 평가는, 내 범위이면서 삭제 기록이 있는 것만 뺀다(화면은 삭제 기록을 먼저 남긴다)
-      const keep = old.filter(e => e && e.evalId && !sentIds.has(e.evalId) && !(deleted.has(e.evalId) && riskEvalWritable(e, putScope, adm)));
+      const gone = old.filter(e => e && e.evalId && !sentIds.has(e.evalId) && deleted.has(e.evalId) && riskEvalWritable(e, putScope, adm)).map(e => e.evalId);
+      const keep = old.filter(e => e && e.evalId && !sentIds.has(e.evalId) && !gone.includes(e.evalId));
+      // 목록에서 빠지는 평가의 본문도 함께 지운다. 남겨 두면 같은 번호로 다시 올려 남이 쓴 본문을 읽을 수 있다
+      if (gone.length && owner === 'org_shared_v1') {
+        const ks = (await pool.query("SELECT k FROM risk_store WHERE owner=$1 AND k ~ '^wv_risk_(cover|site|meeting|photos|training|mtgphotos|table)_'", [owner])).rows.map(r => r.k).filter(k => gone.includes(riskEvalIdOfKey(k)));
+        if (ks.length) await pool.query('DELETE FROM risk_store WHERE owner=$1 AND k = ANY($2::text[])', [owner, ks]);
+      }
       value = JSON.stringify([...mine, ...keep]);
     }
     // 삭제·되살림 기록도 덮어쓰지 않고 합친다. 내가 고칠 수 없는 평가의 새 기록은 받지 않는다.
@@ -7449,7 +7507,7 @@ app.delete('/api/risk-store', async (req, res) => {
     if (owner === 'org_shared_v1' && RISK_NO_DELETE_ROLES.includes(roleOf(req))) {   // 옛 개인 저장소 정리는 그대로 둔다
       // 다른 사람이 이미 지운 평가의 남은 조각을 화면이 자동으로 치우는 것만 받는다
       const id = riskEvalIdOfKey(key);
-      if (id && !(await riskDeletedIds(owner)).has(id)) return res.status(403).json({ error: '지원부서 팀원과 교육 담당 계정은 위험성평가를 지울 수 없습니다. 그 사업장 담당자나 관리자에게 요청해 주세요.' });
+      if (id && !(await riskDeletedIds(owner)).has(id) && !riskIsMine(await riskFindEval(owner, id), { uid: String(req.session.uid) })) return res.status(403).json({ error: '지원부서 팀원과 교육 담당 계정은 본인이 만든 위험성평가만 지울 수 있습니다. 그 사업장 담당자나 관리자에게 요청해 주세요.' });
     }
     // 자기 범위 밖 평가의 자료는 지울 수 없다(목록·삭제기록 같은 공통 키, 지우는 중인 평가는 허용).
     const scope = await riskReadScope(req);

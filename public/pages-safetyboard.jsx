@@ -1,6 +1,6 @@
 // 윌앤비전 - 안전보건게시판 (벽면 게시판형)
 //   · 사진 속 실물 게시판처럼 칸마다 제목 + 부착된 PDF. 클릭하면 열기/다운로드.
-//   · 조회: 모든 사용자 / 수정·업로드·추가·삭제: 관리자급만(서버가 canEdit로 알려줌)
+//   · 조회: 모든 사용자 / 수정·업로드·추가: 관리자급만(서버 canEdit) / 칸 삭제·자료 떼기: 시스템 관리자만(서버 canDelete)
 const SB_CSS = `
         .sb-board {
           background: linear-gradient(135deg,#e9edf3,#f6f8fb);
@@ -77,6 +77,7 @@ const SB_CSS = `
 const SafetyBoardView = ({ onNav, currentUser }) => {
   const [items, setItems] = React.useState([]);
   const [canEdit, setCanEdit] = React.useState(false);
+  const [canDelete, setCanDelete] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [edit, setEdit] = React.useState(false);        // 편집 모드(관리자)
   const [busyId, setBusyId] = React.useState(null);     // 업로드 중인 칸 id
@@ -115,7 +116,7 @@ const SafetyBoardView = ({ onNav, currentUser }) => {
     setLoading(true);
     fetch("/api/safety-board").then(r => r.json()).then(d => {
       setItems(Array.isArray(d.items) ? d.items : []);
-      setCanEdit(!!d.canEdit);
+      setCanEdit(!!d.canEdit); setCanDelete(!!d.canDelete);
       setLoading(false);
     }).catch(() => { setErr("목록을 불러오지 못했습니다."); setLoading(false); });
   }, []);
@@ -244,8 +245,8 @@ const SafetyBoardView = ({ onNav, currentUser }) => {
                         onClick={() => fileRefs.current[it.id] && fileRefs.current[it.id].click()} disabled={uploading}>
                         {it.fileUrl ? "파일 교체" : "PDF 올리기"}
                       </button>
-                      {it.fileUrl && <button title="칸은 두고 파일만 비우기" onClick={() => clearFile(it.id)}>자료 떼기</button>}
-                      <button className="sb-del" title="칸(제목까지) 통째로 삭제" onClick={() => removeItem(it.id)}>칸 삭제</button>
+                      {it.fileUrl && canDelete && <button title="칸은 두고 파일만 비우기" onClick={() => clearFile(it.id)}>자료 떼기</button>}
+                      {canDelete && <button className="sb-del" title="칸(제목까지) 통째로 삭제" onClick={() => removeItem(it.id)}>칸 삭제</button>}
                     </div>
                   )}
                 </div>
