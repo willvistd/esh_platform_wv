@@ -1064,7 +1064,7 @@ const ManageCategoriesView = ({ onNav, onCategoryUpdate, onMenuOrderChange, onMe
   // 상단 메뉴의 하위 항목 목록(grp-data는 라이브 카테고리로 동적 생성)
   // 저장된 순서(menu_moves.__order)를 기능 항목에 적용 — 카테고리 항목은 제자리
   const orderFixed = (topId, list) => {
-    const o = (MOVES.__order && Array.isArray(MOVES.__order[topId])) ? MOVES.__order[topId] : [];
+    const o = window.WV_savedOrder(MOVES.__order && MOVES.__order[topId]);
     if (!o.length) return list;
     const isCat = (k) => k.cat || String(k.id).startsWith("cat:");
     const slots = list.filter(k => !isCat(k));

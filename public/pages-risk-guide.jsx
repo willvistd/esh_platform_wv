@@ -836,4 +836,130 @@ const SiteOpenDateView = ({ onNav }) => {
   );
 };
 
-Object.assign(window, { RiskGuideView, RiskGuideEditor, RiskGuideExport, SiteOpenDateLookup, SiteOpenDateView });
+// ── 사업장 산업재해 현황 조회 (안내 화면) ──
+//   사업장관리 메뉴(nav: accident-rate). 산업안전포털에서 산업재해율을 조회하는 방법 안내 + 바로가기 + 번호 찾기
+//   ⚠ 소유자가 준 화면 캡처에는 실제 번호·대표자·주소가 있어 그대로 싣지 않고, 입력 화면을 그림으로 그려 보여준다.
+const AR_URL = "https://portal.kosha.or.kr/business-apply-search/issuance/accident-rate/info";
+const AR_PATH = ["산업안전포털", "사업자 공인인증서 로그인", "사업신청·조회", "문서 발급·조회", "사업장 산업재해율 조회결과 발급 신청"];
+const ArCopy = ({ value, label }) => {
+  const [done, setDone] = React.useState("");
+  const num = String(value || "").replace(/[^0-9]/g, "");
+  if (!num) return null;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(num); setDone("복사됨"); } catch (e) { setDone("복사 안 됨"); }
+    setTimeout(() => setDone(""), 1800);
+  };
+  return <button type="button" className="btn btn-secondary btn-sm" onClick={copy} aria-label={label + " 복사"}>{done || "복사"}</button>;
+};
+const ArNumberFinder = () => {
+  const [sites, setSites] = React.useState(null);
+  const [failed, setFailed] = React.useState(false);
+  const [q, setQ] = React.useState("");
+  const load = () => {
+    setFailed(false); setSites(null);
+    window.WV_API.getSites().then(s => setSites(Array.isArray(s) ? s : [])).catch(() => setFailed(true));
+  };
+  React.useEffect(load, []);
+  const term = q.trim();
+  const found = (!sites || !term) ? [] : sites.filter(s => rgSiteMatch(s, term));
+  const row = { display: "flex", alignItems: "center", gap: "2px 8px", flexWrap: "wrap", fontSize: 14, color: RG_SUB, minHeight: 32, padding: "4px 0" };
+  const no = (label, v) => (
+    <div style={row}><span style={{ width: 104, flex: "none", color: RG_GRAY }}>{label}</span>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 8, whiteSpace: "nowrap" }}>{v ? <b style={{ color: RG_INK, fontVariantNumeric: "tabular-nums" }}>{v}</b> : <span style={{ color: RG_GRAY }}>등록되지 않음</span>}<ArCopy value={v} label={label} /></span></div>
+  );
+  return (
+    <div className="ar-wide" style={{ marginTop: 14, padding: "14px 16px", background: "#eef4ff", border: "1px solid #c7dafc", borderRadius: 10 }}>
+      <label htmlFor="ar-q" style={{ display: "block", fontSize: 14, fontWeight: 800, color: "#1e40af", marginBottom: 8 }}>내 사업장 번호 찾기</label>
+      <input id="ar-q" value={q} onChange={e => setQ(e.target.value)} placeholder="사업장 이름을 입력하세요"
+        style={{ width: "100%", border: "1px solid #c7dafc", borderRadius: 8, padding: "10px 12px", fontSize: 14, boxSizing: "border-box", background: "#fff", color: RG_INK }} />
+      {failed && <div role="alert" style={{ fontSize: 13.5, color: "#b91c1c", marginTop: 8 }}>사업장 목록을 불러오지 못했습니다. <button type="button" className="btn btn-secondary btn-sm" onClick={load}>다시 불러오기</button></div>}
+      {!failed && !sites && <div style={{ fontSize: 13, color: RG_GRAY, marginTop: 8 }}>사업장 목록을 불러오는 중입니다.</div>}
+      {sites && term && !found.length && <div style={{ fontSize: 13.5, color: RG_SUB, marginTop: 8 }}>볼 수 있는 사업장 중에 '{term}'이(가) 없습니다.</div>}
+      {found.slice(0, 10).map(s => (
+        <div key={s.id} style={{ background: "#fff", border: "1px solid #dbe7f3", borderRadius: 8, padding: "10px 12px", marginTop: 8 }}>
+          <div style={{ fontWeight: 700, fontSize: 14.5, color: RG_INK, marginBottom: 4 }}>{rgSiteName(s)}</div>
+          {no("사업장관리번호", s.mgmtNo)}
+          {no("사업개시번호", s.openNo)}
+          <div style={{ ...row, alignItems: "flex-start", paddingTop: 6 }}><span style={{ width: 104, flex: "none", color: RG_GRAY }}>주소</span><span style={{ flex: "1 1 180px", minWidth: 0 }}>{s.address || "등록되지 않음"}</span></div>
+        </div>
+      ))}
+      {found.length > 10 && <div style={{ fontSize: 13, color: RG_GRAY, marginTop: 8 }}>{found.length}곳 중 10곳만 보입니다. 이름을 더 자세히 적어 주세요.</div>}
+      <div style={{ fontSize: 13, color: RG_SUB, marginTop: 10, lineHeight: 1.6 }}>복사하면 '-' 없이 숫자만 복사됩니다. 번호가 등록되지 않았으면 사업장 정보 관리에서 확인해 주세요.</div>
+    </div>
+  );
+};
+// 포털 입력 화면 그림(실제 값은 넣지 않음)
+const ArField = ({ label, value, hot, select }) => (
+  <div style={{ minWidth: 0, padding: 8, borderRadius: 8, border: hot ? "2.5px solid " + RG_RED : "2.5px solid transparent" }}>
+    <div style={{ fontSize: 13, fontWeight: 700, color: RG_INK, marginBottom: 5 }}>{label}</div>
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 6, border: "1px solid #aeb6c2", borderRadius: 6, padding: "8px 10px", fontSize: 13, background: "#fff", color: hot ? RG_INK : RG_GRAY, fontWeight: hot ? 700 : 400 }}><span>{value}</span>{select && <span aria-hidden="true">▾</span>}</div>
+  </div>
+);
+const AccidentRateGuideView = ({ onNav }) => {
+  const steps = [
+    { t: "산업안전포털에 들어갑니다", b: <a href={AR_URL} target="_blank" rel="noopener noreferrer" style={{ color: "#1e5fcf", fontWeight: 700, overflowWrap: "anywhere" }}>산업재해율 조회 신청 화면 바로 열기</a> },
+    { t: "사업자 공인인증서로 로그인하고 신청 화면으로 갑니다", b: (
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 8px", alignItems: "center" }}>
+        {AR_PATH.map((p, i) => <React.Fragment key={p}>{i > 0 && <span aria-hidden="true" style={{ color: RG_GRAY }}>→</span>}<span style={{ background: "#f1f6fb", border: "1px solid #dbe7f3", borderRadius: 6, padding: "4px 9px", fontSize: 13.5, color: RG_INK }}>{p}</span></React.Fragment>)}
+      </div>) },
+    { t: "신청유형에서 '사업개시번호'를 고릅니다", b: (<>
+      법인등록번호, 사업자등록번호, 사업장관리번호도 나오지만 고르지 않습니다.
+      <div style={{ maxWidth: 300, marginTop: 10, border: "1px solid #d7deea", borderRadius: 10, padding: 10, background: "#fbfcfe" }}>
+        {["법인등록번호", "사업자등록번호", "사업장관리번호", "사업개시번호"].map((x, i) => (
+          <div key={x} style={{ padding: "8px 10px", fontSize: 13.5, borderRadius: 6, border: i === 3 ? "2.5px solid " + RG_RED : "2.5px solid transparent", color: i === 3 ? RG_INK : RG_GRAY, fontWeight: i === 3 ? 800 : 400 }}>{x}</div>
+        ))}
+      </div></>) },
+    { t: "사업장관리번호를 넣습니다", b: (
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <span>윌앤비전은 <b style={{ color: RG_INK }}>907-16-15418-7</b> 입니다.</span><ArCopy value="907-16-15418-7" label="윌앤비전 사업장관리번호" />
+        <span style={{ flexBasis: "100%", fontSize: 13.5, color: RG_GRAY }}>KBCI 등 계열사는 번호가 다릅니다. 아래에서 사업장을 찾아 확인해 주세요.</span>
+      </div>) },
+    { t: "우리 사업장의 사업개시번호를 찾아 직접 넣습니다", b: (<>
+      <ArNumberFinder />
+      <div className="ar-wide" style={{ marginTop: 14, border: "1px solid #d7deea", borderRadius: 10, padding: "12px 10px", background: "#fbfcfe" }}>
+        <div style={{ fontSize: 13, fontWeight: 800, color: RG_INK, padding: "0 8px 6px" }}>신청 정보 화면 예시</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))", gap: 4 }}>
+          <ArField label="신청유형" value="사업개시번호" select />
+          <ArField label="사업장명" value="회사 이름" />
+          <ArField label="사업장관리번호" value="회사의 사업장관리번호" />
+          <ArField label="대표자명" value="대표자 이름" />
+          <ArField label="사업개시번호" value="우리 사업장의 번호" hot />
+          <ArField label="요청기간" value="기준 연월과 과거 몇 년인지 선택" select />
+          <ArField label="주소" value="검색을 눌러 입력" />
+        </div>
+      </div></>) },
+    { t: "용도는 '확인용'으로 하고 신청합니다", b: null },
+  ];
+  return (
+    <div className="content" style={{ maxWidth: 860 }}>
+      <div className="bcr" onClick={() => onNav({ name: "dashboard" })}><Icon name="arrow-left" size={14} /> 대시보드</div>
+      <div style={{ background: "#fff", border: "1px solid var(--line)", borderRadius: 14, overflow: "hidden", boxShadow: "var(--shadow)" }}>
+        <div style={{ height: 5, background: RG_RED }} />
+        <div style={{ padding: "36px clamp(18px, 6vw, 68px) 44px", wordBreak: "keep-all" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+            <h1 style={{ margin: 0, flex: "1 1 300px", minWidth: 0, fontSize: "clamp(26px, 6vw, 34px)", fontWeight: 800, color: RG_INK, lineHeight: 1.25 }}>사업장 산업재해 현황 조회</h1>
+            <a className="btn btn-primary" href={AR_URL} target="_blank" rel="noopener noreferrer" style={{ flex: "none", whiteSpace: "nowrap", textDecoration: "none" }}><Icon name="external-link" size={14} /> 산업안전포털에서 조회하기</a>
+          </div>
+          <div style={{ marginTop: 14, fontSize: 16, color: RG_SUB, lineHeight: 1.7 }}>안전보건공단 산업안전포털에서 우리 사업장의 산업재해율을 조회하는 방법입니다.</div>
+          <div style={{ marginTop: 18, padding: "16px 18px", background: "#fff5f4", border: "1px solid #f6c9c4", borderRadius: 10, fontSize: 16, color: RG_INK, lineHeight: 1.6 }}>
+            <b style={{ color: "#c8321f" }}>반드시 사업개시번호로 조회하세요.</b> 신청유형에 따라 포함되는 사업장 수가 달라 결과가 다르게 나올 수 있습니다.
+          </div>
+          <style>{`@media (max-width:640px){.ar-wide{margin-left:-44px;padding-left:10px!important;padding-right:10px!important}}`}</style>
+          <ol style={{ listStyle: "none", margin: "26px 0 0", padding: 0 }}>
+            {steps.map((s, i) => (
+              <li key={i} style={{ display: "flex", gap: 14, padding: "18px 0", borderTop: i ? "1px solid #eef1f6" : "none" }}>
+                <span aria-hidden="true" style={{ flex: "none", width: 30, height: 30, borderRadius: "50%", background: "#1f3a5f", color: "#fff", fontWeight: 800, fontSize: 15, display: "flex", alignItems: "center", justifyContent: "center" }}>{i + 1}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 17, fontWeight: 800, color: RG_INK, lineHeight: 1.5, paddingTop: 2 }}>{s.t}</div>
+                  {s.b && <div style={{ marginTop: 8, fontSize: 15, color: RG_SUB, lineHeight: 1.65 }}>{s.b}</div>}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+Object.assign(window, { AccidentRateGuideView, RiskGuideView, RiskGuideEditor, RiskGuideExport, SiteOpenDateLookup, SiteOpenDateView });

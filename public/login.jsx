@@ -94,6 +94,7 @@ const LoginScreen = ({ onLogin }) => {
         </aside>
         <main className="login-form-panel">
           <div className="login-form-wrap">
+            <div className="login-mobile-mark"><img src="assets/logo-will-vision2.png" alt="윌앤비전" /><span>통합 안전보건 플랫폼</span></div>
             <h1 className="login-title">새 기기 인증</h1>
             <p className="login-subtitle" style={{ marginBottom: 20 }}>
               처음 접속하는 기기예요. <b>{otp.emailMasked}</b> 로 보낸<br />6자리 인증코드를 입력해 주세요. (유효 10분)
@@ -160,6 +161,7 @@ const LoginScreen = ({ onLogin }) => {
       {/* Right form panel */}
       <main className="login-form-panel">
         <div className="login-form-wrap">
+          <div className="login-mobile-mark"><img src="assets/logo-will-vision2.png" alt="윌앤비전" /><span>통합 안전보건 플랫폼</span></div>
           <div className="login-form-hd">
             <div className="login-mini-eyebrow">
               <Icon name="lock" size={11} /> 보안 로그인
@@ -236,7 +238,6 @@ const LoginScreen = ({ onLogin }) => {
           grid-template-columns: 1.05fr 1fr;
           background: var(--bg);
         }
-        @media (max-width: 900px) { .login-page { grid-template-columns: 1fr; } .login-brand { display: none; } }
 
         .login-brand {
           position: relative;
@@ -386,18 +387,28 @@ const LoginScreen = ({ onLogin }) => {
 
         .login-warn, .login-error {
           display: flex; align-items: flex-start; gap: 8px;
-          padding: 10px 12px; border-radius: var(--r-md); font-size: 12.5px;
-          line-height: 1.45;
+          padding: 10px 12px; border-radius: var(--r-md); font-size: 13.5px;
+          line-height: 1.5; color: var(--fg);
         }
         .login-warn {
           background: color-mix(in oklab, var(--warning) 12%, transparent);
-          color: var(--warning);
-          border: 1px solid color-mix(in oklab, var(--warning) 28%, transparent);
+          border: 1px solid color-mix(in oklab, var(--warning) 45%, transparent);
         }
         .login-error {
           background: color-mix(in oklab, var(--danger) 8%, transparent);
-          color: var(--danger);
-          border: 1px solid color-mix(in oklab, var(--danger) 20%, transparent);
+          border: 1px solid color-mix(in oklab, var(--danger) 35%, transparent);
+        }
+        .login-warn svg { color: var(--warning); flex: none; margin-top: 3px; }
+        .login-error svg { color: var(--danger); flex: none; margin-top: 3px; }
+
+        /* 휴대폰: 소개 영역을 접고 로그인 칸이 바로 보이게 한다(이 묶음은 위의 규칙들보다 뒤에 있어야 적용된다) */
+        .login-mobile-mark { display: none; }
+        @media (max-width: 900px) {
+          .login-page { grid-template-columns: 1fr; min-height: calc(100vh - 48px); }
+          .login-brand { display: none; }
+          .login-form-panel { padding: 32px 24px; }
+          .login-mobile-mark { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; font-size: 15px; font-weight: 700; color: var(--fg); }
+          .login-mobile-mark img { height: 30px; width: auto; }
         }
 
         .login-submit {

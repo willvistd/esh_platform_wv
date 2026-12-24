@@ -3841,9 +3841,30 @@ const clientIpOf = (req) => (String(req.headers['x-forwarded-for'] || '').split(
 //   · 비밀번호를 맞춰 보기 '전에' 먼저 적고 센다. 뒤에 적으면 한꺼번에 여러 개를 보내 한도를 넘길 수 있다.
 //   · 관리자가 비밀번호를 새로 정해 주면(pwChangedAt) 그 전의 실패는 세지 않으므로 바로 풀린다.
 const LOGIN_WIN_MS = 10 * 60 * 1000, LOGIN_MAX_PAIR = 10, LOGIN_MAX_ACCT = 50, LOGIN_MAX_IP = 300;
+//   · 전에 그 아이디로 로그인한 적 있는 기기(wv_known 쿠키)는 그 기기에서 틀린 횟수만 따로 센다.
+//     본사처럼 여러 명이 한 인터넷 주소를 쓰는 곳에서 남이 틀린 것 때문에 막히지 않게 하기 위함이다.
+//     쿠키 = 기기번호.표시,표시  (표시는 기기번호와 계정을 서버 열쇠로 섞은 값이라 지어낼 수 없다. 로그인 자체에는 쓰지 않는다)
+const readKnown = (req) => {
+  try {
+    const m = /^([0-9a-f]{32})\.([0-9a-f,]{0,400})$/.exec(getCookie(req, 'wv_known') || '');
+    return m ? { dev: m[1], marks: m[2].split(',').filter(Boolean) } : null;
+  } catch (e) { return null; }
+};
+// 비밀번호가 바뀌면(pwChangedAt) 옛 표시는 무효가 된다. 다음에 로그인하면 다시 받는다
+const knownMark = (dev, u) => hashCode('k|' + dev + '|' + u.id + '|' + (u.pwChangedAt || '')).slice(0, 32);
+const rememberDevice = (req, res, u) => {
+  const k = readKnown(req) || { dev: crypto.randomBytes(16).toString('hex'), marks: [] };
+  const mark = knownMark(k.dev, u);
+  res.cookie('wv_known', k.dev + '.' + [mark, ...k.marks.filter(x => x !== mark)].slice(0, 10).join(','), {
+    httpOnly: true, sameSite: 'lax', secure: (req.headers['x-forwarded-proto'] === 'https') || req.secure,
+    maxAge: 180 * 24 * 3600 * 1000, path: '/api/login',
+  });
+};
 const loginGate = async (email, req, rows) => {
   const now = Date.now(), ip = clientIpOf(req);
-  const akey = hashCode('a|' + email), ikey = hashCode('i|' + ip);
+  const k = readKnown(req), known = !!(k && rows.some(r => k.marks.includes(knownMark(k.dev, r))));
+  const usualIp = !!(ip && rows.some(r => r.lastLoginIp === ip));
+  const akey = hashCode('a|' + email), ikey = hashCode(known ? 'd|' + k.dev : 'i|' + ip);
   const id = (await pool.query('INSERT INTO login_fail (akey, ikey, at) VALUES ($1,$2,$3) RETURNING id', [akey, ikey, now])).rows[0].id;
   const pwAt = Math.max(0, ...rows.map(r => Date.parse(r.pwChangedAt || '') || 0));
   const since = now - LOGIN_WIN_MS, sinceA = Math.max(since, pwAt);
@@ -3852,12 +3873,12 @@ const loginGate = async (email, req, rows) => {
     `SELECT at FROM login_fail WHERE ${where} AND id <> ${'$' + (args.length + 1)} ORDER BY at DESC LIMIT ${n}`, [...args, id])).rows.map(r => Number(r.at));
   const pair = await list('akey=$1 AND ikey=$2 AND at > $3', [akey, ikey, sinceA], LOGIN_MAX_PAIR);
   let full = pair.length >= LOGIN_MAX_PAIR ? pair : null;
-  // 늘 쓰던 인터넷 주소면 남이 다른 곳에서 틀린 횟수 때문에 막히지 않게 한다
-  if (!full && !(ip && rows.some(r => r.lastLoginIp === ip))) {
+  // 늘 쓰던 기기나 인터넷 주소면 남이 틀린 횟수 때문에 막히지 않게 한다(위의 10번 한도는 그대로)
+  if (!full && !known && !usualIp) {
     const a = await list('akey=$1 AND at > $2', [akey, sinceA], LOGIN_MAX_ACCT);
     if (a.length >= LOGIN_MAX_ACCT) full = a;
   }
-  if (!full) {
+  if (!full && !known && !usualIp) {
     const i = await list('ikey=$1 AND at > $2', [ikey, since], LOGIN_MAX_IP);
     if (i.length >= LOGIN_MAX_IP) full = i;
   }
@@ -3892,6 +3913,7 @@ const finalizeLogin = async (req, res, u) => {
     secure: (req.headers['x-forwarded-proto'] === 'https') || req.secure,
     maxAge: SESSION_TTL_MS, path: '/',
   });
+  rememberDevice(req, res, u);
   const { password, sessionToken, ...safe } = u;
   return res.json({ success: true, user: safe });
 };
@@ -6115,7 +6137,7 @@ app.get('/api/menu-order', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.put('/api/menu-order', async (req, res) => {
-  if (deny(isAdminLevel(req), res, '메뉴 순서 변경은 관리자만 가능합니다.')) return;
+  if (deny(roleOf(req) === 'admin', res, '메뉴 순서는 시스템 관리자만 바꿀 수 있습니다.')) return;
   try {
     const order = Array.isArray(req.body && req.body.order) ? req.body.order.map(String).slice(0, 50) : [];
     await pool.query("INSERT INTO app_settings (key, value) VALUES ('menu_order', $1) ON CONFLICT (key) DO UPDATE SET value=$1", [JSON.stringify(order)]);

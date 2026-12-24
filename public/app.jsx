@@ -1199,7 +1199,7 @@ const ROUTE_JSX = (() => {
   add("pages-drill-report", ["drill-report"]);
   add("pages-legal", ["legal-checker"]);
   add("pages-risk-rule", ["risk-rule"]);
-  add("pages-risk-guide", ["risk-guide", "site-opendate"]);
+  add("pages-risk-guide", ["risk-guide", "site-opendate", "accident-rate"]);
   add("pages-risk", ["risk-assessment", "risk-overview", "risk-cover", "risk-site", "risk-criteria", "risk-meeting", "risk-training",
     "risk-attendees", "risk-meeting-photos", "risk-print-all", "risk-hazard-types", "risk-table", "risk-photos"]);
   add("pages-accident", ["industrial-accident"]);
@@ -1343,6 +1343,8 @@ function App() {
     return [];
   });
   const [catRefreshKey, setCatRefreshKey] = React.useState(0);
+  // 로그인 전에는 서버가 메뉴 설정과 글을 주지 않으므로, 로그인하면(계정이 바뀌면) 다시 불러온다
+  const loginUid = currentUserData ? currentUserData.id : null;
   // 좌측 날개(현재 메뉴 하위 목록) — TopNav가 계산해 올려줌
   const [navModel, setNavModel] = React.useState(null);
   // 서버 조회가 재시도 끝에도 실패하면 화면 아래에 안내(목록이 '비어 보일' 수 있는 상황을 알려줌)
@@ -1362,7 +1364,7 @@ function App() {
     window.WV_API.getMenuOrder().then(order => {
       if (Array.isArray(order)) { setMenuOrder(order); try { localStorage.setItem(MENU_ORDER_CACHE, JSON.stringify(order)); } catch (e) {} }
     });
-  }, [catRefreshKey]);
+  }, [catRefreshKey, loginUid]);
   // 상단 고정메뉴 '숨김' 목록 — 캐시 우선, 그다음 DB
   const MENU_HIDDEN_CACHE = "wv_menu_hidden";
   const [menuHidden, setMenuHidden] = React.useState(() => {
@@ -1373,7 +1375,7 @@ function App() {
     window.WV_API.getMenuHidden().then(hidden => {
       if (Array.isArray(hidden)) { setMenuHidden(hidden); try { localStorage.setItem(MENU_HIDDEN_CACHE, JSON.stringify(hidden)); } catch (e) {} }
     });
-  }, [catRefreshKey]);
+  }, [catRefreshKey, loginUid]);
   // 상단 메뉴·하위 항목 '이름 바꾸기' 목록 — 캐시 우선, 그다음 DB
   const MENU_LABELS_CACHE = "wv_menu_labels";
   const [menuLabels, setMenuLabels] = React.useState(() => {
@@ -1384,7 +1386,7 @@ function App() {
     window.WV_API.getMenuLabels().then(labels => {
       if (labels && typeof labels === "object") { setMenuLabels(labels); try { localStorage.setItem(MENU_LABELS_CACHE, JSON.stringify(labels)); } catch (e) {} }
     });
-  }, [catRefreshKey]);
+  }, [catRefreshKey, loginUid]);
   // 상단 메뉴로 올린 카테고리 — 캐시 우선, 그다음 DB. 설정 없으면 기본값.
   const PROMO_CACHE = "wv_promoted_cats";
   const [promotedCats, setPromotedCats] = React.useState(() => {
@@ -1397,7 +1399,7 @@ function App() {
       const v = Array.isArray(ids) ? ids : (window.WV_PROMOTED_DEFAULT || ["risk-assessment", "worker-feedback"]);
       setPromotedCats(v); try { localStorage.setItem(PROMO_CACHE, JSON.stringify(v)); } catch (e) {}
     });
-  }, [catRefreshKey]);
+  }, [catRefreshKey, loginUid]);
   // 상단 메뉴 하위 항목을 다른 상단 메뉴로 옮긴 설정 — 캐시 우선, 그다음 DB.
   const MENU_MOVES_CACHE = "wv_menu_moves";
   const [menuMoves, setMenuMoves] = React.useState(() => {
@@ -1410,7 +1412,7 @@ function App() {
       const v = mv;
       setMenuMoves(v); try { localStorage.setItem(MENU_MOVES_CACHE, JSON.stringify(v)); } catch (e) {}
     });
-  }, [catRefreshKey]);
+  }, [catRefreshKey, loginUid]);
   // DB에서 받은 '진짜' 목록일 때만 캐시에 저장하기 위한 플래그 (mock 안전망은 저장 금지)
   const catAuthoritativeRef = React.useRef(false);
   const [livePosts, setLivePosts] = React.useState(window.WV_DATA.posts || []);
@@ -1435,7 +1437,7 @@ function App() {
         setLivePosts(mapped);
       }
     }).catch(() => {});
-  }, []);
+  }, [loginUid]);
 
   // livePosts가 바뀔 때마다 카테고리별 count 계산
   React.useEffect(() => {
@@ -1604,6 +1606,7 @@ function App() {
   };
 
   const login = (user) => {
+    window.WV_API._sitesCache = null;   // 앞 계정이 받아 둔 사업장 목록을 다음 계정이 보지 않게 비운다
     const payload = { userId: user.id, at: Date.now() };
     localStorage.setItem(AUTH_KEY, JSON.stringify(payload));
     localStorage.setItem("wv_user", JSON.stringify(user));
@@ -1613,6 +1616,7 @@ function App() {
     setRoute(hashRoute.name !== "dashboard" ? hashRoute : { name: "dashboard" });
   };
   const logout = () => {
+    window.WV_API._sitesCache = null;   // 앞 계정이 받아 둔 사업장 목록을 다음 계정이 보지 않게 비운다
     fetch("/api/logout", { method: "POST" }).catch(() => {}); // 세션 쿠키 제거
     localStorage.removeItem(AUTH_KEY);
     localStorage.removeItem("wv_user");
@@ -1652,7 +1656,9 @@ function App() {
     return (
       <div className="app-shell-login" data-mood={t.mood} data-dark={t.dark}>
         <LoginScreen onLogin={login} />
-        <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, padding: "12px 16px", textAlign: "center", fontSize: 12, color: "var(--fg-3)", zIndex: 5 }}>
+        {/* 휴대폰에서는 로그인 버튼을 가리지 않게 화면 맨 아래에 이어 붙인다 */}
+        <style>{`.login-foot{position:fixed;bottom:0;left:0;right:0;z-index:5} @media (max-width:900px),(max-height:700px){.login-foot{position:static}}`}</style>
+        <div className="login-foot" style={{ padding: "12px 16px", textAlign: "center", fontSize: 12, color: "var(--fg-3)" }}>
           <a href="docs/privacy-policy.pdf" target="_blank" rel="noopener noreferrer" style={{ color: "var(--fg-2)", fontWeight: 700, textDecoration: "none" }}>개인정보처리방침</a>
           <span style={{ margin: "0 8px", color: "var(--fg-4)" }}>·</span>
           ⓒ {new Date().getFullYear()} (주)윌앤비전
@@ -1918,6 +1924,8 @@ function App() {
           <RiskGuideView key={route.tab || "overview"} onNav={onNav} currentUser={currentUser} role={role} tab={route.tab} />
         ) : route.name === "site-opendate" ? (
           <SiteOpenDateView onNav={onNav} />
+        ) : route.name === "accident-rate" ? (
+          <AccidentRateGuideView onNav={onNav} />
         ) : route.name === "risk-assessment" ? (
           <RiskAssessmentView key={route.at || 0} onNav={onNav} currentUser={currentUser}
             fromRiskFlow={!!route.list} />

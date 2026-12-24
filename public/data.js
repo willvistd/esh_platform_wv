@@ -56,6 +56,7 @@ window.WV_DATA = (() => {
     { id: "home-notice",         name: "전사공지",           group: "홈" },
     { id: "submissions",         name: "이행사항 제출현황",   group: "사업장관리" },
     { id: "site-opendate",       name: "사업개시번호 찾기",   group: "사업장관리" },
+    { id: "accident-rate",       name: "사업장 산업재해 현황 조회", group: "사업장관리" },
     { id: "industrial-accident", name: "산업재해현황",       group: "사업장관리" },
     { id: "tool-org-chart",      name: "안전보건 조직도",    group: "사업장관리" },
     { id: "supervisors",         name: "관리감독자 선임현황", group: "사업장관리" },
@@ -114,7 +115,7 @@ window.WV_DATA = (() => {
     if (window.WV_IA_ROLES.includes(role)) set.add("industrial-accident");
     if (set.has("manage-categories")) set.add("manage-banners");
     ["home-notice", "sd-intro"].forEach((x) => set.add(x));
-    if (set.has("cat:risk-assessment")) { set.add("site-opendate"); }
+    if (set.has("cat:risk-assessment")) { set.add("site-opendate"); set.add("accident-rate"); }
     if (set.has("submissions")) { set.add("supervisors"); }
     if (set.has("legal-checker")) { set.add("legal-search"); set.add("legal-ai"); }
     // 질의회시 DB(legal-qa)는 시스템 관리자만 — 자동으로 붙여주지 않음(소유자 요청)
@@ -272,7 +273,7 @@ window.WV_menusFor = (user, role) => {
     add.forEach(m => { if (!base.includes(m)) base.push(m); });
   }
   if (user && window.WV_isSiteViewer({ ...user, role })) {
-    ["manage-sites", "site-opendate"].forEach(m => { if (!base.includes(m)) base.push(m); });
+    ["manage-sites", "site-opendate", "accident-rate"].forEach(m => { if (!base.includes(m)) base.push(m); });
     // 채용팀은 이행사항 제출현황도 뺀다. IT사업본부는 다른 지원부서처럼 본부별 현황을 본다
     const drop = ["supervisors", "team-sites"].concat(window.WV_isIT({ ...user, role }) ? [] : ["submissions"]);
     return base.filter(m => !drop.includes(m));
