@@ -292,14 +292,14 @@ const cloneEvaluation = (sourceEvalId, newCtx) => {
   });
 };
 
-// ── 최초평가 자동생성(과태료 대비, 2027-01-31까지 한시 기능) ──
+// ── 최초평가 자동생성(과태료 대비, 기한 없음: 소유자 지시 2026-12-24) ──
 //   한번도 평가한 적 없는 사업장이 '표준 최초평가'를 복사해 임시저장으로 생성.
-//   작성일은 2026년 12월 28일로 고정(소유자 요청).
+//   작성일: 2027-01-31까지 가져온 것은 2026-12-28로 고정(소유자 요청), 그 뒤에는 가져온 날(지난 날짜로 서류가 만들어지지 않게).
 const GEN_FIX_DATE = "2026-12-28";
-const GEN_DEADLINE_MS = new Date("2027-01-31T23:59:59+09:00").getTime();
-const genInitialAvailable = () => Date.now() <= GEN_DEADLINE_MS;
+const GEN_FIX_UNTIL_MS = new Date("2027-01-31T23:59:59+09:00").getTime();
+const genDate = () => Date.now() <= GEN_FIX_UNTIL_MS ? GEN_FIX_DATE : new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
 
-// 평가를 '표준'으로 지정/해제 (관리자급)
+// 평가를 '표준'으로 지정/해제 (시스템 관리자)
 const setEvalTemplate = (evalId, on) => {
   const list = getEvalList();
   const e = list.find(x => x.evalId === evalId);
@@ -309,29 +309,33 @@ const setEvalTemplate = (evalId, on) => {
 };
 
 // 생성된 최초평가의 날짜·사업장명을 고정값으로 맞춤
-const patchGenDates = (newEvalId, siteName) => {
+const patchGenDates = (newEvalId, siteName, date) => {
   const mk = `wv_risk_meeting_${newEvalId}`;
   const m = riskLoad(mk);
-  if (m && m.form) { m.form.회의일자 = GEN_FIX_DATE; riskSave(mk, m); }
+  if (m && m.form) { m.form.회의일자 = date; riskSave(mk, m); }
   const ck = `wv_risk_cover_${newEvalId}`;
   const c = riskLoad(ck);
   if (c && c.form) {
     if (siteName) c.form.사업장명 = siteName;
-    c.form.평가기간_시작 = GEN_FIX_DATE;
-    c.form.평가기간_종료 = GEN_FIX_DATE;
-    if (c.form.관리감독자_일자) c.form.관리감독자_일자 = GEN_FIX_DATE;
+    c.form.평가기간_시작 = date;
+    c.form.평가기간_종료 = date;
+    ["관리감독자_일자", "근로자대표_일자", "안전관리자_일자", "안전보건관리책임자_일자"].forEach(k => { if (c.form[k]) c.form[k] = date; });
     riskSave(ck, c);
   }
   const sk = `wv_risk_site_${newEvalId}`;
   const s = riskLoad(sk);
   if (s && s.form && siteName) { s.form.사업장명 = siteName; riskSave(sk, s); }
+  // 전파교육: 표준의 사업장 이름과 교육한 날이 남지 않게 한다. 교육한 날은 실제로 한 날을 직접 적는다
+  const tk = `wv_risk_training_${newEvalId}`;
+  const t = riskLoad(tk);
+  if (t && t.form) { if (siteName) t.form.사업장명 = siteName; t.form.교육일자 = ""; riskSave(tk, t); }
 };
 
 // 표준 최초평가를 복사해 사업장 최초평가(임시저장) 생성
 //   company: 새 평가가 속할 본부. 다른 본부 표준을 가져오면 우리 본부에도 있는 공정표만 복사된다
 const createInitialFromTemplate = (template, siteName, siteId, company = template.company) => {
-  const year = 2026;
-  const date = GEN_FIX_DATE;
+  const date = genDate();
+  const year = Number(date.slice(0, 4));
   const evalId = generateEvalId("initial", company, year, date, siteName);
   undeleteEval(evalId);   // 지웠던 것과 같은 ID면 묘비에서 빼기
   const newCtx = { evalId, type: "initial", company, year, date, 사유: "", 사업장명: siteName, siteId: siteId || "", genLocked: true, ownerUid: RISK_USER_ID, createdAt: new Date().toISOString() };
@@ -339,7 +343,7 @@ const createInitialFromTemplate = (template, siteName, siteId, company = templat
   const list = getEvalList();
   if (!list.find(e => e.evalId === evalId)) { list.push(newCtx); saveEvalList(list); }
   cloneEvaluation(template.evalId, newCtx);
-  patchGenDates(evalId, siteName);
+  patchGenDates(evalId, siteName, date);
   setEvalContext(newCtx);
   return newCtx;
 };
@@ -4531,7 +4535,7 @@ const riskIsReadOnly = () => {
   try { const u = JSON.parse(localStorage.getItem("wv_user") || "null"); return !!u && RISK_READONLY_ROLES.includes(u.role); }
   catch (e) { return false; }
 };
-// 저장 전에 부른다. 보기 전용 계정과, 관리자급이 아닌 사람이 연 표준 자료는 여기서 멈춘다
+// 저장 전에 부른다. 보기 전용 계정과, 시스템 관리자가 아닌 사람이 연 표준 자료는 여기서 멈춘다
 const riskGuardWrite = (key) => {
   if (riskIsReadOnly()) {
     try { window.alert("이 계정은 보기 전용입니다. 위험성평가는 저장할 수 없습니다.\n작성 권한이 있는 계정으로 로그인해 주세요."); } catch (e) {}
@@ -4546,7 +4550,7 @@ const riskEvalIdOfKey = (k) => {
   const m = k.match(/^wv_risk_(?:cover|site|meeting|photos|training)_(.+)$/) || k.match(/^wv_risk_mtgphotos_(?:meeting|training)_(.+)$/) || k.match(/^wv_risk_table_(.+)_([^_]+)$/);
   return m ? m[1] : "";
 };
-const RISK_TPL_ROLES = ["admin", "ceo", "hs_chief", "safety"];
+const RISK_TPL_ROLES = ["admin"];   // 표준 자료를 고치고 지정·해제하는 사람. 서버(riskEvalWritable)와 같은 기준
 const riskIsLockedTemplate = (evalId) => {
   if (!evalId) return false;
   try { const u = JSON.parse(localStorage.getItem("wv_user") || "null"); if (u && RISK_TPL_ROLES.includes(u.role)) return false; } catch (e) {}
@@ -5348,7 +5352,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   );
   const [newSiteName, setNewSiteName] = React.useState("");
   const [cloneFromId, setCloneFromId] = React.useState("");
-  // 최초평가 자동생성(한시) 모달 상태
+  // 최초평가 가져오기 모달 상태
   const [showGenModal, setShowGenModal] = React.useState(false);
   const [genTemplateId, setGenTemplateId] = React.useState("");
   const [genSiteName, setGenSiteName] = React.useState("");
@@ -5419,9 +5423,8 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     return () => { window.removeEventListener("wv-risk-changed", h); window.removeEventListener("focus", h); };
   }, []);
 
-  // ── 최초평가 자동생성(한시, 2027-01-31까지) ──
-  const canTpl = ["admin", "ceo", "hs_chief", "safety"].includes(currentUser?.role);
-  const genAvailable = genInitialAvailable();
+  // ── 최초평가 자동생성 ──
+  const canTpl = RISK_TPL_ROLES.includes(currentUser?.role);
   const canWriteRisk = !["viewer", "exec"].includes(currentUser?.role);
   // 내 본부 이름(공정표가 있는 본부만). 표준은 모두 보여주되 우리 본부 것을 위에 둔다.
   //   ⚠ 예전에는 우리 본부 표준이 없으면 상자를 통째로 숨겨서, 직원은 이 기능이 있는지도 알 수 없었다(소유자 지적 2026-12-23)
@@ -5452,7 +5455,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     setEvalTemplate(e.evalId, !e.isTemplate);
     refreshList();
   };
-  // 정기/수시 평가를 '최초'로 복사하고 표준으로 지정(관리자급). 기존 최초 표준 시스템을 그대로 활용.
+  // 정기/수시 평가를 '최초'로 복사하고 표준으로 지정(시스템 관리자). 기존 최초 표준 시스템을 그대로 활용.
   const copyToInitialTemplate = (src) => {
     const siteName = src.사업장명 || getEvalSiteName(src) || "";
     const year = src.year || new Date().getFullYear();
@@ -5486,10 +5489,11 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     const matched = allSites.find(s => normSite(s.사업장명 || s.name) === normSite(siteName));
     const company = genCompanyOf(tpl, matched);
     // 이미 있는 최초평가를 표준으로 덮어쓰지 않는다
-    const dupId = generateEvalId("initial", company, 2026, GEN_FIX_DATE, siteName);
-    const dup = getEvalList().find(e => !e.isTemplate && e.type === "initial" && (e.evalId === dupId || (Number(e.year) === 2026 && normSite(getEvalSiteName(e)) === normSite(siteName))));
+    const date = genDate(), year = Number(date.slice(0, 4));
+    const dupId = generateEvalId("initial", company, year, date, siteName);
+    const dup = getEvalList().find(e => !e.isTemplate && e.type === "initial" && (e.evalId === dupId || normSite(getEvalSiteName(e)) === normSite(siteName)));   // 최초평가는 사업장에 한 번만. 해가 바뀌어도 또 만들지 않는다
     if (dup || getEvalList().some(e => e.evalId === dupId)) {
-      alert(`'${siteName}'에는 이미 2026년 최초평가가 있습니다.\n작성한 내용이 지워지지 않도록 새로 만들지 않았습니다. '최초 위험성평가'에서 이어서 작성해 주세요.`); return;
+      alert(`'${siteName}'에는 이미 ${(dup && dup.year) || year}년 최초평가가 있습니다.\n작성한 내용이 지워지지 않도록 새로 만들지 않았습니다. '최초 위험성평가'에서 이어서 작성해 주세요.`); return;
     }
     if (await riskTakenByOther(dupId)) return;
     const ctx = createInitialFromTemplate(tpl, siteName, matched ? String(matched.id) : "", company);
@@ -5572,7 +5576,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   const filteredList = visibleEvals
     .filter(e => selectedType && e.type === selectedType.id)
     .filter(e => !selectedCompany || e.company === selectedCompany)
-    .filter(e => canTpl || !e.isTemplate)   // 표준은 관리자급만 목록에 보임(일반 사업장 목록에선 숨김)
+    .filter(e => canTpl || !e.isTemplate)   // 표준은 시스템 관리자만 목록에 보임(일반 사업장 목록에선 숨김)
     .sort((a, b) => (b.year || 0) - (a.year || 0) || (b.date || "").localeCompare(a.date || ""));
 
   // 복제 대상 후보 (같은 종류·본부의 이전 평가)
@@ -5580,17 +5584,21 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     selectedType && e.type === selectedType.id && e.company === selectedCompany);
 
   // 표준 자료: 임원·열람 전용까지 모든 계정에 늘 보인다(소유자 요청 2026-12-24). 지우는 버튼은 없다
-  const canBringTpl = genAvailable && canWriteRisk && !noOwnSites;   // 맡은 사업장이 없으면 가져올 곳이 없다
+  const canBringTpl = canWriteRisk && !noOwnSites;   // 맡은 사업장이 없으면 가져올 곳이 없다
   const standardBox = (
-    <div style={{ padding: "16px 20px", border: "1px solid #fdba74", borderRadius: 12, marginBottom: 24, background: "var(--card-bg)" }}>
-      <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>윌앤비전 본사 표준 위험성평가 자료</div>
-      <div style={{ fontSize: 13, color: "var(--fg-3)", marginBottom: 12 }}>{initialTemplates.length ? "어떻게 쓰는지 참고하는 본보기입니다. 누구나 볼 수 있고, 내용은 관리자만 고칩니다." + (canBringTpl ? " 우리 사업장으로 가져와서 고쳐 쓰는 것은 2027년 1월 31일까지 할 수 있습니다." : "") : canTpl ? "아직 표준으로 지정한 평가가 없습니다. 최초 위험성평가 목록에서 본보기로 쓸 평가의 「표준 지정」을 누르면 모든 사람에게 여기에 보입니다." : "아직 등록된 표준 자료가 없습니다."}</div>
+    <div style={{ padding: "18px 22px", border: "2px solid #fdba74", borderRadius: 16, marginBottom: 18, background: "var(--card-bg)", wordBreak: "keep-all" }}>
+      <div style={{ fontSize: 18, fontWeight: 800, color: "#9a3412", marginBottom: 4 }}>윌앤비전 본사 표준 위험성평가 자료</div>
+      <div style={{ fontSize: 13.5, lineHeight: 1.6, color: "var(--fg-2)", marginBottom: 12 }}>
+        {!initialTemplates.length ? (canTpl ? "아직 표준으로 지정한 평가가 없습니다. 최초 위험성평가 목록에서 본보기로 쓸 평가의 「표준 지정」을 누르면 모든 사람에게 여기에 보입니다." : "아직 등록된 표준 자료가 없습니다.")
+          : canBringTpl ? <>위험성평가를 한 번도 한 적이 없는 사업장은 이 자료를 가져와 우리 사업장에 맞게 고쳐 쓰세요.</>
+          : "어떻게 쓰는지 참고하는 본보기입니다."}
+      </div>
       {initialTemplates.map(t => (
-        <div key={t.evalId} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "8px 0", borderTop: "1px solid var(--line)" }}>
+        <div key={t.evalId} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: initialTemplates.length > 1 ? "8px 0" : 0, borderTop: initialTemplates.length > 1 ? "1px solid var(--line)" : "none" }}>
           {/* 제목이 곧 본사 자료라 이름을 되풀이하지 않는다(소유자 요청). 표준이 둘 이상일 때만 구별하려고 이름을 쓴다 */}
           {initialTemplates.length > 1 && <span style={{ flex: 1, minWidth: 160, fontSize: 14 }}>{t.company}{initialTemplates.filter(x => x.company === t.company).length > 1 && t.사업장명 ? ` ${t.사업장명}` : ""}</span>}
-          <button className="btn btn-secondary btn-sm" onClick={() => startEvaluation(t)}>내용 보기</button>
-          {canBringTpl && <button className="btn btn-secondary btn-sm" onClick={() => openGenModal(t.evalId)}>우리 사업장으로 가져오기</button>}
+          {canBringTpl && <button className="btn" style={{ background: "#c2410c", color: "#fff", borderColor: "#c2410c" }} onClick={() => openGenModal(t.evalId)}>우리 사업장으로 가져오기</button>}
+          <button className="btn btn-secondary" onClick={() => startEvaluation(t)}>내용 보기</button>
         </div>
       ))}
     </div>
@@ -5613,20 +5621,6 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
       {/* ── 단계 1: 평가 종류 선택 ── */}
       {stage === "type" && (
         <div style={{ maxWidth: 1280, marginTop: 28 }}>
-          {/* 한시: 한번도 평가한 적 없는 사업장용 최초평가 자동생성 (2027-01-31까지) — 규정 배너보다 위에 먼저 안내 */}
-          {canBringTpl && (
-            <div role="button" tabIndex={0} onClick={() => openGenModal()} onKeyDown={e => { if (e.key === "Enter") openGenModal(); }}
-              style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16, background: "linear-gradient(100deg,#fff7ed,#fef2f2)", border: "2px solid #fdba74", borderRadius: 16, padding: "18px 24px", cursor: "pointer", marginBottom: 18 }}>
-              <div style={{ width: 46, height: 46, borderRadius: 12, background: "#ea580c", display: "grid", placeItems: "center", flexShrink: 0 }}>
-                <Icon name="alert" size={24} style={{ color: "#fff" }} />
-              </div>
-              <div style={{ flex: "1 1 200px", minWidth: 0, wordBreak: "keep-all" }}>
-                <div style={{ fontSize: 18, fontWeight: 800, color: "#9a3412" }}>우리 사업장은 아직 한번도 평가한 적이 없어요 · 최초평가 자료 만들기</div>
-                <div style={{ fontSize: 13, color: "#b45309", marginTop: 3 }}>표준 최초평가를 우리 사업장으로 가져와 임시저장합니다. <b>2027년 1월 31일까지만</b> 제공되니 서둘러 작성하세요.</div>
-              </div>
-              <span style={{ fontSize: 15, fontWeight: 800, color: "#ea580c", whiteSpace: "nowrap" }}>자료 만들기 →</span>
-            </div>
-          )}
           {standardBox}
           {/* 사업장 위험성평가 규정 작성·출력 (최초~수시 3칸 폭 전체) */}
           <div onClick={() => onNav({ name: "risk-rule" })}
@@ -5909,15 +5903,15 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
         </div>
       )}
 
-      {/* ── 최초평가 자동생성(한시) 모달 ── */}
+      {/* ── 최초평가 가져오기 모달 ── */}
       {showGenModal && (
         <div onClick={() => setShowGenModal(false)}
           style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "grid", placeItems: "center", zIndex: 1000, padding: 16 }}>
           <div onClick={ev => ev.stopPropagation()}
             style={{ background: "var(--card-bg)", borderRadius: 14, padding: 24, width: "min(560px, 100%)", maxHeight: "88vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.3)" }}>
-            <div style={{ fontSize: 18, fontWeight: 800, color: "#9a3412", marginBottom: 6 }}>최초평가 자료 만들기</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: "#9a3412", marginBottom: 6 }}>우리 사업장으로 가져오기</div>
             <div style={{ fontSize: 13, color: "var(--fg-2)", lineHeight: 1.6, marginBottom: 16 }}>
-              한번도 위험성평가를 한 적이 없는 사업장을 위한 자료입니다. 표준 최초평가를 골라 우리 사업장으로 가져오면 <b>임시저장</b>으로 생성됩니다. 작성일은 <b>2026년 12월 28일</b>로 고정되며, 내용을 확인한 뒤 제출하세요.
+              위험성평가를 한 번도 한 적이 없는 사업장을 위한 자료입니다. 표준 최초평가를 골라 우리 사업장으로 가져오면 <b>임시저장</b>으로 생성됩니다. 작성일은 <b>{genDate().replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1년 $2월 $3일")}</b>로 들어가며, 내용을 확인한 뒤 제출하세요.
             </div>
             <label style={{ display: "block", fontSize: 12, fontWeight: 700, marginBottom: 6 }}>사업장명</label>
             <div style={{ marginBottom: 16 }}>
@@ -5943,7 +5937,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
               <button onClick={() => setShowGenModal(false)}
                 style={{ padding: "8px 16px", background: "none", border: "1px solid var(--line)", borderRadius: 6, cursor: "pointer", fontSize: 13 }}>취소</button>
               <button onClick={handleGenCreate}
-                style={{ padding: "8px 18px", background: "#ea580c", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer", fontSize: 13, fontWeight: 700 }}>자료 만들기 →</button>
+                style={{ padding: "8px 18px", background: "#c2410c", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer", fontSize: 13, fontWeight: 700 }}>가져오기</button>
             </div>
           </div>
         </div>
@@ -6054,7 +6048,7 @@ const RiskOverviewView = ({ onNav, currentUser }) => {
     );
   }
 
-  // 보기만 하는 화면: 임원·열람 전용, 또는 관리자급이 아닌 사람이 연 표준 자료
+  // 보기만 하는 화면: 임원·열람 전용, 또는 시스템 관리자가 아닌 사람이 연 표준 자료
   const isTpl = riskIsLockedTemplate(evalId), lookOnly = isTpl || riskIsReadOnly();
 
   // 각 단계 완료 상태 계산
