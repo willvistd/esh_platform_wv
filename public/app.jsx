@@ -141,7 +141,7 @@ const api = {
       return { success: false, otpRequired: true, pendingId: result.pendingId, emailMasked: result.emailMasked };
     }
     if (!result || !result.success || !result.user) {
-      return { success: false, blocked: !!(result && result.blocked), left: result && result.left, message: (result && result.message) || "이메일 또는 비밀번호가 올바르지 않습니다." };
+      return { success: false, blocked: !!(result && result.blocked), left: result && result.left, message: (result && result.message) || "아이디 또는 비밀번호가 올바르지 않습니다." };
     }
     return { success: true, user: this._normalizeUser(result.user) };
   },
@@ -1656,8 +1656,7 @@ function App() {
     return (
       <div className="app-shell-login" data-mood={t.mood} data-dark={t.dark}>
         <LoginScreen onLogin={login} />
-        {/* 휴대폰에서는 로그인 버튼을 가리지 않게 화면 맨 아래에 이어 붙인다 */}
-        <style>{`.login-foot{position:fixed;bottom:0;left:0;right:0;z-index:5} @media (max-width:900px),(max-height:700px){.login-foot{position:static}}`}</style>
+        {/* 화면에 띄우지 않고 맨 아래에 이어 붙인다(버튼이나 신청서 글을 가리지 않게) */}
         <div className="login-foot" style={{ padding: "12px 16px", textAlign: "center", fontSize: 12, color: "var(--fg-3)" }}>
           <a href="docs/privacy-policy.pdf" target="_blank" rel="noopener noreferrer" style={{ color: "var(--fg-2)", fontWeight: 700, textDecoration: "none" }}>개인정보처리방침</a>
           <span style={{ margin: "0 8px", color: "var(--fg-4)" }}>·</span>

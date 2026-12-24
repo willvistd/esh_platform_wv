@@ -1,239 +1,10 @@
 // 윌앤비전 - 로그인 화면
 
 
-const LoginScreen = ({ onLogin }) => {
-  const D = window.WV_DATA;
-  const [mode, setMode] = React.useState("login");      // login | register
-  const [email, setEmail] = React.useState("");
-  const [password, setPassword] = React.useState("");
-  const [showPw, setShowPw] = React.useState(false);
-  const [error, setError] = React.useState("");
-  const [warn, setWarn] = React.useState("");
-  const [loading, setLoading] = React.useState(false);
-  const [demo, setDemo] = React.useState(false);
-  const [otp, setOtp] = React.useState(null);       // { pendingId, emailMasked }
-  const [otpCode, setOtpCode] = React.useState("");
-  const [otpMsg, setOtpMsg] = React.useState("");
-  const [capsOn, setCapsOn] = React.useState(false); // 비밀번호 입력 시 Caps Lock 감지
-  const detectCaps = (e) => { try { if (e.getModifierState) setCapsOn(e.getModifierState("CapsLock")); } catch (err) {} };
-
-  // 데모 모드 여부 확인 (데모 배포에서만 true)
-  React.useEffect(() => {
-    fetch("/api/meta").then(r => r.json()).then(m => setDemo(!!(m && m.demo))).catch(() => {});
-  }, []);
-  // 동시접속 차단으로 밀려나 로그아웃된 경우 안내
-  React.useEffect(() => {
-    try { const m = localStorage.getItem("wv_kick_msg"); if (m) { setWarn(m); localStorage.removeItem("wv_kick_msg"); } } catch (e) {}
-  }, []);
-
-  // 가입 화면이면 RegisterScreen만 렌더링
-  if (mode === "register") {
-    return <RegisterScreen onBack={() => setMode("login")} />;
-  }
-
-  const submit = async (e) => {
-    e?.preventDefault?.();
-    setError(""); setWarn("");
-    setLoading(true);
-    try {
-      const result = await window.WV_API.login(email.toLowerCase().trim(), password);
-      if (result.success) {
-        setLoading(false);
-        onLogin(result.user);
-      } else if (result.otpRequired) {
-        // 새 기기 — 이메일 인증코드 입력 단계로
-        setLoading(false); setError(""); setWarn("");
-        setOtp({ pendingId: result.pendingId, emailMasked: result.emailMasked });
-        setOtpCode(""); setOtpMsg("");
-      } else {
-        // 실패 횟수는 서버가 센다(예전에는 화면에서만 세어 새로 고치면 0이 됐다)
-        setError(result.message || "아이디 또는 비밀번호가 일치하지 않습니다.");
-        if (!result.blocked && typeof result.left === "number" && result.left <= 5) {
-          setWarn(result.left > 0 ? `${result.left}번 더 틀리면 잠시 로그인할 수 없습니다.` : "지금부터 잠시 로그인할 수 없습니다. 10분쯤 뒤에 다시 시도해 주세요.");
-        }
-        setLoading(false);
-      }
-    } catch (err) {
-      setError("서버 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.");
-      setLoading(false);
-    }
-  };
-
-  // 새 기기 이메일 인증코드 검증
-  const submitOtp = async (e) => {
-    e?.preventDefault?.();
-    if (!otp) return;
-    setOtpMsg(""); setLoading(true);
-    try {
-      const result = await window.WV_API.verifyOtp(otp.pendingId, otpCode);
-      if (result.success) { setLoading(false); onLogin(result.user); }
-      else { setLoading(false); setOtpMsg(result.message || "인증코드가 올바르지 않습니다."); }
-    } catch (err) { setLoading(false); setOtpMsg("서버 연결에 실패했습니다."); }
-  };
-  const resendOtp = async () => {
-    if (!otp) return;
-    setOtpMsg("");
-    const r = await window.WV_API.resendOtp(otp.pendingId);
-    setOtpMsg(r && r.success ? "인증코드를 다시 보냈습니다." : (r && r.message) || "재발송에 실패했습니다.");
-  };
-
-  // 새 기기 인증코드 입력 화면
-  if (otp) {
-    return (
-      <div className="login-page">
-        <aside className="login-brand">
-          <div className="login-brand-inner">
-            <div className="login-brand-mark">
-              <img src="assets/logo-will-vision2.png" alt="윌앤비전 로고" className="login-brand-logo" />
-              <div>
-                <div className="login-brand-name">Will&amp;Vision</div>
-                <div className="login-brand-sub">통합 안전보건 플랫폼</div>
-              </div>
-            </div>
-          </div>
-        </aside>
-        <main className="login-form-panel">
-          <div className="login-form-wrap">
-            <div className="login-mobile-mark"><img src="assets/logo-will-vision2.png" alt="윌앤비전" /><span>통합 안전보건 플랫폼</span></div>
-            <h1 className="login-title">새 기기 인증</h1>
-            <p className="login-subtitle" style={{ marginBottom: 20 }}>
-              처음 접속하는 기기예요. <b>{otp.emailMasked}</b> 로 보낸<br />6자리 인증코드를 입력해 주세요. (유효 10분)
-            </p>
-            <form onSubmit={submitOtp}>
-              <div className="login-field">
-                <label className="login-label">인증코드</label>
-                <input className="login-input" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
-                  value={otpCode} onChange={e => setOtpCode(e.target.value.replace(/[^0-9]/g, ""))}
-                  placeholder="숫자 6자리" autoFocus
-                  style={{ letterSpacing: 6, fontSize: 20, textAlign: "center", fontWeight: 700 }} />
-              </div>
-              {otpMsg && <div className={otpMsg.includes("보냈") ? "login-warn" : "login-error"} role="alert" style={{ marginTop: 6 }}><Icon name="alert" size={13} /> {otpMsg}</div>}
-              <button type="submit" className="login-btn" disabled={loading || otpCode.length < 6} style={{ marginTop: 16 }}>
-                {loading ? <span className="login-spinner" /> : "인증하고 로그인"}
-              </button>
-            </form>
-            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 16, fontSize: 13 }}>
-              <button type="button" onClick={resendOtp} style={{ background: "none", border: "none", color: "var(--primary)", cursor: "pointer", fontWeight: 600, padding: 0 }}>코드 다시 받기</button>
-              <button type="button" onClick={() => { setOtp(null); setOtpCode(""); setOtpMsg(""); setPassword(""); }} style={{ background: "none", border: "none", color: "var(--fg-3)", cursor: "pointer", padding: 0 }}>← 다시 로그인</button>
-            </div>
-          </div>
-        </main>
-      </div>
-    );
-  }
-
-  return (
-    <div className="login-page">
-      {/* Left brand panel */}
-      <aside className="login-brand">
-        <div className="login-brand-inner">
-          <div className="login-brand-mark">
-            <img
-              src="assets/logo-will-vision2.png"
-              alt="윌앤비전 주식회사 로고"
-              className="login-brand-logo"
-            />
-            <div>
-              <div className="login-brand-name">Will&amp;Vision</div>
-              <div className="login-brand-sub">통합 안전보건 플랫폼</div>
-            </div>
-          </div>
-
-          <div className="login-brand-pitch">
-            <div className="login-brand-eyebrow"><Icon name="shield-check" size={12} /> 윌앤비전이 함께하는 안전 일터</div>
-            <h1>모든 임직원의 안전과 건강을<br/>한 곳에서 관리합니다.</h1>
-            <p>
-              위험성평가 · MSDS · 안전교육 · 이행제출까지<br/>
-              법정 의무 자료를 자동화합니다.
-            </p>
-          </div>
-
-          <div className="login-brand-footer">
-            ©2026 윌앤비전(주)
-          </div>
-
-          <div className="login-orbs">
-            <span /><span /><span />
-          </div>
-        </div>
-      </aside>
-
-      {/* Right form panel */}
-      <main className="login-form-panel">
-        <div className="login-form-wrap">
-          <div className="login-mobile-mark"><img src="assets/logo-will-vision2.png" alt="윌앤비전" /><span>통합 안전보건 플랫폼</span></div>
-          <div className="login-form-hd">
-            <div className="login-mini-eyebrow">
-              <Icon name="lock" size={11} /> 보안 로그인
-            </div>
-            <h2>로그인</h2>
-            <p>등록된 계정으로 로그인하세요.</p>
-          </div>
-
-          <form className="login-form" onSubmit={submit}>
-            <label className="login-field">
-              <span>아이디</span>
-              <div className="login-input-wrap">
-                <Icon name="user" size={14} />
-                <input type="text" autoComplete="username"
-                  placeholder="아이디 입력"
-                  value={email} onChange={e => setEmail(e.target.value)} autoFocus />
-              </div>
-            </label>
-
-            <label className="login-field">
-              <span>비밀번호</span>
-              <div className="login-input-wrap">
-                <Icon name="lock" size={14} />
-                <input type={showPw ? "text" : "password"} autoComplete="current-password" placeholder="••••••••"
-                  value={password} onChange={e => setPassword(e.target.value)}
-                  onKeyDown={detectCaps} onKeyUp={detectCaps} onBlur={() => setCapsOn(false)} />
-                <button type="button" className="login-input-action" onClick={() => setShowPw(s => !s)}>
-                  <Icon name="eye" size={14} />
-                </button>
-              </div>
-              {capsOn && (
-                <div className="login-warn" role="alert" style={{ marginTop: 6 }}>
-                  <Icon name="alert" size={13} /> Caps Lock(대문자 잠금)이 켜져 있습니다.
-                </div>
-              )}
-            </label>
-
-            <div className="login-row-sm">
-              <label className="login-check">
-                <input type="checkbox" /> <span>로그인 상태 유지</span>
-              </label>
-            </div>
-
-            {warn && (
-              <div className="login-warn" role="alert">
-                <Icon name="alert" size={13} /> {warn}
-              </div>
-            )}
-            {error && (
-              <div className="login-error" role="alert">
-                <Icon name="alert" size={13} /> {error}
-              </div>
-            )}
-
-
-            <button type="submit" className="login-submit" disabled={loading}>
-              {loading ? <span className="login-spinner" /> : <><Icon name="arrow" size={14} /> 로그인</>}
-            </button>
-
-                <div className="login-help">
-                  계정이 없으신가요? <button type="button" className="login-link" onClick={() => setMode("register")}>회원가입 신청</button>
-                </div>
-          </form>
-
-
-        </div>
-      </main>
-
-
-      <style>{`
+// 로그인 화면과 새 기기 인증 화면이 함께 쓰는 모양
+const LOGIN_CSS = `
         .login-page {
-          min-height: 100vh;
+          min-height: calc(100vh - 44px);
           display: grid;
           grid-template-columns: 1.05fr 1fr;
           background: var(--bg);
@@ -404,7 +175,7 @@ const LoginScreen = ({ onLogin }) => {
         /* 휴대폰: 소개 영역을 접고 로그인 칸이 바로 보이게 한다(이 묶음은 위의 규칙들보다 뒤에 있어야 적용된다) */
         .login-mobile-mark { display: none; }
         @media (max-width: 900px) {
-          .login-page { grid-template-columns: 1fr; min-height: calc(100vh - 48px); }
+          .login-page { grid-template-columns: 1fr; }
           .login-brand { display: none; }
           .login-form-panel { padding: 32px 24px; }
           .login-mobile-mark { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; font-size: 15px; font-weight: 700; color: var(--fg); }
@@ -482,7 +253,240 @@ const LoginScreen = ({ onLogin }) => {
         [data-mood="technical"] .login-demo-role { font-family: var(--font-mono); border-radius: 3px; text-transform: uppercase; }
         .login-demo-email { font-size: 11.5px; color: var(--fg-4); margin-top: 2px; }
         [data-mood="technical"] .login-demo-email { font-family: var(--font-mono); }
-      `}</style>
+      `;
+
+const LoginScreen = ({ onLogin }) => {
+  const D = window.WV_DATA;
+  const [mode, setMode] = React.useState("login");      // login | register
+  const [email, setEmail] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [showPw, setShowPw] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const [warn, setWarn] = React.useState("");
+  const [loading, setLoading] = React.useState(false);
+  const [demo, setDemo] = React.useState(false);
+  const [otp, setOtp] = React.useState(null);       // { pendingId, emailMasked }
+  const [otpCode, setOtpCode] = React.useState("");
+  const [otpMsg, setOtpMsg] = React.useState("");
+  const [capsOn, setCapsOn] = React.useState(false); // 비밀번호 입력 시 Caps Lock 감지
+  const detectCaps = (e) => { try { if (e.getModifierState) setCapsOn(e.getModifierState("CapsLock")); } catch (err) {} };
+
+  // 데모 모드 여부 확인 (데모 배포에서만 true)
+  React.useEffect(() => {
+    fetch("/api/meta").then(r => r.json()).then(m => setDemo(!!(m && m.demo))).catch(() => {});
+  }, []);
+  // 동시접속 차단으로 밀려나 로그아웃된 경우 안내
+  React.useEffect(() => {
+    try { const m = localStorage.getItem("wv_kick_msg"); if (m) { setWarn(m); localStorage.removeItem("wv_kick_msg"); } } catch (e) {}
+  }, []);
+
+  // 가입 화면이면 RegisterScreen만 렌더링
+  if (mode === "register") {
+    return <RegisterScreen onBack={() => setMode("login")} />;
+  }
+
+  const submit = async (e) => {
+    e?.preventDefault?.();
+    setError(""); setWarn("");
+    setLoading(true);
+    try {
+      const result = await window.WV_API.login(email.toLowerCase().trim(), password);
+      if (result.success) {
+        setLoading(false);
+        onLogin(result.user);
+      } else if (result.otpRequired) {
+        // 새 기기 — 이메일 인증코드 입력 단계로
+        setLoading(false); setError(""); setWarn("");
+        setOtp({ pendingId: result.pendingId, emailMasked: result.emailMasked });
+        setOtpCode(""); setOtpMsg("");
+      } else {
+        // 실패 횟수는 서버가 센다(예전에는 화면에서만 세어 새로 고치면 0이 됐다)
+        setError(result.message || "아이디 또는 비밀번호가 일치하지 않습니다.");
+        if (!result.blocked && typeof result.left === "number" && result.left <= 5) {
+          setWarn(result.left > 0 ? `${result.left}번 더 틀리면 잠시 로그인할 수 없습니다.` : "지금부터 잠시 로그인할 수 없습니다. 10분쯤 뒤에 다시 시도해 주세요.");
+        }
+        setLoading(false);
+      }
+    } catch (err) {
+      setError("서버 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.");
+      setLoading(false);
+    }
+  };
+
+  // 새 기기 이메일 인증코드 검증
+  const submitOtp = async (e) => {
+    e?.preventDefault?.();
+    if (!otp) return;
+    setOtpMsg(""); setLoading(true);
+    try {
+      const result = await window.WV_API.verifyOtp(otp.pendingId, otpCode);
+      if (result.success) { setLoading(false); onLogin(result.user); }
+      else { setLoading(false); setOtpMsg(result.message || "인증코드가 올바르지 않습니다."); }
+    } catch (err) { setLoading(false); setOtpMsg("서버 연결에 실패했습니다."); }
+  };
+  const resendOtp = async () => {
+    if (!otp) return;
+    setOtpMsg("");
+    const r = await window.WV_API.resendOtp(otp.pendingId);
+    setOtpMsg(r && r.success ? "인증코드를 다시 보냈습니다." : (r && r.message) || "재발송에 실패했습니다.");
+  };
+
+  // 새 기기 인증코드 입력 화면
+  if (otp) {
+    return (
+      <div className="login-page">
+        <style>{LOGIN_CSS}</style>
+        <aside className="login-brand">
+          <div className="login-brand-inner">
+            <div className="login-brand-mark">
+              <img src="assets/logo-will-vision2.png" alt="윌앤비전 로고" className="login-brand-logo" />
+              <div>
+                <div className="login-brand-name">Will&amp;Vision</div>
+                <div className="login-brand-sub">통합 안전보건 플랫폼</div>
+              </div>
+            </div>
+          </div>
+        </aside>
+        <main className="login-form-panel">
+          <div className="login-form-wrap">
+            <div className="login-mobile-mark"><img src="assets/logo-will-vision2.png" alt="윌앤비전" /><span>통합 안전보건 플랫폼</span></div>
+            <h1 className="login-title">새 기기 인증</h1>
+            <p className="login-subtitle" style={{ marginBottom: 20 }}>
+              처음 접속하는 기기예요. <b>{otp.emailMasked}</b> 로 보낸<br />6자리 인증코드를 입력해 주세요. (유효 10분)
+            </p>
+            <form onSubmit={submitOtp}>
+              <div className="login-field">
+                <span>인증코드</span>
+                <div className="login-input-wrap"><input aria-label="인증코드" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+                  value={otpCode} onChange={e => setOtpCode(e.target.value.replace(/[^0-9]/g, ""))}
+                  placeholder="숫자 6자리" autoFocus
+                  style={{ letterSpacing: 6, fontSize: 20, textAlign: "center", fontWeight: 700 }} /></div>
+              </div>
+              {otpMsg && <div className={otpMsg.includes("보냈") ? "login-warn" : "login-error"} role="alert" style={{ marginTop: 6 }}><Icon name="alert" size={13} /> {otpMsg}</div>}
+              <button type="submit" className="login-submit" disabled={loading || otpCode.length < 6} style={{ marginTop: 16, width: "100%" }}>
+                {loading ? <span className="login-spinner" /> : "인증하고 로그인"}
+              </button>
+            </form>
+            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 16, fontSize: 13 }}>
+              <button type="button" onClick={resendOtp} style={{ background: "none", border: "none", color: "var(--primary)", cursor: "pointer", fontWeight: 600, padding: 0 }}>코드 다시 받기</button>
+              <button type="button" onClick={() => { setOtp(null); setOtpCode(""); setOtpMsg(""); setPassword(""); }} style={{ background: "none", border: "none", color: "var(--fg-3)", cursor: "pointer", padding: 0 }}>← 다시 로그인</button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <div className="login-page">
+      {/* Left brand panel */}
+      <aside className="login-brand">
+        <div className="login-brand-inner">
+          <div className="login-brand-mark">
+            <img
+              src="assets/logo-will-vision2.png"
+              alt="윌앤비전 주식회사 로고"
+              className="login-brand-logo"
+            />
+            <div>
+              <div className="login-brand-name">Will&amp;Vision</div>
+              <div className="login-brand-sub">통합 안전보건 플랫폼</div>
+            </div>
+          </div>
+
+          <div className="login-brand-pitch">
+            <div className="login-brand-eyebrow"><Icon name="shield-check" size={12} /> 윌앤비전이 함께하는 안전 일터</div>
+            <h1>모든 임직원의 안전과 건강을<br/>한 곳에서 관리합니다.</h1>
+            <p>
+              위험성평가 · MSDS · 안전교육 · 이행제출까지<br/>
+              법정 의무 자료를 자동화합니다.
+            </p>
+          </div>
+
+          <div className="login-brand-footer">
+            ©2026 윌앤비전(주)
+          </div>
+
+          <div className="login-orbs">
+            <span /><span /><span />
+          </div>
+        </div>
+      </aside>
+
+      {/* Right form panel */}
+      <main className="login-form-panel">
+        <div className="login-form-wrap">
+          <div className="login-mobile-mark"><img src="assets/logo-will-vision2.png" alt="윌앤비전" /><span>통합 안전보건 플랫폼</span></div>
+          <div className="login-form-hd">
+            <div className="login-mini-eyebrow">
+              <Icon name="lock" size={11} /> 보안 로그인
+            </div>
+            <h2>로그인</h2>
+            <p>등록된 계정으로 로그인하세요.</p>
+          </div>
+
+          <form className="login-form" onSubmit={submit}>
+            <label className="login-field">
+              <span>아이디</span>
+              <div className="login-input-wrap">
+                <Icon name="user" size={14} />
+                <input type="text" autoComplete="username"
+                  placeholder="아이디 입력"
+                  value={email} onChange={e => setEmail(e.target.value)} autoFocus />
+              </div>
+            </label>
+
+            <label className="login-field">
+              <span>비밀번호</span>
+              <div className="login-input-wrap">
+                <Icon name="lock" size={14} />
+                <input type={showPw ? "text" : "password"} autoComplete="current-password" placeholder="••••••••"
+                  value={password} onChange={e => setPassword(e.target.value)}
+                  onKeyDown={detectCaps} onKeyUp={detectCaps} onBlur={() => setCapsOn(false)} />
+                <button type="button" className="login-input-action" onClick={() => setShowPw(s => !s)}>
+                  <Icon name="eye" size={14} />
+                </button>
+              </div>
+              {capsOn && (
+                <div className="login-warn" role="alert" style={{ marginTop: 6 }}>
+                  <Icon name="alert" size={13} /> Caps Lock(대문자 잠금)이 켜져 있습니다.
+                </div>
+              )}
+            </label>
+
+            <div className="login-row-sm">
+              <label className="login-check">
+                <input type="checkbox" /> <span>로그인 상태 유지</span>
+              </label>
+            </div>
+
+            {warn && (
+              <div className="login-warn" role="alert">
+                <Icon name="alert" size={13} /> {warn}
+              </div>
+            )}
+            {error && (
+              <div className="login-error" role="alert">
+                <Icon name="alert" size={13} /> {error}
+              </div>
+            )}
+
+
+            <button type="submit" className="login-submit" disabled={loading}>
+              {loading ? <span className="login-spinner" /> : <><Icon name="arrow" size={14} /> 로그인</>}
+            </button>
+
+                <div className="login-help">
+                  계정이 없으신가요? <button type="button" className="login-link" onClick={() => setMode("register")}>회원가입 신청</button>
+                </div>
+          </form>
+
+
+        </div>
+      </main>
+
+
+      <style>{LOGIN_CSS}</style>
     </div>
   );
 };

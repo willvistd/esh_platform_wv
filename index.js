@@ -3944,7 +3944,7 @@ app.post('/api/login', async (req, res) => {
 //   등록되지 않은 아이디는 적지 않는다(아이디 칸에 비밀번호를 잘못 친 경우 그 값이 기록에 남기 때문).
       console.warn(r.rowCount === 0 ? '[로그인 실패] 등록되지 않은 아이디'
         : `[로그인 실패] 비밀번호 불일치 계정번호=${r.rows.map(x => x.id).join(',')} 같은아이디 계정수=${r.rowCount}`);
-      return res.json({ success: false, left: gate.left, message: '이메일 또는 비밀번호가 올바르지 않습니다.' });
+      return res.json({ success: false, left: gate.left, message: '아이디 또는 비밀번호가 올바르지 않습니다.' });
     }
     await gate.clear();   // 비밀번호가 맞았으므로 실패 횟수를 지운다
     if (r.rowCount > 1) console.warn(`[로그인] 같은 아이디의 계정이 ${r.rowCount}개 있습니다 (계정번호=${r.rows.map(x => x.id).join(',')})`);

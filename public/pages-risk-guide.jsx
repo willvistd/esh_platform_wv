@@ -911,7 +911,7 @@ const AccidentRateGuideView = ({ onNav }) => {
       </div></>) },
     { t: "사업장관리번호를 넣습니다", b: (
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <span>윌앤비전은 <b style={{ color: RG_INK }}>907-16-15418-7</b> 입니다.</span><ArCopy value="907-16-15418-7" label="윌앤비전 사업장관리번호" />
+        <span>윌앤비전은 <b style={{ color: RG_INK, whiteSpace: "nowrap" }}>907-16-15418-7</b> 입니다.</span><ArCopy value="907-16-15418-7" label="윌앤비전 사업장관리번호" />
         <span style={{ flexBasis: "100%", fontSize: 13.5, color: RG_GRAY }}>KBCI 등 계열사는 번호가 다릅니다. 아래에서 사업장을 찾아 확인해 주세요.</span>
       </div>) },
     { t: "우리 사업장의 사업개시번호를 찾아 직접 넣습니다", b: (<>
