@@ -1332,7 +1332,6 @@ function App() {
       }
     } catch (e) {}
   }, [currentUserData && currentUserData.id]);
-  const prevRouteNameRef = React.useRef(null);   // 직전 화면 추적 (위험성평가 허브 진입 판별용)
   const [composing, setComposing] = React.useState(null);
   // search state: TopBar 내부에서 query state 관리 (글로벌 state 불필요)
   // 카테고리 캐시: 직전에 DB에서 받은 목록을 localStorage에 저장해두고,
@@ -1628,11 +1627,9 @@ function App() {
   };
 
   window.__setView = (v) => setTweak("view", v);
-  const _skipHashChange = React.useRef(false);
   const onNav = (r) => {
-    prevRouteNameRef.current = route.name;
-    setRoute(r);
-    _skipHashChange.current = true;
+    // at: 같은 메뉴를 다시 눌러도 위험성평가가 종류 선택(최초·정기·수시)부터 새로 열리게 한다
+    setRoute(r && r.name === "risk-assessment" ? { ...r, at: Date.now() } : r);
     const h = routeToHash(r);
     if (h) window.history.pushState(null, "", h);
     else window.history.pushState(null, "", window.location.pathname + window.location.search);
@@ -1640,9 +1637,10 @@ function App() {
   };
   React.useEffect(() => {
     const onHash = () => {
-      if (_skipHashChange.current) { _skipHashChange.current = false; return; }
+      // pushState 는 popstate 를 일으키지 않으므로 여기 오는 것은 모두 뒤로·앞으로 가기다(예전에는 첫 번째를 건너뛰어 두 번 눌러야 했다)
       const r = hashToRoute(window.location.hash);
-      prevRouteNameRef.current = route.name;
+      // 평가 단계 화면에서 뒤로 가면 보던 목록으로
+      if (r.name === "risk-assessment" && /^risk-(?!assessment|guide|rule)/.test(route.name)) r.list = true;
       setRoute(r);
       window.scrollTo({ top: 0 });
     };
@@ -1777,7 +1775,7 @@ function App() {
 
             // 4. 위험성평가 (localStorage)
             try {
-              const evalList = JSON.parse(localStorage.getItem("wv_risk_evalList") || "[]");
+              const evalList = window.WV_riskVisibleList ? window.WV_riskVisibleList() : [];   // 이 계정에 보여도 되는 것만
               evalList.forEach(ev => {
                 items.push({
                   type: "risk-eval",
@@ -1856,7 +1854,7 @@ function App() {
         ) : route.name === "manage-banners" ? (
           <BannerManageView currentUser={currentUser} />
         ) : route.name === "manage-sites" ? (
-          <ManageSitesView onNav={onNav} currentUser={currentUser} role={role}
+          <ManageSitesView onNav={onNav} currentUser={currentUser} role={window.WV_isRecruit(currentUser) ? "viewer" : role}
             onUserRefresh={async () => {
               // 팀 계정이 사업장 추가로 siteIds가 바뀌었을 때, 현재 로그인 사용자를 서버 기준으로 갱신
               try {
@@ -1923,8 +1921,8 @@ function App() {
         ) : route.name === "site-opendate" ? (
           <SiteOpenDateView onNav={onNav} />
         ) : route.name === "risk-assessment" ? (
-          <RiskAssessmentView onNav={onNav} currentUser={currentUser}
-            fromRiskFlow={(() => { const p = prevRouteNameRef.current || ""; return p.startsWith("risk-") && p !== "risk-assessment"; })()} />
+          <RiskAssessmentView key={route.at || 0} onNav={onNav} currentUser={currentUser}
+            fromRiskFlow={!!route.list} />
         ) : route.name === "risk-overview" ? (
           <RiskOverviewView onNav={onNav} currentUser={currentUser} />
         ) : route.name === "risk-cover" ? (

@@ -152,6 +152,31 @@ const setEvalContext = (ctx) => {
 };
 const clearEvalContext = () => { riskRemove(RISK_EVAL_CTX_KEY); };
 const getEvalList = () => riskLoad(RISK_EVAL_LIST_KEY) || [];
+// ── 이 계정에 보여줄 평가 ──
+//   getEvalList 는 이 PC에 저장된 전부다. 같은 PC를 쓴 다른 계정(관리자 등)이 받아 둔 것과 예전에 넓게 받아 둔 것이 남아 있어
+//   그대로 보여주면 다른 사업부 평가가 보인다(소유자 지적 2026-12-24). 화면에 보일 목록은 반드시 getVisibleEvalList 를 쓸 것.
+//   보여도 되는 것 = 로그인할 때 서버가 이 계정에 내려준 것 + 이 계정이 지금 만든 것
+const RISK_SEEN_KEY = "wvr_seen_v1";   // { 계정번호: [평가번호...] } 서버에서 못 받았을 때는 지난번 것을 쓴다
+let RISK_SEEN = null;                  // { uid, ids:Set }
+const riskSeen = () => {
+  if (!RISK_SEEN || RISK_SEEN.uid !== RISK_USER_ID) RISK_SEEN = { uid: RISK_USER_ID, ids: new Set(riskReadJson(RISK_SEEN_KEY, {})[RISK_USER_ID] || []) };
+  return RISK_SEEN.ids;
+};
+const riskSetSeen = (ids) => { RISK_SEEN = { uid: RISK_USER_ID, ids: new Set(ids) }; riskWriteJson(RISK_SEEN_KEY, { ...riskReadJson(RISK_SEEN_KEY, {}), [RISK_USER_ID]: [...RISK_SEEN.ids] }); };
+const getVisibleEvalList = () => { const s = riskSeen(); return getEvalList().filter(e => e && s.has(e.evalId)); };
+window.WV_riskVisibleList = getVisibleEvalList;
+// 평가 번호를 서버에 물어본다(서버 /api/risk-store/check 참고). 못 물어보면 null
+const riskCheckIds = async (ids) => {
+  try { const r = await fetch("/api/risk-store/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }) }); return r.ok ? await r.json() : null; } catch (e) { return null; }
+};
+// 새로 만들려는 평가를 다른 사람이 이미 만들어 두었으면 알리고 true
+const riskTakenByOther = async (evalId) => {
+  const c = await riskCheckIds([evalId]);
+  if (!c) { window.alert("서버에 연결하지 못해 새 평가를 만들지 않았습니다. 잠시 뒤 다시 눌러 주세요."); return true; }
+  if (!(c.taken || []).includes(evalId) || ((c.show || []).includes(evalId) && getEvalList().some(e => e && e.evalId === evalId))) return false;   // 이 기기에 내용이 있을 때만 이어 쓴다. 없으면 빈 양식이 서버의 옛 글을 덮는다
+  window.alert("이 사업장에는 같은 연도의 평가가 이미 있습니다. 다른 사람이 만들었거나, 본인이 다른 PC에서 쓴 것일 수 있습니다.\n그 평가를 지키기 위해 새로 만들지 않았습니다. 이어서 작성해야 하면 관리자에게 담당 사업장으로 지정해 달라고 요청해 주세요.");
+  return true;
+};
 const saveEvalList = (list) => riskSave(RISK_EVAL_LIST_KEY, list);
 
 // 삭제 묘비(tombstone): 삭제한 평가 ID를 기록 → 복구/동기화에서 영구 제외(삭제한 건 다시 안 뜨게)
@@ -187,7 +212,8 @@ const addDeletedEval = (evalId) => {
 //   풀지 않으면 새로 작성한 내용이 새로고침 때 묘비에 걸려 통째로 지워진다(소유자가 겪은 '작성한 게 사라짐').
 const undeleteEval = (evalId) => {
   const m = getUndeletedMap();
-  m[evalId] = new Date().toISOString();
+  // 이 PC 시계가 느려도 삭제 시각보다 뒤가 되게 한다(앞서면 계속 '지운 것'으로 남아 새로 쓴 글까지 지워진다)
+  m[evalId] = new Date(Math.max(Date.now(), stampMs(getDeletedMap()[evalId]) + 1)).toISOString();
   riskSave(RISK_UNDELETED_KEY, m);
 };
 
@@ -204,9 +230,10 @@ const generateEvalId = (type, company, year, date, 사업장명) => {
 const addEvaluation = ({ type, company, year, date, 사유, 사업장명, siteId }) => {
   const evalId = generateEvalId(type, company, year, date, 사업장명);
   undeleteEval(evalId);   // 지웠던 것과 같은 ID면 묘비에서 빼야 새 내용이 안 지워짐
-  const ctx = { evalId, type, company, year, date, 사유: 사유 || "", 사업장명: 사업장명 || "", siteId: siteId || "", createdAt: new Date().toISOString() };
+  const ctx = { evalId, type, company, year, date, 사유: 사유 || "", 사업장명: 사업장명 || "", siteId: siteId || "", ownerUid: RISK_USER_ID, createdAt: new Date().toISOString() };
   const list = getEvalList();
   if (!list.find(e => e.evalId === evalId)) list.push(ctx);
+  riskSetSeen([...riskSeen(), evalId]);
   saveEvalList(list);
   setEvalContext(ctx);
   return ctx;
@@ -307,7 +334,8 @@ const createInitialFromTemplate = (template, siteName, siteId, company = templat
   const date = GEN_FIX_DATE;
   const evalId = generateEvalId("initial", company, year, date, siteName);
   undeleteEval(evalId);   // 지웠던 것과 같은 ID면 묘비에서 빼기
-  const newCtx = { evalId, type: "initial", company, year, date, 사유: "", 사업장명: siteName, siteId: siteId || "", genLocked: true, createdAt: new Date().toISOString() };
+  const newCtx = { evalId, type: "initial", company, year, date, 사유: "", 사업장명: siteName, siteId: siteId || "", genLocked: true, ownerUid: RISK_USER_ID, createdAt: new Date().toISOString() };
+  riskSetSeen([...riskSeen(), evalId]);
   const list = getEvalList();
   if (!list.find(e => e.evalId === evalId)) { list.push(newCtx); saveEvalList(list); }
   cloneEvaluation(template.evalId, newCtx);
@@ -4503,11 +4531,30 @@ const riskIsReadOnly = () => {
   try { const u = JSON.parse(localStorage.getItem("wv_user") || "null"); return !!u && RISK_READONLY_ROLES.includes(u.role); }
   catch (e) { return false; }
 };
-const riskSave = (key, data) => {
+// 저장 전에 부른다. 보기 전용 계정과, 관리자급이 아닌 사람이 연 표준 자료는 여기서 멈춘다
+const riskGuardWrite = (key) => {
   if (riskIsReadOnly()) {
     try { window.alert("이 계정은 보기 전용입니다. 위험성평가는 저장할 수 없습니다.\n작성 권한이 있는 계정으로 로그인해 주세요."); } catch (e) {}
     throw new Error("보기 전용 계정이라 저장하지 않았습니다.");
   }
+  if (riskIsLockedTemplate(riskEvalIdOfKey(key))) {
+    try { window.alert("표준 위험성평가 자료는 보기만 할 수 있습니다. 저장하지 않았습니다.\n우리 사업장 평가를 쓰려면 '최초 위험성평가' 목록에서 새로 만들거나 '우리 사업장으로 가져오기'를 눌러 주세요."); } catch (e) {}
+    throw new Error("표준 자료라 저장하지 않았습니다.");
+  }
+};
+const riskEvalIdOfKey = (k) => {
+  const m = k.match(/^wv_risk_(?:cover|site|meeting|photos|training)_(.+)$/) || k.match(/^wv_risk_mtgphotos_(?:meeting|training)_(.+)$/) || k.match(/^wv_risk_table_(.+)_([^_]+)$/);
+  return m ? m[1] : "";
+};
+const RISK_TPL_ROLES = ["admin", "ceo", "hs_chief", "safety"];
+const riskIsLockedTemplate = (evalId) => {
+  if (!evalId) return false;
+  try { const u = JSON.parse(localStorage.getItem("wv_user") || "null"); if (u && RISK_TPL_ROLES.includes(u.role)) return false; } catch (e) {}
+  const e = getEvalList().find(x => x && x.evalId === evalId);
+  return !!(e && e.isTemplate);
+};
+const riskSave = (key, data) => {
+  riskGuardWrite(key);
   riskGuardFit(key);
   const json = JSON.stringify(data);
   const mark = riskMarkUnsent(key);   // 내용을 바꾸기 전에 먼저 표시한다
@@ -4537,6 +4584,7 @@ const riskPushServerChecked = async (key, value) => {
   } catch (e) { return { ok: false, error: e.message }; }
 };
 const riskSaveChecked = async (key, data) => {
+  riskGuardWrite(key);
   riskGuardFit(key);
   const json = JSON.stringify(data);
   const mark = riskMarkUnsent(key);
@@ -4609,6 +4657,7 @@ window.__hydrateRiskStore = async (userId) => {
     legacyItems.forEach(it => { merged[it.k] = it.v; });
     sharedItems.forEach(it => { merged[it.k] = it.v; });
     const legacyList = legacyItems.find(it => it.k === "wv_risk_evalList");
+    if (legacyList) legacyList.v = JSON.stringify(parseList(legacyList.v).map(e => (e && e.evalId && !e.ownerUid ? { ...e, ownerUid: uid } : e)));   // 예전 개인 저장소에 있던 것은 본인이 쓴 것
     const sharedList = sharedItems.find(it => it.k === "wv_risk_evalList");
     if (legacyList || sharedList) {
       const map = new Map();
@@ -4681,7 +4730,7 @@ window.__hydrateRiskStore = async (userId) => {
         const mark = unsent[riskMarkId(k, uid)], svMap = new Map(parseList(sv).filter(e => e && e.evalId).map(e => [e.evalId, e]));
         const own = (e) => {
           const o = svMap.get(e.evalId); if (!o || !mark || mark.by === uid) return e;
-          const r = { ...e }; ["siteId", "사업장명", "company", "ownerHq", "isTemplate"].forEach(f => { if (f in o) r[f] = o[f]; else delete r[f]; });
+          const r = { ...e }; ["siteId", "사업장명", "company", "ownerHq", "ownerUid", "isTemplate"].forEach(f => { if (f in o) r[f] = o[f]; else delete r[f]; });
           return r;
         };
         [...parseList(lv).map(e => (e && e.evalId ? own(e) : e)), ...parseList(sv), ...parseList(lv).filter(e => e && e.evalId && changed(e)).map(own)].forEach(e => { if (e && e.evalId) m.set(e.evalId, { ...(m.get(e.evalId) || {}), ...e }); });
@@ -4757,6 +4806,17 @@ window.__hydrateRiskStore = async (userId) => {
     const notHere = Object.keys(finalMap).filter(k => localStorage.getItem(k) == null && !deletedSet.has(evalIdOfKey(k)) && (merged[k] != null));
     if (notHere.length || localStorage.getItem(RISK_EMPTIED)) riskWriteJson(RISK_EMPTIED, notHere);
     if (RISK_NOFIT.size) riskWarnSaveFailed("nofit");
+    // 이 계정에 보여줄 평가를 정한다: 서버가 내려준 것 + 예전 개인 저장소의 내 것 + 내가 만들었거나 고쳤는데 아직 못 올린 것
+    const seen = new Set([...parseList(sharedList && sharedList.v), ...parseList(legacyList && legacyList.v)].filter(e => e && e.evalId).map(e => e.evalId));
+    const lm = unsent[riskMarkId("wv_risk_evalList", uid)], mineChanged = lm && lm.by === uid ? mineList("wv_risk_evalList") : () => false;
+    const now = getEvalList().filter(e => e && e.evalId && !seen.has(e.evalId)), ask = [];
+    now.forEach(e => { if (String(e.ownerUid || "") === uid || mineChanged(e) || (RISK_SEEN && RISK_SEEN.uid === uid && RISK_TOUCHED["wv_risk_evalList"] >= startedAt && RISK_SEEN.ids.has(e.evalId))) seen.add(e.evalId); else if (!e.ownerUid) ask.push(e.evalId); });
+    if (ask.length) { const c = await riskCheckIds(ask); if (uid !== RISK_USER_ID) return false; if (c) (c.show || []).forEach(id => seen.add(id)); else { const before = new Set(riskReadJson(RISK_SEEN_KEY, {})[uid] || []); ask.forEach(id => { if (before.has(id)) seen.add(id); }); } }   // 못 물어봤으면 지난번에 보이던 것은 그대로
+    // 전 사업장을 보는 관리자급은 아직 서버에 없는 이 기기의 자료도 보인다
+    try { const u = JSON.parse(localStorage.getItem("wv_user") || "null"); if (u && ["admin", "safety", "hs_chief"].includes(u.role)) now.forEach(e => seen.add(e.evalId)); } catch (e) {}
+    riskSetSeen(seen);
+    // 앞사람이 보던 평가가 열린 채로 남아 있으면 닫는다
+    const cur = getEvalContext(); if (cur && cur.evalId && !seen.has(cur.evalId)) { try { localStorage.removeItem(RISK_EVAL_CTX_KEY); } catch (e) {} }
     // 안전장치: 서버 자료가 로컬에 반영된 뒤, 목록에서 사라진 평가를 단계 자료로 복구
     reconstructOrphanEvals();
     try { window.dispatchEvent(new Event("wv-risk-changed")); } catch (e) {}
@@ -5262,7 +5322,7 @@ const TimelineArrow = ({ label, currentMarker }) => {
 // ── 허브 (6단계 순서도) ──
 const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   // 화면 단계: 'type' (종류 선택) → 'list' (본부+평가 목록)
-  // 작성 단계에서 "목록"으로 돌아온 경우(fromRiskFlow)에만 해당 종류 목록으로 자동 진입.
+  // 작성 단계에서 "목록"을 누르거나 뒤로 가기로 돌아온 경우(fromRiskFlow)에만 해당 종류 목록으로 자동 진입.
   // 사이드바 메뉴·대시보드 등 새 진입 시엔 항상 종류 선택 허브('type')부터 시작.
   const initialCtx = getEvalContext();
   const initialType = initialCtx ? RISK_EVAL_TYPES.find(t => t.id === initialCtx.type) : null;
@@ -5292,7 +5352,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   const [showGenModal, setShowGenModal] = React.useState(false);
   const [genTemplateId, setGenTemplateId] = React.useState("");
   const [genSiteName, setGenSiteName] = React.useState("");
-  const [evalList, setEvalList] = React.useState(() => getEvalList());
+  const [evalList, setEvalList] = React.useState(() => getVisibleEvalList());
   const [allHQs, setAllHQs] = React.useState([]);
   const [allSites, setAllSites] = React.useState([]);
 
@@ -5313,9 +5373,6 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     [currentUser, allSites, allHQs]);
   // 사업장명 매칭은 공백·대소문자 차이로 연결이 끊기지 않게 정규화해서 비교
   const normSite = (v) => String(v || "").replace(/\s+/g, "").toLowerCase();
-  const accessibleSiteNames = React.useMemo(
-    () => new Set(allSites.filter(s => accessibleSiteIds.has(String(s.id))).map(s => normSite(s.사업장명 || s.name)).filter(Boolean)),
-    [allSites, accessibleSiteIds]);
   // 선택한 본부(company)에 속한 등록 사업장 목록 (새 평가 사업장명 자동완성용)
   const companySites = React.useMemo(() => {
     if (!selectedCompany) return [];
@@ -5336,14 +5393,17 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   }, [allHQs, currentUser]);
   const isCrossHQ = window.WV_PERMS?.isCrossHQ(currentUser);
 
+  // 고르는 단추: 내 본부 + 보이는 평가가 있는 다른 본부(본부를 옮긴 사람이 예전에 쓴 것, 다른 본부 사업장을 맡은 경우)
+  const shownCompanies = React.useMemo(() => RISK_COMPANY_LIST.filter(c => accessibleCompanies.includes(c) || evalList.some(e => !e.isTemplate && e.company === c)), [accessibleCompanies, evalList]);
+
   // 본부 1개만 접근 가능하면 자동 선택
   React.useEffect(() => {
-    if (!isCrossHQ && accessibleCompanies.length === 1 && !selectedCompany) {
-      setSelectedCompany(accessibleCompanies[0]);
+    if (!isCrossHQ && shownCompanies.length === 1 && !selectedCompany) {
+      setSelectedCompany(shownCompanies[0]);
     }
-  }, [accessibleCompanies, isCrossHQ, selectedCompany]);
+  }, [shownCompanies, isCrossHQ, selectedCompany]);
 
-  const refreshList = () => setEvalList(getEvalList());
+  const refreshList = () => setEvalList(getVisibleEvalList());
   // 0건 버그 방지 + 자료 복구: 화면 진입·저장·동기화·복귀(focus) 때 사라진 평가를 복구하고 목록을 다시 읽음
   React.useEffect(() => {
     const h = () => { reconstructOrphanEvals(); refreshList(); };
@@ -5363,9 +5423,10 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     const names = new Set((window.WV_PERMS?.filterHQsForUser(allHQs, currentUser) || []).map(h => h.name));
     return RISK_COMPANY_LIST.filter(c => names.has(c));
   }, [allHQs, currentUser]);
+  const tplRank = (t) => (myCompanies.includes(t.company) ? 0 : t.company === "윌앤비전 본사" ? 1 : 2);   // 우리 본부 → 본사 → 나머지
   const initialTemplates = React.useMemo(() =>
     evalList.filter(e => e.isTemplate && e.type === "initial")
-      .sort((a, b) => (myCompanies.includes(a.company) ? 0 : 1) - (myCompanies.includes(b.company) ? 0 : 1)),
+      .sort((a, b) => tplRank(a) - tplRank(b)),
     [evalList, myCompanies]);
   const noOwnTemplate = myCompanies.length > 0 && !initialTemplates.some(t => myCompanies.includes(t.company));
   const genSites = React.useMemo(() => allSites.filter(s => accessibleSiteIds.has(String(s.id))), [allSites, accessibleSiteIds]);
@@ -5398,7 +5459,8 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
                     : "이 평가를 '최초'로 복사하고 표준으로 지정합니다. 진행할까요?";
     try { if (!window.confirm(msg)) return; } catch (e) {}
     if (ctx) { ctx.isTemplate = true; ctx.type = "initial"; }
-    else { ctx = { evalId: newEvalId, type: "initial", company: src.company, year, date, 사유: "", 사업장명: siteName, siteId: src.siteId || "", isTemplate: true, createdAt: new Date().toISOString() }; list.push(ctx); }
+    else { ctx = { evalId: newEvalId, type: "initial", company: src.company, year, date, 사유: "", 사업장명: siteName, siteId: src.siteId || "", isTemplate: true, ownerUid: RISK_USER_ID, createdAt: new Date().toISOString() }; list.push(ctx); }
+    riskSetSeen([...riskSeen(), newEvalId]);
     saveEvalList(list);
     cloneEvaluation(src.evalId, { evalId: newEvalId, company: src.company });
     refreshList();
@@ -5410,7 +5472,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     setGenTemplateId(typeof tplId === "string" ? tplId : own.length === 1 ? own[0].evalId : initialTemplates.length === 1 ? initialTemplates[0].evalId : "");
     setShowGenModal(true);
   };
-  const handleGenCreate = () => {
+  const handleGenCreate = async () => {
     const tpl = initialTemplates.find(e => e.evalId === genTemplateId);
     if (!tpl) { alert("표준 최초평가를 먼저 선택해주세요."); return; }
     const siteName = genSiteName.trim();
@@ -5423,6 +5485,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     if (dup || getEvalList().some(e => e.evalId === dupId)) {
       alert(`'${siteName}'에는 이미 2026년 최초평가가 있습니다.\n작성한 내용이 지워지지 않도록 새로 만들지 않았습니다. '최초 위험성평가'에서 이어서 작성해 주세요.`); return;
     }
+    if (await riskTakenByOther(dupId)) return;
     const ctx = createInitialFromTemplate(tpl, siteName, matched ? String(matched.id) : "", company);
     setShowGenModal(false);
     refreshList();
@@ -5455,7 +5518,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   };
 
   // 새 평가 생성
-  const handleCreateNew = () => {
+  const handleCreateNew = async () => {
     if (!selectedCompany) { alert("본부를 먼저 선택해주세요."); return; }
     if (!newSiteName.trim()) { alert("사업장명을 입력해주세요."); return; }
     if (selectedType.id === "occasional" && !composedReason.trim()) {
@@ -5463,6 +5526,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     }
     // 입력한 사업장명이 등록 사업장과 일치하면 siteId 연결(사업장 계정 연동 정확도↑)
     const matchedSite = companySites.find(s => normSite(s.사업장명 || s.name) === normSite(newSiteName));
+    if (await riskTakenByOther(generateEvalId(selectedType.id, selectedCompany, newYear, newDate, newSiteName.trim()))) return;
     const ctx = addEvaluation({
       type: selectedType.id,
       company: selectedCompany,
@@ -5479,32 +5543,24 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   };
 
   // 기존 평가 삭제
-  //   지원부서 팀원과 교육 담당은 지울 수 없음(서버 RISK_NO_DELETE_ROLES 와 같은 기준)
-  const canDelete = canWriteRisk && !["staff", "edu"].includes(currentUser?.role);
+  //   지원부서 팀원과 교육 담당은 본인이 만든 것만 지울 수 있음(서버 RISK_NO_DELETE_ROLES 와 같은 기준)
+  const canDelete = (e) => canWriteRisk && !!e && (!["staff", "edu"].includes(currentUser?.role) || String(e.ownerUid || "") === String(currentUser?.id));
   const handleDelete = (evalId, label) => {
-    if (!canDelete) return;
     const target = evalList.find(e => e.evalId === evalId);
+    if (!canDelete(target)) return;
     if (target && target.isTemplate) {
       try { window.alert("표준으로 지정된 평가는 삭제할 수 없습니다.\n먼저 '표준 해제'를 한 뒤 삭제하세요."); } catch (e) {}
       return;
     }
-    if (!confirm(`"${label}" 평가를 삭제하시겠습니까?\n저장된 모든 데이터가 사라집니다.`)) return;
+    if (!confirm(`"${label}" 평가를 삭제하시겠습니까?\n내 화면에서만 없어지는 것이 아니라 모든 사람의 화면에서 없어지고, 되돌릴 수 없습니다.`)) return;
     deleteEvaluation(evalId);
     refreshList();
   };
 
   // ⚡ 권한으로 볼 수 있는 평가만 (본부 + 사업장 범위) — 건수 배지와 목록이 같은 기준을 쓰도록 공용화
   //   (이 필터를 안 거치면 사업장 계정이 못 보는 평가까지 '○건'으로 잡혀 목록은 0건인데 배지는 숫자가 떠 보임)
-  const visibleEvals = evalList
-    // 본부 단위: 본인 권한 본부만 (전사 권한 admin/safety는 전체)
-    .filter(e => isCrossHQ || accessibleCompanies.includes(e.company))
-    // 사업장 단위: 사업장 계정은 본부 안에서도 자기 사업장 평가만 (siteId 우선, 없으면 사업장명 매칭)
-    .filter(e => {
-      if (isCrossHQ || !isSiteRole) return true;
-      if (e.siteId && accessibleSiteIds.has(String(e.siteId))) return true;
-      if (e.사업장명 && accessibleSiteNames.has(normSite(e.사업장명))) return true;
-      return false;
-    });
+  //   누가 무엇을 보는지는 서버(riskEvalVisible)가 정한다. 여기서 본부 이름으로 다시 거르면 기준이 둘이 되어 어긋난다
+  const visibleEvals = evalList;
 
   // 필터링된 평가 목록 (선택한 종류·본부에 해당하는 것)
   const filteredList = visibleEvals
@@ -5613,7 +5669,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
             </div>
             <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
               {/* 전체 보기 — 여러 본부 접근 가능한 사용자에게만 */}
-              {(isCrossHQ || accessibleCompanies.length > 1) && (
+              {(isCrossHQ || shownCompanies.length > 1) && (
                 <button onClick={() => setSelectedCompany("")}
                   style={{ padding: "7px 16px", borderRadius: 8, fontSize: 13, fontWeight: selectedCompany === "" ? 700 : 500,
                     border: selectedCompany === "" ? "2px solid var(--primary)" : "1px solid var(--line)",
@@ -5622,7 +5678,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
                   전체 보기
                 </button>
               )}
-              {accessibleCompanies.map(c => {
+              {shownCompanies.map(c => {
                 const cnt = visibleEvals.filter(e => e.type === selectedType.id && e.company === c && (canTpl || !e.isTemplate)).length;
                 return (
                   <button key={c} onClick={() => setSelectedCompany(c)}
@@ -5639,15 +5695,17 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
             </div>
           </div>
 
-          {/* 표준 자료: 관리자급이 아닌 사람은 아래 목록에 표준이 안 나오므로 여기서 가져간다 */}
-          {selectedType.id === "initial" && genAvailable && canWriteRisk && !canTpl && (
+          {/* 표준 자료: 임원·열람 전용까지 모든 계정에 늘 보인다(소유자 요청 2026-12-24). 지우는 버튼은 없다 */}
+          {selectedType.id === "initial" && (
             <div style={{ padding: "16px 20px", border: "1px solid #fdba74", borderRadius: 12, marginBottom: 24, background: "var(--card-bg)" }}>
-              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>표준 위험성평가 자료</div>
-              <div style={{ fontSize: 13, color: "var(--fg-3)", marginBottom: 12 }}>{initialTemplates.length ? "우리 사업장으로 가져와서 내용을 고쳐 쓰는 자료입니다. 2027년 1월 31일까지 가져올 수 있습니다." : "아직 등록된 표준이 없습니다. 본사 안전관리자에게 문의해 주세요."}</div>
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>윌앤비전 본사 표준 위험성평가 자료</div>
+              <div style={{ fontSize: 13, color: "var(--fg-3)", marginBottom: 12 }}>{initialTemplates.length ? "어떻게 쓰는지 참고하는 본보기입니다. 누구나 볼 수 있고, 내용은 관리자만 고칩니다." + (genAvailable && canWriteRisk ? " 우리 사업장으로 가져와서 고쳐 쓰는 것은 2027년 1월 31일까지 할 수 있습니다." : "") : canTpl ? "아직 표준으로 지정한 평가가 없습니다. 아래 목록에서 본보기로 쓸 평가의 「표준 지정」을 누르면 모든 사람에게 여기에 보입니다." : "아직 등록된 표준 자료가 없습니다."}</div>
               {initialTemplates.map(t => (
                 <div key={t.evalId} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "8px 0", borderTop: "1px solid var(--line)" }}>
-                  <span style={{ flex: 1, minWidth: 160, fontSize: 14 }}><b>{t.company}</b>{t.사업장명 ? ` 표준본: ${t.사업장명}` : ""}</span>
-                  <button className="btn btn-secondary btn-sm" onClick={() => openGenModal(t.evalId)}>우리 사업장으로 가져오기</button>
+                  {/* 제목이 곧 본사 자료라 이름을 되풀이하지 않는다(소유자 요청). 표준이 둘 이상일 때만 구별하려고 이름을 쓴다 */}
+                  {initialTemplates.length > 1 && <span style={{ flex: 1, minWidth: 160, fontSize: 14 }}>{t.company}{initialTemplates.filter(x => x.company === t.company).length > 1 && t.사업장명 ? ` ${t.사업장명}` : ""}</span>}
+                  <button className="btn btn-secondary btn-sm" onClick={() => startEvaluation(t)}>내용 보기</button>
+                  {genAvailable && canWriteRisk && <button className="btn btn-secondary btn-sm" onClick={() => openGenModal(t.evalId)}>우리 사업장으로 가져오기</button>}
                 </div>
               ))}
             </div>
@@ -5659,7 +5717,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
               <h2 style={{ fontSize: 18, fontWeight: 700 }}>
                 {selectedType.label} 기록 ({filteredList.length}건)
               </h2>
-              {selectedCompany && canWriteRisk && (
+              {selectedCompany && canWriteRisk && accessibleCompanies.includes(selectedCompany) && (
                 <button onClick={() => setShowNewModal(true)}
                   style={{ padding: "9px 18px", background: selectedType.color, color: "#fff", border: "none", borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}>
                   <Icon name="plus" size={14} /> 새 {selectedType.label} 작성
@@ -5730,7 +5788,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
                             최초 표준으로 복사
                           </button>
                         )}
-                        {canDelete && !e.isTemplate && (
+                        {canDelete(e) && !e.isTemplate && (
                           <button onClick={() => handleDelete(e.evalId, label)}
                             title="삭제"
                             style={{ padding: "8px 10px", background: "#fff", color: "#dc2626", border: "1px solid #fca5a5", borderRadius: 6, fontSize: 12, cursor: "pointer" }}>
@@ -5976,7 +6034,7 @@ const RiskOverviewView = ({ onNav, currentUser }) => {
           <div style={{ fontSize: 13, marginTop: 8 }}>
             위험성평가 목록에서 작성할 평가를 선택하거나 새로 만들어주세요.
           </div>
-          <button onClick={() => onNav({ name: "risk-assessment" })}
+          <button onClick={() => onNav({ name: "risk-assessment", list: true })}
             style={{ marginTop: 20, padding: "10px 24px", background: "var(--primary)", color: "#fff", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
             평가 목록으로 →
           </button>
@@ -5984,6 +6042,9 @@ const RiskOverviewView = ({ onNav, currentUser }) => {
       </div>
     );
   }
+
+  // 보기만 하는 화면: 임원·열람 전용, 또는 관리자급이 아닌 사람이 연 표준 자료
+  const isTpl = riskIsLockedTemplate(evalId), lookOnly = isTpl || riskIsReadOnly();
 
   // 각 단계 완료 상태 계산
   const stepStatus = (route) => {
@@ -6017,7 +6078,7 @@ const RiskOverviewView = ({ onNav, currentUser }) => {
       <RiskKeptNotice />
       {/* 헤더 */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
-        <button className="risk-back-btn" onClick={() => onNav({ name: "risk-assessment" })}>
+        <button className="risk-back-btn" onClick={() => onNav({ name: "risk-assessment", list: true })}>
           <Icon name="arrow-left" size={14} /> 평가 목록으로
         </button>
         <RiskEvalContextBadge ctx={ctx} />
@@ -6025,15 +6086,17 @@ const RiskOverviewView = ({ onNav, currentUser }) => {
 
       <div className="content-hd" style={{ marginBottom: 6 }}>
         <div>
-          <h1 className="content-title">위험성평가 작성 단계</h1>
+          <h1 className="content-title">{lookOnly ? "위험성평가 내용 보기" : "위험성평가 작성 단계"}</h1>
           <div className="content-sub">
-            아래 6단계를 차례로 작성하세요. 각 카드를 클릭하면 해당 단계로 이동합니다.
+            {isTpl && lookOnly ? "본보기로 쓰는 표준 자료입니다. 카드를 누르면 단계별 내용을 볼 수 있고, 고치거나 저장할 수는 없습니다."
+              : lookOnly ? "카드를 누르면 단계별 내용을 볼 수 있습니다. 이 계정은 보기만 할 수 있습니다."
+              : "아래 6단계를 차례로 작성하세요. 각 카드를 클릭하면 해당 단계로 이동합니다."}
           </div>
         </div>
       </div>
 
       {/* 진행 상태 패널 */}
-      <div style={{
+      {!lookOnly && <div style={{
         marginTop: 18, marginBottom: 22, padding: "16px 20px", borderRadius: 12,
         background: allDone ? "#f0fdf4" : "#eff6ff",
         border: `1.5px solid ${allDone ? "#16a34a" : "#3b82f6"}`,
@@ -6059,13 +6122,13 @@ const RiskOverviewView = ({ onNav, currentUser }) => {
             ▶ STEP {nextStepInfo.step} 작성하기 →
           </button>
         )}
-      </div>
+      </div>}
 
       {/* 6단계 카드 그리드 */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 16 }}>
         {RISK_STEPS.map((step, idx) => {
           const status = stepStatus(step.route);
-          const isNext = !allDone && step.step === nextStepInfo.step;
+          const isNext = !lookOnly && !allDone && step.step === nextStepInfo.step;
           const stateColor = status.state === "done" ? "#16a34a" : (status.state === "progress" ? "#f59e0b" : "#94a3b8");
           const stateBg = status.state === "done" ? "#dcfce7" : (status.state === "progress" ? "#fef3c7" : "#f1f5f9");
           return (
@@ -7668,7 +7731,7 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
       {!company ? (
         <div style={{ padding: "12px 16px", background: "#fffbeb", border: "1px solid #d97706", borderRadius: 8, fontSize: 13, color: "#92400e", marginBottom: 14 }}>
           ⚠️ 위험성평가 목록에서 사업장(본부)을 먼저 선택해주세요.
-          <button onClick={() => onNav({ name: "risk-assessment" })} style={{ marginLeft: 10, padding: "2px 10px", background: "#d97706", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer", fontSize: 12 }}>선택하러 가기</button>
+          <button onClick={() => onNav({ name: "risk-assessment", list: true })} style={{ marginLeft: 10, padding: "2px 10px", background: "#d97706", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer", fontSize: 12 }}>선택하러 가기</button>
         </div>
       ) : (
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14, flexWrap: "wrap", padding: "10px 14px", background: "var(--bg-sunk)", borderRadius: 8 }}>
@@ -9056,7 +9119,7 @@ const RiskPrintAllView = ({ onNav, currentUser }) => {
           <div style={{ fontSize: 16, fontWeight: 700, marginTop: 14, color: "var(--fg-1)" }}>
             평가를 먼저 선택해주세요
           </div>
-          <button onClick={() => onNav({ name: "risk-assessment" })}
+          <button onClick={() => onNav({ name: "risk-assessment", list: true })}
             style={{ marginTop: 20, padding: "10px 24px", background: "var(--primary)", color: "#fff", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
             평가 목록으로 →
           </button>
@@ -9395,7 +9458,7 @@ const RiskAttendeesView = ({ onNav }) => {
 
       {/* 헤더 (인쇄 제외) */}
       <div className="attendee-no-print" style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20, flexWrap: "wrap" }}>
-        <button className="risk-back-btn" onClick={() => onNav({ name: "risk-assessment" })}><Icon name="arrow-left" size={14} /> 목록</button>
+        <button className="risk-back-btn" onClick={() => onNav({ name: "risk-assessment", list: true })}><Icon name="arrow-left" size={14} /> 목록</button>
         <span style={{ fontWeight: 700, fontSize: 15 }}>참석자 명단 (보조 서류)</span>
         <div style={{ marginLeft: "auto" }}>
           <PrintButton />
@@ -9601,7 +9664,7 @@ const RiskMeetingPhotosView = ({ onNav, currentUser }) => {
 
       {/* 헤더 */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
-        <button className="risk-back-btn mtgphoto-no-print" onClick={() => onNav({ name: "risk-assessment" })}>
+        <button className="risk-back-btn mtgphoto-no-print" onClick={() => onNav({ name: "risk-assessment", list: true })}>
           <Icon name="arrow-left" size={14} /> 목록으로
         </button>
         <span style={{ fontWeight: 700, fontSize: 15 }}>회의·교육 사진대지 (보조 서류)</span>
@@ -9695,7 +9758,7 @@ const RiskCriteriaView = ({ onNav }) => {
     <div className="content" style={{ maxWidth: 780 }}>
       <style>{RISK_STYLE}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
-        <button className="risk-back-btn" onClick={() => onNav({ name: "risk-assessment" })}><Icon name="arrow-left" size={14} /> 목록</button>
+        <button className="risk-back-btn" onClick={() => onNav({ name: "risk-assessment", list: true })}><Icon name="arrow-left" size={14} /> 목록</button>
         <span style={{ fontWeight: 700, fontSize: 15 }}>추정기준 (보조 서류)</span>
         <div style={{ marginLeft: "auto" }}><PrintButton /></div>
       </div>
@@ -9753,7 +9816,7 @@ const RiskHazardTypesView = ({ onNav }) => (
   <div className="content" style={{ maxWidth: 1000 }}>
     <style>{RISK_STYLE}</style>
     <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
-      <button className="risk-back-btn" onClick={() => onNav({ name: "risk-assessment" })}><Icon name="arrow-left" size={14} /> 목록</button>
+      <button className="risk-back-btn" onClick={() => onNav({ name: "risk-assessment", list: true })}><Icon name="arrow-left" size={14} /> 목록</button>
       <span style={{ fontWeight: 700, fontSize: 15 }}>유해위험요인 및 재해유형 분류표 (보조 서류)</span>
       <div style={{ marginLeft: "auto" }}><PrintButton /></div>
     </div>
