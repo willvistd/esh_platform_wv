@@ -3764,7 +3764,11 @@ app.post('/api/logout', async (req, res) => {
 // ── 새 기기 이메일 OTP(2차 인증) 헬퍼 ──
 const OTP_TTL_MS = 10 * 60 * 1000;                 // 코드 유효 10분
 const DEVICE_TTL_MS = 90 * 24 * 60 * 60 * 1000;    // 신뢰 기기 90일
-const otpEnabled = () => !!(process.env.RESEND_API_KEY && process.env.MAIL_FROM); // 키 없으면 기능 자동 비활성(안전)
+// 새 기기 인증은 쓰지 않는다(소유자 지시 2026-12-24). 아이디가 메일 주소가 아니라서 켜면 번호를 못 받아 로그인하지 못한다.
+//   메일 설정(RESEND_API_KEY, MAIL_FROM)이 있어도 켜지지 않게 고정해 둔다.
+const otpEnabled = () => false;
+// 이상 로그인 알림 메일은 메일 설정이 있으면 그대로 보낸다(새 기기 인증과 별개)
+const mailEnabled = () => !!(process.env.RESEND_API_KEY && process.env.MAIL_FROM);
 const hashCode = (code) => crypto.createHmac('sha256', SESSION_SECRET).update(String(code)).digest('hex');
 const maskEmail = (e) => {
   const s = String(e || ''); const at = s.indexOf('@'); if (at < 1) return s;
@@ -3802,7 +3806,7 @@ const sendOtpEmail = async (to, code) => {
 // 보안 알림 고정 수신처(요청: hhkim@willvil.co.kr). 필요 시 환경변수로 교체 가능.
 const SECURITY_ALERT_EMAIL = process.env.SECURITY_ALERT_EMAIL || 'hhkim@willvil.co.kr';
 const sendAnomalyAlert = async (u, ip, userAgent, atIso) => {
-  if (!otpEnabled()) return;
+  if (!mailEnabled()) return;
   try {
     const recipients = [...new Set(String(SECURITY_ALERT_EMAIL).split(',').map(s => s.trim()).filter(Boolean))];
     if (!recipients.length) return;
