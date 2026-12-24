@@ -737,3 +737,15 @@ a { color: inherit; text-decoration: none; }
 }
 .section-hd h2 { font-size: 18px; font-weight: 700; letter-spacing: -0.012em; margin: 0; }
 .section-hd-sub { color: var(--fg-3); font-size: 12.5px; margin-top: 3px; }
+
+/* 인쇄·PDF: 어느 화면에서 뽑아도 사이트 메뉴와 맨 아래 저작권 줄은 나오지 않는다.
+   투명하게(visibility) 숨기면 자리가 남아 마지막에 빈 장이 생기므로 자리까지 없앤다.
+   화면 틀(메뉴·바닥글 등)을 새로 만들면 여기에 추가할 것 */
+@media print {
+  .no-print, .tn, .tn-dim, .topbar, .sidebar, .wv-leftnav, .preview-banner, .twk-panel, .main > footer { display: none !important; }
+  html, body, .app { background: #fff !important; }
+  .app, .main { min-height: 0 !important; }  /* 화면 높이만큼 자리를 차지해 빈 장이 생기던 것 */
+  .app, .app.has-topnav, .main, .wv-shell.has-rail { display: block !important; }
+  body .app.has-topnav { display: flow-root !important; }  /* 첫 제목의 위 여백이 문서 전체를 밀어 빈 장이 생기던 것 */
+  .wv-shell.has-rail { max-width: none !important; margin: 0 !important; padding: 0 !important; }
+}

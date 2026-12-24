@@ -1704,7 +1704,7 @@ function App() {
     <div className="app has-topnav" data-mood={t.mood} data-dark={t.dark}
          style={{ "--fs": `${t.fontSize}px` }}>
       {netErr && (
-        <div style={{ position: "fixed", left: "50%", bottom: 18, transform: "translateX(-50%)", zIndex: 300, background: "#1f2937", color: "#fff", padding: "11px 16px", borderRadius: 12, boxShadow: "0 8px 24px rgba(0,0,0,.3)", fontSize: 13.5, display: "flex", gap: 12, alignItems: "center", maxWidth: "92vw" }}>
+        <div className="no-print" style={{ position: "fixed", left: "50%", bottom: 18, transform: "translateX(-50%)", zIndex: 300, background: "#1f2937", color: "#fff", padding: "11px 16px", borderRadius: 12, boxShadow: "0 8px 24px rgba(0,0,0,.3)", fontSize: 13.5, display: "flex", gap: 12, alignItems: "center", maxWidth: "92vw" }}>
           <span>서버 응답이 늦거나 실패해서 일부 목록이 비어 보일 수 있습니다. 등록한 자료가 지워진 것은 아닙니다.</span>
           <button onClick={() => window.location.reload()} style={{ flex: "none", background: "#fff", color: "#111827", border: 0, borderRadius: 8, padding: "6px 12px", fontWeight: 700, cursor: "pointer" }}>다시 불러오기</button>
         </div>
