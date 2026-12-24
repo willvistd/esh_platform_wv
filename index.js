@@ -5896,34 +5896,51 @@ async function supSave(req, b, id) {
 }
 // 관리감독자 줄을 이 계정이 다룰 수 있는지. 사업장이 연결된 줄은 사업장으로,
 //   본사 부서로 등록된 줄(siteId 없음)은 내 본부 이름이거나 내가 등록한 것만.
-async function supAccess(req) {
+// 관리감독자 명단은 자기 사업본부 것만(소유자 지시 2026-12-24). 노무지원·인사·총무·회계 팀원은 사업장 목록은 전부 보지만
+//   이 명단은 자기 본부와 계정에 지정된 사업장만 본다. 본부 단위 역할은 visibleSitesFor 가 이미 본부로 거른다.
+async function supScope(req) {
   const scope = await drillSiteScope(req);
+  if (!scope || !['staff', 'biz_manager'].includes(roleOf(req))) return scope;
+  const u = (await pool.query('SELECT name, dept, team, "hqId", "siteIds" FROM users WHERE id=$1', [req.session.uid])).rows[0] || {};
+  const nm = (v) => String(v || '').replace(/\s/g, '');
+  // 노무지원·인사·총무·회계 팀원은 전 사업장의 담당자 칸을 고칠 수 있으므로 담당자 이름을 믿지 않는다
+  const byName = u.hqId == null && nm(u.name) && !(roleOf(req) === 'staff' && SUPPORT_SITE_DEPT_RE.test(deptTeamText(u)));
+  const mine = new Set(String(u.siteIds || '').split(',').map(x => x.trim()).filter(Boolean));
+  const own = new Set(u.hqId != null ? [String(u.hqId)] : []);
+  const linked = (await pool.query('SELECT id, name FROM hq')).rows.filter(h => /물류|KBCI/i.test(nm(h.name))).map(h => String(h.id));   // 물류와 KBCI 는 한 조직
+  if (linked.some(id => own.has(id))) linked.forEach(id => own.add(id));
+  const rows = (await pool.query('SELECT id, "hqId", manager FROM sites WHERE id = ANY($1::int[])', [scope])).rows;
+  return rows.filter(s => mine.has(String(s.id)) || own.has(String(s.hqId))
+    || (byName && String(s.manager || '').split(/[,·\/]/).map(nm).includes(nm(u.name))))   // 본부가 비어 있는 계정은 본인이 담당자인 곳
+    .map(s => Number(s.id));
+}
+async function supAccess(req) {
+  const scope = await supScope(req);
   if (!scope) return { scope: null, row: () => true, hqName: () => true };
-  // 노무지원·인사·총무·회계 팀원은 전 사업장을 보므로 본사 부서 줄도 모두 본다
-  if (roleOf(req) === 'staff') {
-    const u = (await pool.query('SELECT dept, team FROM users WHERE id=$1', [req.session.uid])).rows[0];
-    if (SUPPORT_SITE_DEPT_RE.test(deptTeamText(u))) return { scope, row: (x) => !x.siteId || scope.includes(Number(x.siteId)), hqName: () => true };
-  }
   const nm = (v) => String(v || '').replace(/\s+/g, '').toLowerCase();
   const names = new Set(), all = new Set();
   if (isSiteMgrLevel(req) || roleOf(req) === 'exec') {
     const me = (await pool.query('SELECT "hqId" FROM users WHERE id=$1', [req.session.uid])).rows[0] || {};
     const ids = new Set(me.hqId != null ? [String(me.hqId)] : []);
     // 본부 단위로 보는 역할은 보이는 사업장의 본부(겸임·물류와 KBCI·전사 임원)까지
-    if (['team', 'manager', 'exec', 'ceo', 'staff'].includes(roleOf(req)) && scope.length) {
+    if ((['team', 'manager', 'exec', 'ceo'].includes(roleOf(req)) || (roleOf(req) === 'staff' && me.hqId == null)) && scope.length) {
       (await pool.query('SELECT DISTINCT "hqId" FROM sites WHERE id = ANY($1::int[])', [scope])).rows.forEach(r => { if (r.hqId != null) ids.add(String(r.hqId)); });
     }
-    (await pool.query('SELECT id, name FROM hq')).rows.forEach(h => { all.add(nm(h.name)); if (ids.has(String(h.id))) names.add(nm(h.name)); });
+    const hqs = (await pool.query('SELECT id, name FROM hq')).rows, linked = hqs.filter(h => /물류|KBCI/i.test(nm(h.name))).map(h => String(h.id));
+    // 물류와 KBCI 는 한 조직. 전체 열람(*) 임원에게 계열사 KBCI 가 딸려 가지 않게 본인 소속으로만 판단(임원은 위에서 정해짐)
+    if (roleOf(req) !== 'exec' && linked.includes(String(me.hqId))) linked.forEach(id => ids.add(id));
+    hqs.forEach(h => { all.add(nm(h.name)); if (ids.has(String(h.id))) names.add(nm(h.name)); });
   }
   const hqName = (n) => names.has(nm(n)) || !all.has(nm(n));   // 다른 본부 이름으로는 등록할 수 없다
-  const row = (x) => x.siteId ? scope.includes(Number(x.siteId)) : (names.has(nm(x.siteName)) || (names.size > 0 && String(x.createdBy) === String(req.session.uid)));
+  const row = (x) => x.siteId ? scope.includes(Number(x.siteId)) : (names.has(nm(x.siteName)) || (names.size > 0 && hqName(x.siteName) && String(x.createdBy) === String(req.session.uid)));   // 내가 올렸어도 다른 본부 이름이면 제외
   return { scope, row, hqName, none: !scope.length && !names.size };
 }
 app.get('/api/supervisors', async (req, res) => {
   try {
     const acc = await supAccess(req);
     const r = await pool.query(`SELECT ${supLight}, "createdBy" FROM site_supervisors WHERE status='active' ORDER BY "siteName", name`);
-    res.json({ items: r.rows.filter(acc.row).map(({ createdBy, ...x }) => x) });
+    // siteIds: 이 화면에서 고를 수 있는 사업장(null = 전체) · none: 본부도 사업장도 지정되지 않은 계정
+    res.json({ items: r.rows.filter(acc.row).map(({ createdBy, ...x }) => x), siteIds: acc.scope, none: !!acc.none });
   } catch (e) { siteDocFail(res, e, 'GET /api/supervisors'); }
 });
 app.post('/api/supervisors', async (req, res) => {
@@ -5933,7 +5950,7 @@ app.post('/api/supervisors', async (req, res) => {
     const siteId = parseInt(b.siteId);
     if (!siteId) return res.status(400).json({ error: '사업장을 선택하세요.' });
     if (!String(b.name || '').trim()) return res.status(400).json({ error: '성명을 입력하세요.' });
-    const scope = await drillSiteScope(req);
+    const scope = await supScope(req);
     if (scope && !scope.includes(siteId)) return res.status(403).json({ error: '담당 사업장에만 작성할 수 있습니다.' });
     res.json({ item: await supSave(req, b, null) });
   } catch (e) { siteDocFail(res, e, 'POST /api/supervisors'); }
@@ -7555,6 +7572,7 @@ async function riskFindEval(owner, id) {
 }
 // 화면이 물어보는 평가 번호 중
 //   show  = 이 기기에 남아 있으면 보여도 되는 것(만든 사람 기록이 없고 등록 안 된 사업장 이름으로 쓴 우리 본부 옛 평가. 본인이 쓴 것일 수 있다)
+//   exist = 보이든 안 보이든 이미 있는 것(복제할 때 덮어쓰지 않으려고 확인)
 //   taken = 이미 있는데 이 계정이 볼 수 없는 것(같은 사업장·연도로 새로 만들면 저장이 거절된다)
 app.post('/api/risk-store/check', async (req, res) => {
   if (guardRiskStore(req, res, false)) return;
@@ -7564,8 +7582,8 @@ app.post('/api/risk-store/check', async (req, res) => {
     const r = await pool.query("SELECT v FROM risk_store WHERE owner='org_shared_v1' AND k='wv_risk_evalList'");
     const list = r.rows[0] ? JSON.parse(r.rows[0].v) : [];
     const gone = await riskDeletedIds('org_shared_v1');
-    const hit = list.filter(e => e && ids.has(String(e.evalId)) && !gone.has(e.evalId) && !riskEvalVisible(e, scope));
-    res.json({ show: hit.filter(e => !e.ownerUid && !e.isTemplate && riskEvalWritable(e, scope, false)).map(e => e.evalId), taken: hit.map(e => e.evalId) });
+    const all = list.filter(e => e && ids.has(String(e.evalId)) && !gone.has(e.evalId)), hit = all.filter(e => !riskEvalVisible(e, scope));
+    res.json({ exist: all.map(e => e.evalId), show: hit.filter(e => !e.ownerUid && !e.isTemplate && riskEvalWritable(e, scope, false)).map(e => e.evalId), taken: hit.map(e => e.evalId) });
   } catch (e) {
     console.error('POST /api/risk-store/check 오류:', e);
     res.status(500).json({ error: '확인하지 못했습니다.' });
