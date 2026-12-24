@@ -534,6 +534,7 @@ const WorkerFeedbackList = ({ onNav, role }) => {
       {detail && (
         <WorkerFeedbackDetailModal
           feedback={detail}
+          canDelete={role === "admin"}
           onClose={() => setDetail(null)}
           onUpdate={(updated) => {
             setList(prev => prev.map(x => x.id === updated.id ? { ...x, ...updated } : x));
@@ -546,7 +547,7 @@ const WorkerFeedbackList = ({ onNav, role }) => {
 };
 
 // 의견 상세 + 회신 모달
-const WorkerFeedbackDetailModal = ({ feedback, onClose, onUpdate }) => {
+const WorkerFeedbackDetailModal = ({ feedback, canDelete, onClose, onUpdate }) => {
   const [response, setResponse] = React.useState(feedback.response || "");
   const [status, setStatus] = React.useState(feedback.status || "new");
   const [saving, setSaving] = React.useState(false);
@@ -567,6 +568,7 @@ const WorkerFeedbackDetailModal = ({ feedback, onClose, onUpdate }) => {
     try {
       const res = await window.WV_API.deleteWorkerFeedback(feedback.id);
       if (res?.success) { alert("삭제됨"); onClose(); window.location.reload(); }
+      else alert("삭제 실패: " + (res?.error || "다시 시도해주세요."));
     } catch (e) { alert(e.message); }
   };
 
@@ -620,9 +622,9 @@ const WorkerFeedbackDetailModal = ({ feedback, onClose, onUpdate }) => {
           </div>
         </div>
         <div className="modal-ft" style={{ gap: 8 }}>
-          <button className="btn btn-danger btn-sm" onClick={handleDelete}>
+          {canDelete && <button className="btn btn-danger btn-sm" onClick={handleDelete}>
             <Icon name="trash" size={12} /> 삭제
-          </button>
+          </button>}
           <div style={{ flex: 1 }} />
           <button className="btn btn-secondary" onClick={onClose}>닫기</button>
           <button className="btn btn-primary" onClick={handleSave} disabled={saving}>

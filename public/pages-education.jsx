@@ -95,6 +95,8 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
   const [loading, setLoading] = React.useState(true);
   const [search, setSearch] = React.useState("");
   const [typeFilter, setTypeFilter] = React.useState("전체");
+  const [loadErr, setLoadErr] = React.useState(false);
+  const canWrite = !["viewer", "exec"].includes(role);
   const [showManage, setShowManage] = React.useState(false);
   const { types: eduTypes, reload: reloadEduTypes } = useEduTypes();
 
@@ -103,7 +105,7 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
 
   const [hqList, setHqList] = React.useState([]);
   const reloadLogs = React.useCallback(() => {
-    setLoading(true);
+    setLoading(true); setLoadErr(false);
     Promise.all([
       window.WV_API.getEduLogs(),
       window.WV_API.getSites ? window.WV_API.getSites() : Promise.resolve([]),
@@ -113,7 +115,7 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
       setLogs(logData);
       setSites(Array.isArray(siteData) ? siteData : (siteData?.sites || []));
       setLoading(false);
-    }).catch(() => setLoading(false));
+    }).catch(() => { setLoadErr(true); setLoading(false); });
   }, []);
 
   React.useEffect(() => { reloadLogs(); }, [reloadLogs]);
@@ -137,7 +139,7 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
 
     // 항상 본인이 작성한 건 보임 (안전망)
     return logs.filter(l => {
-      if (l["작성자"] === currentUser?.name) return true;
+      if (l["작성자"] === currentUser?.name || l.canEdit) return true;   // 서버가 사업장 번호로 내 것이라 한 일지(이름 띄어쓰기가 달라도)
       const logSiteName = l["사업장명"] || "";
       // 정확 일치 또는 부분 일치 (수기 입력 오차 대응)
       for (const name of allowedSiteNames) {
@@ -161,11 +163,8 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
     return "본인 작성분";
   })();
 
-  // 권한: admin/safety는 모두, 그 외는 본인이 작성한 일지만 수정/삭제 가능
-  const canEditLog = (log) => {
-    if (["admin", "safety", "ceo", "hs_chief", "edu"].includes(role)) return true;
-    return log["작성자"] === currentUser?.name;
-  };
+  // 수정·삭제 가능 여부는 서버가 정해서 보낸다(삭제 = 시스템 관리자·교육 담당·그 사업장 담당자)
+  const canEditLog = (log) => !!log.canEdit;
 
   const handleDelete = async (log) => {
     if (!window.confirm(
@@ -219,9 +218,9 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
               <Icon name="settings" size={14} /> 교육 종류 관리
             </button>
           )}
-          <button className="btn btn-primary" onClick={() => onNav({ name: "education-log-new" })}>
+          {canWrite && <button className="btn btn-primary" onClick={() => onNav({ name: "education-log-new" })}>
             <Icon name="plus" size={14} /> 교육일지 작성
-          </button>
+          </button>}
         </div>
       </div>
       <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
@@ -235,6 +234,11 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
         <div style={{ textAlign: "center", padding: 60, color: "var(--fg-3)" }}>
           <span className="login-spinner" style={{ width: 32, height: 32 }} /> 불러오는 중...
         </div>
+      ) : loadErr ? (
+        <div className="card" style={{ padding: 48, textAlign: "center", color: "var(--fg-3)" }}>
+          <div>서버에서 목록을 불러오지 못했습니다. 자료가 지워진 것은 아닙니다.</div>
+          <button className="btn btn-secondary" style={{ marginTop: 16 }} onClick={reloadLogs}>다시 불러오기</button>
+        </div>
       ) : filtered.length === 0 ? (
         <div className="card" style={{ padding: 48, textAlign: "center", color: "var(--fg-3)" }}>
           <Icon name="file" size={32} />
@@ -243,10 +247,10 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
               ? `조회 범위(${scopeLabel}) 내 교육일지가 없습니다.`
               : "검색 결과가 없습니다."}
           </div>
-          <button className="btn btn-primary" style={{ marginTop: 16 }}
+          {canWrite && <button className="btn btn-primary" style={{ marginTop: 16 }}
             onClick={() => onNav({ name: "education-log-new" })}>
             교육일지 작성하기
-          </button>
+          </button>}
         </div>
       ) : (
         <div className="card" style={{ overflow: "hidden" }}>
@@ -282,12 +286,14 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
                             title="내용 수정">
                             <Icon name="edit" size={12} /> 수정
                           </button>
+                        </>
+                      )}
+                      {log.canDelete && (
                           <button className="btn btn-danger btn-sm"
                             onClick={() => handleDelete(log)}
                             title="교육일지 삭제">
                             <Icon name="trash" size={12} />
                           </button>
-                        </>
                       )}
                     </div>
                   </td>
@@ -357,11 +363,13 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
   const [saving, setSaving] = React.useState(false);
   const [saved, setSaved] = React.useState(false);
   const [error, setError] = React.useState("");
+  const [attLoaded, setAttLoaded] = React.useState(!editData?.id);   // 참석자를 다 불러오기 전에는 저장하지 않는다
 
   // 조회/수정 모드 진입 시 기존 참석자 목록 백엔드에서 로드
   React.useEffect(() => {
     if (editData?.id) {
       window.WV_API.getEduAttendees(editData.id).then(list => {
+        setAttLoaded(true);
         if (!Array.isArray(list) || list.length === 0) return;
         // 백엔드 컬럼명 → 폼 필드 매핑. 직종 컬럼은 없으므로 직급으로 사용.
         const restored = list.map((a, i) => ({
@@ -373,7 +381,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
         const padded = [...restored];
         while (padded.length < 18) padded.push({ 연번: padded.length + 1, 직종: "", 성명: "" });
         setAttendees(padded);
-      }).catch(() => {/* 로드 실패해도 빈 폼 유지 */});
+      }).catch(() => setError("참석자 명단을 불러오지 못했습니다. 화면을 새로 고친 뒤 다시 시도해 주세요."));
     }
   }, [editData?.id]);
 
@@ -417,6 +425,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
     if (!form.사업장명) { setError("사업장명을 입력해주세요."); return; }
     if (!form.교육일자) { setError("교육일자를 입력해주세요."); return; }
     if (!form.강사명) { setError("강사명을 입력해주세요."); return; }
+    if (!attLoaded) { setError("참석자 명단을 아직 불러오지 못해 저장하지 않았습니다. 잠시 기다리거나 화면을 새로 고친 뒤 다시 시도해 주세요."); return; }
     setSaving(true); setError("");
     try {
       const logData = {
@@ -426,32 +435,12 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
         작성일: editData?.["작성일"] || new Date().toISOString(),
       };
 
-      let logId;
-      if (isEditMode && editData?.id) {
-        // ── 수정 모드: PUT + 참석자 전체 재저장 ──
-        await window.WV_API.updateEduLog(editData.id, logData);
-        logId = editData.id;
-        // 기존 참석자 삭제 → 현재 폼의 참석자 재삽입
-        await window.WV_API.deleteEduAttendeesByEdu(logId);
-      } else {
-        // ── 새로 작성 ──
-        const res = await window.WV_API.addEduLog({ ...logData, id: new Date().getTime().toString() });
-        logId = res?.log?.id || res?.EducationLog?.id || res?.["시트5:EducationLog"]?.id;
-      }
-
-      // 참석자 저장 (수정/신규 공통)
-      const filled = attendees.filter(a => a.성명?.trim());
-      for (const a of filled) {
-        await window.WV_API.addEduAttendee({
-          educationId: logId,
-          번호: a.연번,
-          성명: a.성명,
-          소속: form.사업장명 || "",
-          직급: a.직종 || "",
-          사번: "",
-          서명: "",
-        });
-      }
+      // 참석자는 일지와 한 번에 보낸다(따로 보내면 중간에 실패했을 때 명단이 사라진다)
+      logData.attendees = attendees.filter(a => a.성명?.trim()).map(a => ({
+        번호: a.연번, 성명: a.성명, 소속: form.사업장명 || "", 직급: a.직종 || "",
+      }));
+      if (isEditMode && editData?.id) await window.WV_API.updateEduLog(editData.id, logData);
+      else await window.WV_API.addEduLog(logData);
       setSaved(true);
     } catch (e) {
       setError((isEditMode ? "수정" : "저장") + " 실패: " + (e.message || "다시 시도해주세요."));
@@ -645,7 +634,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           {/* 조회 모드에서 "수정으로 전환" 버튼 (권한자만) */}
-          {isView && (["admin", "safety", "ceo", "hs_chief", "edu"].includes(currentUser?.role) || editData?.["작성자"] === currentUser?.name) && (
+          {isView && editData?.canEdit && (
             <button className="btn btn-primary"
               onClick={() => onNav({ name: "education-log-new", data: { ...editData, _editMode: true } })}>
               <Icon name="edit" size={14} /> 수정하기
@@ -916,7 +905,7 @@ const EducationLogView = ({ onNav, currentUser }) => {
     { icon: "file",  color: "#16a34a", bg: "#f0fdf4", title: "교육일지 목록", desc: "작성된 일지 조회 및 출력",   route: "education-log-list" },
     { icon: "users", color: "#d97706", bg: "#fffbeb", title: "참석자 명단",   desc: "별도 참석자 명단 출력",       route: "education-attendee-sheet" },
     { icon: "image", color: "#8b5cf6", bg: "#f5f3ff", title: "사진 대지",     desc: "교육 현장 사진 첨부 및 출력", route: "education-photo-board" },
-  ];
+  ].filter(c => c.route !== "education-log-new" || !["viewer", "exec"].includes(currentUser?.role));
   return (
     <div className="content" style={{ maxWidth: 900 }}>
       <h1 className="content-title">안전보건교육 일지</h1>

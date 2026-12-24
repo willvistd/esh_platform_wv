@@ -194,14 +194,9 @@ const api = {
     return await res.json();
   },
   async getEduLogs() {
-    try {
-      const res = await fetch(ENDPOINTS.eduLogs);
-      const data = await res.json();
-      return data.logs || [];
-    } catch (e) {
-      console.error('getEduLogs 실패:', e);
-      return [];
-    }
+    const res = await fetch(ENDPOINTS.eduLogs);   // 못 불러온 것을 '없음'으로 보이지 않게 오류를 던진다
+    if (!res.ok) throw new Error(`불러오기 실패 (${res.status})`);
+    return (await res.json()).logs || [];
   },
   async addEduLog(log) {
     const res = await fetch(ENDPOINTS.eduLogs, {
@@ -209,7 +204,7 @@ const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(log),
     });
-    if (!res.ok) throw new Error(`교육일지 저장 실패 (${res.status})`);
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `교육일지 저장 실패 (${res.status})`);
     return await res.json();
   },
   async updateEduLog(id, log) {
@@ -229,14 +224,9 @@ const api = {
     return data;
   },
   async getMsdsLedger() {
-    try {
-      const res = await fetch(ENDPOINTS.msdsLedger);
-      const data = await res.json();
-      return data.items || [];
-    } catch (e) {
-      console.error('getMsdsLedger 실패:', e);
-      return [];
-    }
+    const res = await fetch(ENDPOINTS.msdsLedger);   // 못 불러온 것을 '없음'으로 보이지 않게 오류를 던진다
+    if (!res.ok) throw new Error(`불러오기 실패 (${res.status})`);
+    return (await res.json()).items || [];
   },
   async addMsdsLedger(item) {
     const res = await fetch(ENDPOINTS.msdsLedger, {
@@ -271,15 +261,11 @@ const api = {
     return data;
   },
   async getEduAttendees(eduId) {
-    try {
-      const url = eduId ? `${ENDPOINTS.eduAttendees}?educationId=${eduId}` : ENDPOINTS.eduAttendees;
-      const res = await fetch(url);
-      const data = await res.json();
-      return data.attendees || [];
-    } catch (e) {
-      console.error('getEduAttendees 실패:', e);
-      return [];
-    }
+    // 못 읽은 것을 빈 명단으로 돌려주지 않는다(그대로 저장하면 참석자가 모두 지워진다)
+    const url = eduId ? `${ENDPOINTS.eduAttendees}?educationId=${eduId}` : ENDPOINTS.eduAttendees;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`참석자 불러오기 실패 (${res.status})`);
+    return (await res.json()).attendees || [];
   },
   async addEduAttendee(attendee) {
     const res = await fetch(ENDPOINTS.eduAttendees, {

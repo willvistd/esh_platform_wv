@@ -879,6 +879,17 @@ async function initDB() {
   // 교육일지 추가 필드: MSDS 추가 교육내용(대상화학물질명) / 교육 실시 사유(체크박스)
   await pool.query(`ALTER TABLE education_logs ADD COLUMN IF NOT EXISTS "추가교육내용" TEXT;`);
   await pool.query(`ALTER TABLE education_logs ADD COLUMN IF NOT EXISTS "실시사유" TEXT;`);
+  // 만든 계정 번호(서버가 로그인 정보로 적음). 이름은 겹칠 수 있어 본인 확인에 쓰기 어렵다
+  await pool.query(`ALTER TABLE education_logs ADD COLUMN IF NOT EXISTS "authorId" INTEGER;`);
+  await pool.query(`ALTER TABLE msds_ledger ADD COLUMN IF NOT EXISTS "authorId" INTEGER;`);
+  // 사업장 번호. 이름만 있으면 사업장 이름을 바꿨을 때 담당자가 옛 일지를 못 고친다. 예전 일지는 이름이 딱 한 곳과 맞을 때만 한 번 채운다
+  await pool.query(`ALTER TABLE education_logs ADD COLUMN IF NOT EXISTS "siteId" INTEGER;`);
+  if (!(await pool.query(`SELECT 1 FROM app_settings WHERE key='edu_log_site_id_v1'`)).rowCount) {
+    await pool.query(`UPDATE education_logs l SET "siteId"=m.id FROM (
+        SELECT lower(regexp_replace(name,'\\s','','g')) AS k, MIN(id) AS id FROM sites WHERE COALESCE(name,'') <> '' GROUP BY 1 HAVING COUNT(*)=1
+      ) m WHERE l."siteId" IS NULL AND lower(regexp_replace(COALESCE(l."사업장명",''),'\\s','','g'))=m.k`);
+    await pool.query(`INSERT INTO app_settings (key, value) VALUES ('edu_log_site_id_v1','1') ON CONFLICT (key) DO NOTHING`);
+  }
   // 카테고리 정렬 순서 (드래그앤드롭으로 변경)
   await pool.query(`ALTER TABLE categories ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER;`);
   // 외부 링크 카테고리용 URL (type='link'일 때 클릭 시 새 탭으로 이동)
@@ -4508,6 +4519,54 @@ app.get('/api/compliance-board', async (req, res) => {
 });
 
 // 전사를 보는 역할이 아니면 보이는 사업장의 기록만 남긴다(지원부서 팀원 등에게 다른 사업장 이름이 내려가지 않게)
+// ── 현장 자료(교육일지·MSDS 대장·이행 제출)를 누가 고치고 지우는가 ── 소유자 확정 2026-12-24
+//   지우기 = 시스템 관리자와 그 사업장 담당자. 교육일지는 교육 담당도.
+//   고치기 = 관리자급, 그 사업장을 맡은 사람, 만든 본인. 교육일지는 교육 담당도.
+//   열람 전용·임원은 둘 다 안 된다. 판단을 못 하면(DB 오류) 던져서 허용하지 않는다.
+//   '담당자' = 현장 계정·사업 담당자·팀장·팀 공용은 자기 범위의 사업장, 그 밖(팀원 등)은 계정에 지정된 사업장만.
+//     (노무지원·인사팀은 전 사업장을 보지만 담당자가 아니므로, 전부를 지울 수 있게 두지 않는다)
+async function fieldDocAccess(req, { edu = false } = {}) {
+  const role = roleOf(req), uid = String((req.session && req.session.uid) || '');
+  const none = { edit: () => false, del: () => false, siteEdit: () => false };
+  if (!uid || ['viewer', 'exec'].includes(role)) return none;
+  const all = role === 'admin' || (edu && role === 'edu');
+  if (all) return { edit: () => true, del: () => true, siteEdit: () => true };
+  const me = (await pool.query('SELECT name, "siteIds" FROM users WHERE id=$1', [uid])).rows[0];
+  if (!me) return none;
+  const scope = isAdminLevel(req) ? null : await drillSiteScope(req);   // null = 전체
+  const canEditIds = scope && new Set(scope.map(String));
+  const care = ['manager', 'team', 'biz_manager'].includes(role) ? canEditIds : new Set(csvIds(me.siteIds));
+  // 사업장은 번호로만 판단한다. 이름으로 보면 그 이름으로 사업장을 등록하거나 이름을 바꿔 남의 자료를 열 수 있다
+  //   만든 계정 번호가 없는 옛 자료는 작성자 이름으로 본다. 현장 계정 이름은 만드는 사람이 정하므로 믿지 않는다
+  const mine = (r) => (r.authorId ? String(r.authorId) === uid : !isSiteAgent(req) && !!noSpace(me.name) && noSpace(r['작성자']) === noSpace(me.name));
+  const siteEdit = (r) => !r.siteId || !canEditIds || canEditIds.has(String(r.siteId));
+  return {
+    siteEdit,   // 이 사업장 것으로 올려도 되는가(번호가 없는 = 등록 안 된 이름은 허용)
+    edit: (r) => !canEditIds || (!!r.siteId && canEditIds.has(String(r.siteId))) || mine(r),
+    // 사업장 번호가 없으면 담당자를 알 수 없으므로 만든 본인이 지운다
+    del: (r) => (r.siteId ? care.has(String(r.siteId)) : mine(r)),
+  };
+}
+// 교육일지에 적힌 사업장 이름 → 사업장 번호. 같은 이름이 여럿이면 내가 맡은 곳, 등록 안 된 이름이면 null
+async function eduSiteIdOf(name, acc) {
+  const k = nmKey(name); if (!k) return null;
+  const ids = (await pool.query('SELECT id, name FROM sites ORDER BY id')).rows.filter(x => nmKey(x.name) === k).map(x => x.id);
+  return ids.find(id => acc.siteEdit({ siteId: id })) || ids[0] || null;
+}
+// 참석자 명단을 한 번에 바꿔 넣는다(지우기와 넣기가 한 문장이라 중간에 실패해도 예전 명단이 남는다)
+const saveEduAttendees = (eduId, list) => pool.query(
+  `WITH gone AS (DELETE FROM education_attendees WHERE "educationId"=$1)
+   INSERT INTO education_attendees ("educationId","번호","성명","소속","직급","사번","서명","createdAt")
+   SELECT $1, x.n, x.name, x.org, x.job, '', '', NOW()::TEXT FROM jsonb_to_recordset($2::jsonb) AS x(n INTEGER, name TEXT, org TEXT, job TEXT)`,
+  [eduId, JSON.stringify(list)]);
+// 화면이 보낸 참석자 목록 정리. 안 보냈으면 null(명단을 건드리지 않음)
+const eduAttendeeList = (b) => (Array.isArray(b.attendees) ? b.attendees.slice(0, 500).map((a, i) => ({
+  n: parseInt(a && a['번호']) || i + 1, name: String((a && a['성명']) || '').trim(), org: String((a && a['소속']) || ''), job: String((a && a['직급']) || ''),
+})).filter(a => a.name) : null);
+const FIELD_DEL_MSG = '이 자료는 시스템 관리자와 그 사업장 담당자만 지울 수 있습니다.';
+const FIELD_EDIT_MSG = '담당하는 사업장의 자료만 고칠 수 있습니다.';
+const isReadOnlyRole = (req) => ['viewer', 'exec'].includes(roleOf(req));
+
 async function onlyVisibleSites(req, rows) {
   if (['admin', 'safety', 'hs_chief', 'edu'].includes(roleOf(req))) return rows;
   const vis = new Set((await visibleSitesFor(req)).rows.map(x => String(x.id)));
@@ -4540,6 +4599,8 @@ app.post('/api/compliance-submissions', async (req, res) => {
     if (!siteId || !itemKey) {
       return res.status(400).json({ error: '사업장과 이행항목이 필요합니다.' });
     }
+    // 같은 칸에 다시 올리면 앞의 제출을 덮어쓰므로 담당하는 사업장만 받는다
+    if (deny(!isReadOnlyRole(req) && (await fieldDocAccess(req)).siteEdit({ siteId }), res, FIELD_EDIT_MSG)) return;
     // UPSERT — (siteId, itemKey, period) 동일하면 UPDATE
     const result = await pool.query(
       `INSERT INTO compliance_submissions
@@ -4569,6 +4630,9 @@ app.post('/api/compliance-submissions', async (req, res) => {
 
 app.delete('/api/compliance-submissions/:id', async (req, res) => {
   try {
+    const cur = await pool.query('SELECT "siteId" FROM compliance_submissions WHERE id=$1', [req.params.id]);
+    if (!cur.rowCount) return res.status(404).json({ error: '제출 내역을 찾을 수 없습니다.' });
+    if (deny((await fieldDocAccess(req)).del(cur.rows[0]), res, FIELD_DEL_MSG)) return;
     const result = await pool.query(
       'DELETE FROM compliance_submissions WHERE id=$1 RETURNING id', [req.params.id]
     );
@@ -4631,6 +4695,7 @@ app.post('/api/worker-feedback', async (req, res) => {
 });
 
 app.put('/api/worker-feedback/:id', async (req, res) => {
+  if (deny(isAdminLevel(req), res, '종사자 의견 회신은 관리자·안전관리자만 할 수 있습니다.')) return;
   try {
     const { status, response } = req.body;
     const result = await pool.query(
@@ -4647,6 +4712,8 @@ app.put('/api/worker-feedback/:id', async (req, res) => {
 });
 
 app.delete('/api/worker-feedback/:id', async (req, res) => {
+  // 현장에 대한 의견을 그 현장 담당자가 지우지 못하게 시스템 관리자만
+  if (deny(roleOf(req) === 'admin', res, '종사자 의견은 시스템 관리자만 지울 수 있습니다.')) return;
   try {
     const result = await pool.query('DELETE FROM worker_feedback WHERE id=$1 RETURNING id', [req.params.id]);
     if (result.rowCount === 0) return res.status(404).json({ error: '의견을 찾을 수 없습니다.' });
@@ -4661,7 +4728,8 @@ app.delete('/api/worker-feedback/:id', async (req, res) => {
 app.get('/api/edu-logs', async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM education_logs ORDER BY "교육일자" DESC, id DESC');
-    res.json({ logs: result.rows });
+    const acc = await fieldDocAccess(req, { edu: true });
+    res.json({ logs: result.rows.map(r => ({ ...r, canEdit: acc.edit(r), canDelete: acc.del(r) })) });
   } catch (e) {
     console.error('GET /api/edu-logs 오류:', e);
     res.status(500).json({ error: e.message });
@@ -4669,17 +4737,19 @@ app.get('/api/edu-logs', async (req, res) => {
 });
 
 app.post('/api/edu-logs', async (req, res) => {
+  if (deny(!isReadOnlyRole(req), res, '열람 전용 계정은 작성할 수 없습니다.')) return;
   try {
     const b = req.body || {};
+    const siteId = await eduSiteIdOf(b['사업장명'], await fieldDocAccess(req, { edu: true }));
     const result = await pool.query(
       `INSERT INTO education_logs (
         "교육종류","사업장명","교육일자","시작시간","종료시간","교육시간","교육장소",
         "강사명","강사직책","교육방법","교육내용","교육교재",
         "대상자수_계","대상자수_남","대상자수_여",
         "실시자수_계","실시자수_남","실시자수_여",
-        "미실시사유","특이사항","담당서명","검토서명","승인서명","작성자","작성일","추가교육내용","실시사유","createdAt"
+        "미실시사유","특이사항","담당서명","검토서명","승인서명","작성자","작성일","추가교육내용","실시사유","authorId","siteId","createdAt"
       ) VALUES (
-        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,NOW()::TEXT
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,NOW()::TEXT
       ) RETURNING *`,
       [
         b['교육종류'] || '', b['사업장명'] || '', b['교육일자'] || '', b['시작시간'] || '', b['종료시간'] || '',
@@ -4690,9 +4760,14 @@ app.post('/api/edu-logs', async (req, res) => {
         b['미실시사유'] || '', b['특이사항'] || '',
         b['담당서명'] || '', b['검토서명'] || '', b['승인서명'] || '',
         b['작성자'] || '', b['작성일'] || new Date().toISOString(),
-        b['추가교육내용'] || '', b['실시사유'] || '',
+        b['추가교육내용'] || '', b['실시사유'] || '', parseInt(req.session && req.session.uid) || null, siteId,
       ]
     );
+    const people = eduAttendeeList(b);
+    if (people && people.length) {
+      try { await saveEduAttendees(result.rows[0].id, people); }
+      catch (e) { await pool.query('DELETE FROM education_logs WHERE id=$1', [result.rows[0].id]); throw e; }   // 절반만 저장된 일지를 남기지 않는다
+    }
     res.json({ success: true, log: result.rows[0], 'EducationLog': result.rows[0] });
   } catch (e) {
     console.error('POST /api/edu-logs 오류:', e);
@@ -4703,6 +4778,26 @@ app.post('/api/edu-logs', async (req, res) => {
 app.put('/api/edu-logs/:id', async (req, res) => {
   try {
     const b = req.body || {};
+    const cur = await pool.query('SELECT "사업장명","작성자","authorId","siteId" FROM education_logs WHERE id=$1', [req.params.id]);
+    if (!cur.rowCount) return res.status(404).json({ error: '교육일지를 찾을 수 없습니다.' });
+    const acc = await fieldDocAccess(req, { edu: true });
+    if (deny(acc.edit(cur.rows[0]), res, FIELD_EDIT_MSG)) return;
+    const old = cur.rows[0];
+    let siteId = old.siteId;
+    if (nmKey(b['사업장명']) !== nmKey(old['사업장명']) || !old.siteId) {
+      siteId = await eduSiteIdOf(b['사업장명'], acc);
+      if (String(siteId || '') !== String(old.siteId || '')) {
+        // 사업장을 바꾼 뒤 지우는 길을 막는다: 원래 사업장의 담당자여야 하고, 옮길 곳도 내가 맡은 곳이거나 등록 안 된 이름이어야 한다
+        const renamed = nmKey(b['사업장명']) !== nmKey(old['사업장명']);
+        if ((old.siteId || renamed) && deny(acc.del(old), res, '교육일지의 사업장은 시스템 관리자, 교육 담당, 그 사업장 담당자만 바꿀 수 있습니다.')) return;
+        if (renamed) { if (deny(acc.siteEdit({ siteId }), res, '담당하지 않는 사업장으로는 바꿀 수 없습니다.')) return; }
+        else if (!acc.siteEdit({ siteId })) siteId = null;   // 이름은 그대로인 옛 일지: 맡은 곳이 아니면 연결하지 않고 내용만 저장
+      }
+    }
+    const people = eduAttendeeList(b);
+    if (people && !people.length && !acc.del(old) && (await pool.query('SELECT 1 FROM education_attendees WHERE "educationId"=$1 LIMIT 1', [req.params.id])).rowCount) {
+      return res.status(403).json({ error: '참석자 명단을 모두 비우는 것은 시스템 관리자, 교육 담당, 그 사업장 담당자만 할 수 있습니다.' });
+    }
     const result = await pool.query(
       `UPDATE education_logs SET
          "교육종류"=$1, "사업장명"=$2, "교육일자"=$3, "시작시간"=$4, "종료시간"=$5,
@@ -4712,7 +4807,7 @@ app.put('/api/edu-logs/:id', async (req, res) => {
          "실시자수_계"=$16, "실시자수_남"=$17, "실시자수_여"=$18,
          "미실시사유"=$19, "특이사항"=$20,
          "담당서명"=$21, "검토서명"=$22, "승인서명"=$23,
-         "추가교육내용"=$24, "실시사유"=$25
+         "추가교육내용"=$24, "실시사유"=$25, "siteId"=$27
        WHERE id=$26 RETURNING *`,
       [
         b['교육종류'] || '', b['사업장명'] || '', b['교육일자'] || '', b['시작시간'] || '', b['종료시간'] || '',
@@ -4723,10 +4818,11 @@ app.put('/api/edu-logs/:id', async (req, res) => {
         b['미실시사유'] || '', b['특이사항'] || '',
         b['담당서명'] || '', b['검토서명'] || '', b['승인서명'] || '',
         b['추가교육내용'] || '', b['실시사유'] || '',
-        req.params.id,
+        req.params.id, siteId,
       ]
     );
     if (result.rowCount === 0) return res.status(404).json({ error: '교육일지를 찾을 수 없습니다.' });
+    if (people) await saveEduAttendees(req.params.id, people);
     res.json({ success: true, log: result.rows[0] });
   } catch (e) {
     console.error('PUT /api/edu-logs 오류:', e);
@@ -4736,6 +4832,9 @@ app.put('/api/edu-logs/:id', async (req, res) => {
 
 app.delete('/api/edu-logs/:id', async (req, res) => {
   try {
+    const cur = await pool.query('SELECT "사업장명","작성자","authorId","siteId" FROM education_logs WHERE id=$1', [req.params.id]);
+    if (!cur.rowCount) return res.status(404).json({ error: '교육일지를 찾을 수 없습니다.' });
+    if (deny((await fieldDocAccess(req, { edu: true })).del(cur.rows[0]), res, '교육일지는 시스템 관리자, 교육 담당, 그 사업장 담당자만 지울 수 있습니다.')) return;
     // CASCADE로 참석자도 함께 삭제됨 (FK ON DELETE CASCADE)
     const result = await pool.query('DELETE FROM education_logs WHERE id=$1 RETURNING id', [req.params.id]);
     if (result.rowCount === 0) return res.status(404).json({ error: '교육일지를 찾을 수 없습니다.' });
@@ -4761,9 +4860,18 @@ app.get('/api/edu-attendees', async (req, res) => {
   }
 });
 
+// 참석자 명단은 교육일지의 일부라 그 일지를 고칠 수 있는 사람만 넣고, 통째로 지우는 것은 일지를 지울 수 있는 사람만 한다
+//   (화면은 일지를 저장할 때 명단을 함께 보낸다. 이 두 주소는 예전 화면이 열려 있는 사람을 위해 남겨 둠)
+async function eduLogEditable(req, res, eduId, del) {
+  const cur = /^\d+$/.test(String(eduId || '')) ? await pool.query('SELECT "사업장명","작성자","authorId","siteId" FROM education_logs WHERE id=$1', [eduId]) : { rowCount: 0 };
+  if (!cur.rowCount) { res.status(404).json({ error: '교육일지를 찾을 수 없습니다.' }); return false; }
+  const acc = await fieldDocAccess(req, { edu: true });
+  return !deny(del ? acc.del(cur.rows[0]) : acc.edit(cur.rows[0]), res, del ? FIELD_DEL_MSG : FIELD_EDIT_MSG);
+}
 app.post('/api/edu-attendees', async (req, res) => {
   try {
     const b = req.body || {};
+    if (!(await eduLogEditable(req, res, b.educationId))) return;
     const result = await pool.query(
       `INSERT INTO education_attendees ("educationId","번호","성명","소속","직급","사번","서명","createdAt")
        VALUES ($1,$2,$3,$4,$5,$6,$7,NOW()::TEXT) RETURNING *`,
@@ -4785,6 +4893,7 @@ app.delete('/api/edu-attendees', async (req, res) => {
   try {
     const eduId = req.query.educationId;
     if (!eduId) return res.status(400).json({ error: 'educationId 쿼리 파라미터 필요' });
+    if (!(await eduLogEditable(req, res, eduId, true))) return;
     const result = await pool.query('DELETE FROM education_attendees WHERE "educationId"=$1', [eduId]);
     res.json({ success: true, deleted: result.rowCount });
   } catch (e) {
@@ -6241,6 +6350,7 @@ app.post('/api/approvals/:id/action', async (req, res) => {
 });
 
 app.delete('/api/approvals/:id', async (req, res) => {
+  if (deny(roleOf(req) === 'admin', res, '결재 문서는 시스템 관리자만 지울 수 있습니다.')) return;
   await pool.query('DELETE FROM approval_actions WHERE "approvalId" = $1', [req.params.id]);
   await pool.query('DELETE FROM approvals WHERE id = $1', [req.params.id]);
   res.json({ success: true });
@@ -7109,7 +7219,8 @@ app.get('/api/lawgo-detail', legalCacheJson(60 * 60 * 1000), async (req, res) =>
 app.get('/api/msds-ledger', async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM msds_ledger ORDER BY "사업장명" ASC, id DESC');
-    res.json({ items: result.rows });
+    const acc = await fieldDocAccess(req);
+    res.json({ items: result.rows.map(r => ({ ...r, canEdit: acc.edit(r), canDelete: acc.del(r) })) });
   } catch (e) {
     console.error('GET /api/msds-ledger 오류:', e);
     res.status(500).json({ error: e.message });
@@ -7117,13 +7228,14 @@ app.get('/api/msds-ledger', async (req, res) => {
 });
 
 app.post('/api/msds-ledger', async (req, res) => {
+  if (deny(!isReadOnlyRole(req), res, '열람 전용 계정은 저장할 수 없습니다.')) return;
   try {
     const b = req.body || {};
     const result = await pool.query(
       `INSERT INTO msds_ledger (
         "siteId","사업장명","부서","제품명","제조회사","개정일자","사용용도","사용빈도","비고",
-        "신호어","ghsIds","ppeIds","측정대상","특검대상","특별관리물질","성분","판정결과","작성자","작성일","createdAt"
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,NOW()::TEXT) RETURNING *`,
+        "신호어","ghsIds","ppeIds","측정대상","특검대상","특별관리물질","성분","판정결과","작성자","작성일","authorId","createdAt"
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,NOW()::TEXT) RETURNING *`,
       [
         b['siteId'] ? parseInt(b['siteId']) : null,
         b['사업장명'] || '', b['부서'] || '', b['제품명'] || '', b['제조회사'] || '', b['개정일자'] || '',
@@ -7131,6 +7243,7 @@ app.post('/api/msds-ledger', async (req, res) => {
         b['신호어'] || '', b['ghsIds'] || '', b['ppeIds'] || '',
         b['측정대상'] || '', b['특검대상'] || '', !!b['특별관리물질'],
         b['성분'] || '', b['판정결과'] || '', b['작성자'] || '', b['작성일'] || new Date().toISOString(),
+        parseInt(req.session && req.session.uid) || null,
       ]
     );
     res.json({ success: true, item: result.rows[0] });
@@ -7155,6 +7268,9 @@ app.put('/api/msds-ledger/:id', async (req, res) => {
       }
     }
     if (sets.length === 0) return res.json({ success: true, item: null });
+    const cur = await pool.query('SELECT "siteId","사업장명","작성자","authorId" FROM msds_ledger WHERE id=$1', [req.params.id]);
+    if (!cur.rowCount) return res.status(404).json({ error: '관리대장 항목을 찾을 수 없습니다.' });
+    if (deny((await fieldDocAccess(req)).edit(cur.rows[0]), res, FIELD_EDIT_MSG)) return;
     vals.push(req.params.id);
     const result = await pool.query(
       `UPDATE msds_ledger SET ${sets.join(', ')} WHERE id = $${n} RETURNING *`,
@@ -7169,6 +7285,9 @@ app.put('/api/msds-ledger/:id', async (req, res) => {
 
 app.delete('/api/msds-ledger/:id', async (req, res) => {
   try {
+    const cur = await pool.query('SELECT "siteId","사업장명","작성자","authorId" FROM msds_ledger WHERE id=$1', [req.params.id]);
+    if (!cur.rowCount) return res.status(404).json({ error: '관리대장 항목을 찾을 수 없습니다.' });
+    if (deny((await fieldDocAccess(req)).del(cur.rows[0]), res, FIELD_DEL_MSG)) return;
     await pool.query('DELETE FROM msds_ledger WHERE id = $1', [req.params.id]);
     res.json({ success: true });
   } catch (e) {
