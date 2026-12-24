@@ -1370,8 +1370,9 @@ const MsdsLedgerView = ({ onNav, currentUser, role }) => {
   const [savingEdit, setSavingEdit] = React.useState(false);
   const [editMsg, setEditMsg] = React.useState('');
 
+  const [loadErr, setLoadErr] = React.useState(false);
   const reload = React.useCallback(() => {
-    setLoading(true);
+    setLoading(true); setLoadErr(false);
     Promise.all([
       window.WV_API.getMsdsLedger(),
       window.WV_API.getSites ? window.WV_API.getSites() : Promise.resolve([]),
@@ -1381,7 +1382,7 @@ const MsdsLedgerView = ({ onNav, currentUser, role }) => {
       setSites(Array.isArray(siteData) ? siteData : (siteData && siteData.sites) || []);
       setHqs(Array.isArray(hqData) ? hqData : (hqData && hqData.hq) || []);
       setLoading(false);
-    }).catch(() => setLoading(false));
+    }).catch(() => { setLoadErr(true); setLoading(false); });
   }, []);
   React.useEffect(() => { reload(); }, [reload]);
 
@@ -1405,14 +1406,7 @@ const MsdsLedgerView = ({ onNav, currentUser, role }) => {
   const showDeptCol = deptFilter === '전체';
   const soleDept = deptFilter !== '전체' && deptFilter !== '미분류' ? deptFilter : '';
 
-  // 담당 사업장 집합 (본인 사업장 항목은 작성자가 관리자여도 관리 가능)
-  const myAllowedSiteIds = React.useMemo(() => {
-    const myIds = String((currentUser && currentUser.siteIds) || '').split(',').map(s => s.trim()).filter(Boolean);
-    const set = new Set();
-    sites.forEach(s => { if (myIds.includes(String(s.id))) set.add(String(s.id)); });
-    return set;
-  }, [sites, currentUser]);
-  const canDelete = (it) => role === 'admin' || role === 'safety' || it['작성자'] === (currentUser && currentUser.name) || myAllowedSiteIds.has(String(it.siteId));
+  // 수정·삭제 가능 여부는 서버가 정해서 보낸다(it.canEdit · it.canDelete)
   const handleDelete = async (it) => {
     if (!window.confirm(`"${it['제품명']}" 항목을 관리대장에서 삭제하시겠습니까?`)) return;
     try { await window.WV_API.deleteMsdsLedger(it.id); reload(); }
@@ -1513,6 +1507,11 @@ const MsdsLedgerView = ({ onNav, currentUser, role }) => {
 
       {loading ? (
         <div style={{ textAlign: 'center', padding: 60, color: 'var(--fg-3)' }}>불러오는 중…</div>
+      ) : loadErr ? (
+        <div className="card" style={{ padding: 48, textAlign: "center", color: "var(--fg-3)" }}>
+          <div>서버에서 목록을 불러오지 못했습니다. 자료가 지워진 것은 아닙니다.</div>
+          <button className="btn btn-secondary" style={{ marginTop: 16 }} onClick={reload}>다시 불러오기</button>
+        </div>
       ) : filtered.length === 0 ? (
         <div className="card" style={{ padding: 48, textAlign: 'center', color: 'var(--fg-3)' }}>
           <Icon name="flask" size={30} />
@@ -1566,8 +1565,8 @@ const MsdsLedgerView = ({ onNav, currentUser, role }) => {
                     <td style={{ ...td, fontSize: 11.5, wordBreak: 'break-word' }}>{it['비고'] || ''}</td>
                     <td style={{ ...td }} className="ledger-no-print">
                       <div style={{ display: 'flex', gap: 2 }}>
-                        {canDelete(it) && <button className="btn btn-ghost btn-sm" title="수정" onClick={() => openEdit(it)} style={{ color: '#2563eb' }}><Icon name="edit" size={12} /></button>}
-                        {canDelete(it) && <button className="btn btn-ghost btn-sm" title="삭제" onClick={() => handleDelete(it)} style={{ color: '#dc2626' }}><Icon name="trash" size={12} /></button>}
+                        {it.canEdit && <button className="btn btn-ghost btn-sm" title="수정" onClick={() => openEdit(it)} style={{ color: '#2563eb' }}><Icon name="edit" size={12} /></button>}
+                        {it.canDelete && <button className="btn btn-ghost btn-sm" title="삭제" onClick={() => handleDelete(it)} style={{ color: '#dc2626' }}><Icon name="trash" size={12} /></button>}
                       </div>
                     </td>
                   </tr>
@@ -1735,8 +1734,9 @@ const MsdsHazardListView = ({ onNav, currentUser, role }) => {
   const [siteFilter, setSiteFilter] = React.useState('전체');
   const [detailItem, setDetailItem] = React.useState(null);   // 제품명 클릭 → 판정 상세 팝업
 
-  React.useEffect(() => {
-    setLoading(true);
+  const [loadErr, setLoadErr] = React.useState(false);
+  const reload = React.useCallback(() => {
+    setLoading(true); setLoadErr(false);
     Promise.all([
       window.WV_API.getMsdsLedger(),
       window.WV_API.getSites ? window.WV_API.getSites() : Promise.resolve([]),
@@ -1746,8 +1746,9 @@ const MsdsHazardListView = ({ onNav, currentUser, role }) => {
       setSites(Array.isArray(siteData) ? siteData : (siteData && siteData.sites) || []);
       setHqs(Array.isArray(hqData) ? hqData : (hqData && hqData.hq) || []);
       setLoading(false);
-    }).catch(() => setLoading(false));
+    }).catch(() => { setLoadErr(true); setLoading(false); });
   }, []);
+  React.useEffect(() => { reload(); }, [reload]);
 
   // 권한별 가시성: admin/safety 전체, 본사 manager/staff는 본인 본부 전체 사업장,
   // 현장계정은 담당 사업장 — 공통 권한 헬퍼(getAccessibleSiteIds)로 일원화 + 본인 작성분
@@ -1857,6 +1858,11 @@ const MsdsHazardListView = ({ onNav, currentUser, role }) => {
 
       {loading ? (
         <div style={{ textAlign: 'center', padding: 60, color: 'var(--fg-3)' }}>불러오는 중…</div>
+      ) : loadErr ? (
+        <div className="card" style={{ padding: 48, textAlign: "center", color: "var(--fg-3)" }}>
+          <div>서버에서 목록을 불러오지 못했습니다. 자료가 지워진 것은 아닙니다.</div>
+          <button className="btn btn-secondary" style={{ marginTop: 16 }} onClick={reload}>다시 불러오기</button>
+        </div>
       ) : rows.length === 0 ? (
         <div className="card" style={{ padding: 48, textAlign: 'center', color: 'var(--fg-3)' }}>
           <Icon name="flask" size={30} />

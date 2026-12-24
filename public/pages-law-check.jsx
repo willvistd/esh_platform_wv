@@ -92,12 +92,12 @@ function LawCheckView({ onNav, currentUser }) {
     Promise.all([
       window.WV_API.getSites ? window.WV_API.getSites() : [],
       window.WV_API.getHQs ? window.WV_API.getHQs().catch(() => []) : [],
-      window.WV_API.getEduLogs ? window.WV_API.getEduLogs() : [],
+      window.WV_API.getEduLogs ? window.WV_API.getEduLogs().catch(() => null) : null,
     ]).then(([s, h, logs]) => {
       const list = Array.isArray(s) ? s : [];
       const mine = window.WV_PERMS ? window.WV_PERMS.filterSitesByAssignment(list, currentUser, Array.isArray(h) ? h : []) : list;
       setSites(mine.filter(x => (x.상태 || x.status || "active") === "active"));
-      setEduLogs(Array.isArray(logs) ? logs : []);
+      setEduLogs(Array.isArray(logs) ? logs : null);   // null = 못 불러옴(0건과 구별)
     }).catch(() => {});
   }, []);
   const loadRows = React.useCallback(() => {
@@ -214,7 +214,7 @@ function LawCheckEditor({ site, period, canWrite, eduLogs, existing, onBack }) {
   const [from, to] = lcHalfRange(period);
   const eduCount = (n) => {
     const re = LC_EDU_MATCH[String(n)];
-    if (!re) return null;
+    if (!re || !eduLogs) return null;
     const key = lcNorm(siteName);
     return (eduLogs || []).filter(l => {
       const ymd = lcYmd(l["교육일자"]);
@@ -348,7 +348,7 @@ function LawCheckEditor({ site, period, canWrite, eduLogs, existing, onBack }) {
               <div key={it.n} style={{ display: "grid", gridTemplateColumns: "minmax(0,1.4fr) auto minmax(0,1fr)", gap: 10, alignItems: "center", padding: "8px 10px", borderRadius: 8, background: v.r === "no" ? "rgba(220,38,38,.06)" : "var(--bg-sunk)" }}>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: 13.5, fontWeight: 700 }}>{it.t}</div>
-                  <div style={{ fontSize: 11.5, color: "var(--fg-3)" }}>이번 반기 교육일지 {cnt || 0}건{cnt ? " (교육일지에서 확인)" : ""}</div>
+                  <div style={{ fontSize: 11.5, color: "var(--fg-3)" }}>{cnt == null ? "교육일지 건수를 불러오지 못했습니다" : `이번 반기 교육일지 ${cnt}건${cnt ? " (교육일지에서 확인)" : ""}`}</div>
                 </div>
                 <ResBtns value={v.r} opts={LC_EDU_RESULTS} onPick={(r) => setIn("edu", it.n, { r })} />
                 <input disabled={locked} value={v.note || ""} onChange={e => setIn("edu", it.n, { note: e.target.value })} placeholder="비고" style={{ ...inp, width: "100%" }} />
