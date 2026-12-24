@@ -48,6 +48,14 @@
         localStorage.removeItem("wv_user");
         if (!window.__wvReloading) { window.__wvReloading = true; window.location.reload(); }
       }
+      // 관리자가 비밀번호를 새로 정해 준 계정: 비밀번호를 바꾸는 화면으로 보낸다(이미 그 화면이면 그대로)
+      if (res.status === 428 && res.headers.get("X-Must-Change-Pw") === "1") {
+        const u = JSON.parse(localStorage.getItem("wv_user") || "null");
+        if (u && !u.mustChangePw && !window.__wvReloading) {
+          localStorage.setItem("wv_user", JSON.stringify({ ...u, mustChangePw: true }));
+          window.__wvReloading = true; window.location.reload();
+        }
+      }
     } catch (e) {}
     return res;
   };
@@ -133,7 +141,7 @@ const api = {
       return { success: false, otpRequired: true, pendingId: result.pendingId, emailMasked: result.emailMasked };
     }
     if (!result || !result.success || !result.user) {
-      return { success: false, message: (result && result.message) || "이메일 또는 비밀번호가 올바르지 않습니다." };
+      return { success: false, blocked: !!(result && result.blocked), left: result && result.left, message: (result && result.message) || "이메일 또는 비밀번호가 올바르지 않습니다." };
     }
     return { success: true, user: this._normalizeUser(result.user) };
   },
@@ -1291,7 +1299,7 @@ function App() {
   const [riskSynced, setRiskSynced] = React.useState(0);
   React.useEffect(() => {
     const uid = currentUserData && currentUserData.id;
-    if (uid == null) return;
+    if (uid == null || currentUserData.mustChangePw) return;   // 비밀번호를 바꾸면 새로 고쳐져 그때 받는다
     let alive = true;   // 계정이 바뀌면 앞 계정의 동기화가 늦게 끝나도 화면을 열지 않는다
     setRiskSynced(0);   // 0 = 아직 서버 내용을 받는 중(위험성평가 화면을 열지 않고 기다림)
     // 위험성평가 파일(pages-risk)은 필요할 때만 받으므로, 로그인 후 뒤에서 받아 둔 뒤 동기화
@@ -1683,7 +1691,10 @@ function App() {
         <ForcePasswordChange
           user={currentUser}
           onLogout={logout}
-          onDone={(u) => { setCurrentUserData(u); try { localStorage.setItem("wv_user", JSON.stringify(u)); } catch (e) {} }}
+          onDone={(u) => {
+            // 바꾸기 전에는 서버가 자료를 주지 않으므로, 새로 고쳐서 메뉴와 목록을 처음부터 받는다
+            try { localStorage.setItem("wv_user", JSON.stringify(u)); window.location.reload(); } catch (e) { setCurrentUserData(u); }
+          }}
         />
       </div>
     );

@@ -1,6 +1,5 @@
 // 윌앤비전 - 로그인 화면
 
-const LOCKOUT_THRESHOLD = 5;
 
 const LoginScreen = ({ onLogin }) => {
   const D = window.WV_DATA;
@@ -11,8 +10,6 @@ const LoginScreen = ({ onLogin }) => {
   const [error, setError] = React.useState("");
   const [warn, setWarn] = React.useState("");
   const [loading, setLoading] = React.useState(false);
-  const [attempts, setAttempts] = React.useState({}); // {email: count}
-  const [locked, setLocked] = React.useState({});      // {email: true}
   const [demo, setDemo] = React.useState(false);
   const [otp, setOtp] = React.useState(null);       // { pendingId, emailMasked }
   const [otpCode, setOtpCode] = React.useState("");
@@ -37,11 +34,6 @@ const LoginScreen = ({ onLogin }) => {
   const submit = async (e) => {
     e?.preventDefault?.();
     setError(""); setWarn("");
-    const tries = (attempts[email] || 0);
-    if (locked[email]) {
-      setError("5회 이상 로그인 실패로 계정이 잠금 상태입니다. 관리자에게 문의해 주세요.");
-      return;
-    }
     setLoading(true);
     try {
       const result = await window.WV_API.login(email.toLowerCase().trim(), password);
@@ -54,17 +46,10 @@ const LoginScreen = ({ onLogin }) => {
         setOtp({ pendingId: result.pendingId, emailMasked: result.emailMasked });
         setOtpCode(""); setOtpMsg("");
       } else {
-        const next = tries + 1;
-        const a = { ...attempts, [email]: next };
-        setAttempts(a);
-        if (next >= LOCKOUT_THRESHOLD) {
-          setLocked({ ...locked, [email]: true });
-          setError(`5회 로그인 실패로 계정이 잠금되었습니다. 시스템 관리자에게 문의해 주세요.`);
-        } else {
-          setError(`${result.message || "아이디 또는 비밀번호가 일치하지 않습니다."} (${next}/${LOCKOUT_THRESHOLD}회 시도)`);
-          if (LOCKOUT_THRESHOLD - next <= 2) {
-            setWarn(`로그인 ${LOCKOUT_THRESHOLD - next}회 더 실패하면 계정이 잠금됩니다.`);
-          }
+        // 실패 횟수는 서버가 센다(예전에는 화면에서만 세어 새로 고치면 0이 됐다)
+        setError(result.message || "아이디 또는 비밀번호가 일치하지 않습니다.");
+        if (!result.blocked && typeof result.left === "number" && result.left <= 5) {
+          setWarn(result.left > 0 ? `${result.left}번 더 틀리면 잠시 로그인할 수 없습니다.` : "지금부터 잠시 로그인할 수 없습니다. 10분쯤 뒤에 다시 시도해 주세요.");
         }
         setLoading(false);
       }
@@ -218,7 +203,7 @@ const LoginScreen = ({ onLogin }) => {
               </label>
             </div>
 
-            {warn && !error && (
+            {warn && (
               <div className="login-warn" role="alert">
                 <Icon name="alert" size={13} /> {warn}
               </div>

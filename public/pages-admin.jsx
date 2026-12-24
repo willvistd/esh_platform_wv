@@ -2830,7 +2830,7 @@ const UnusedInitialModal = ({ users, onClose, onDone }) => {
             <div role="status">
               <p style={{ margin: "0 0 8px" }}><b>{done.ids.length}명</b>의 비밀번호를 맞췄습니다. 입력하신 초기 비밀번호로 로그인하면 비밀번호를 바꾸는 화면이 나옵니다.</p>
               {done.skipped > 0 && <p style={{ margin: "0 0 8px" }}>{done.skipped}명은 그사이 로그인했거나 상태가 바뀌어 그대로 두었습니다.</p>}
-              <p style={{ margin: 0 }}>로그인 화면에서 5번 틀려 잠긴 직원은 화면을 새로 고친 뒤 로그인하면 됩니다.</p>
+              <p style={{ margin: 0 }}>여러 번 틀려 잠시 막힌 직원도 이 버튼으로 맞추면 바로 로그인할 수 있습니다.</p>
             </div>
           ) : list.length === 0 ? (
             <p style={{ margin: 0 }}>한 번도 로그인하지 않은 계정이 없습니다.</p>

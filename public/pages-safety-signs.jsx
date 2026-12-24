@@ -33,10 +33,12 @@ const SafetySignsView = ({ onNav }) => {
       if (!res.ok || !d.url) throw new Error("업로드 실패");
       setLogoUrl(d.url);
       // 다음에도 쓰도록 설정에 저장
-      await fetch("/api/settings/door_sign_logo", {
+      const saved = await fetch("/api/settings/door_sign_logo", {
         method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ value: { url: d.url } }),
       });
+      if (saved.status === 403) setPresetMsg("이 로고는 지금 화면에서만 쓰입니다. 모든 사람의 기본 로고는 본사 관리자만 바꿀 수 있습니다.");
+      else if (!saved.ok) setPresetMsg("로고를 기본값으로 저장하지 못했습니다. 지금 화면에서는 쓸 수 있습니다.");
     } catch (e) { setPresetMsg("로고 업로드 실패. 다시 시도해주세요."); }
     setLogoUploading(false);
   };
