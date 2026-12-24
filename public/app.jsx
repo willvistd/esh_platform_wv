@@ -593,6 +593,15 @@ const api = {
     });
     return await res.json();
   },
+  // ── 한 번도 로그인하지 않은 계정의 비밀번호를 초기 비밀번호로 맞추기 ──
+  async resetUnusedInitial(ids, password) {
+    const res = await fetch(`${ENDPOINTS.users}/reset-initial-unused`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids, password }),
+    });
+    return await res.json();
+  },
   // ── 본인 비밀번호 변경 (최초 로그인 강제 변경 포함) ──
   async changeMyPassword(newPassword) {
     const res = await fetch(API_BASE + "/me/change-password", {
@@ -1091,8 +1100,9 @@ const AUTH_KEY = "wv_auth_v1";
 
 // ── 최초 로그인 비밀번호 강제 변경 (닫을 수 없는 전체 차단 화면) ──
 function ForcePasswordChange({ user, onDone, onLogout }) {
-  const [pw1, setPw1] = React.useState("");
-  const [pw2, setPw2] = React.useState("");
+  const [pw1Raw, setPw1] = React.useState("");
+  const [pw2Raw, setPw2] = React.useState("");
+  const pw1 = pw1Raw.trim(), pw2 = pw2Raw.trim();   // 앞뒤 빈칸은 비밀번호로 치지 않는다(로그인 때도 지우고 보냄)
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
 
@@ -1138,12 +1148,12 @@ function ForcePasswordChange({ user, onDone, onLogout }) {
           </div>
           <div className="field">
             <label className="field-label">새 비밀번호</label>
-            <input className="field-input" type="password" value={pw1} autoFocus
+            <input className="field-input" type="password" value={pw1Raw} autoFocus
               onChange={e => setPw1(e.target.value)} placeholder="새 비밀번호 입력" />
           </div>
           <div className="field">
             <label className="field-label">새 비밀번호 확인</label>
-            <input className="field-input" type="password" value={pw2}
+            <input className="field-input" type="password" value={pw2Raw}
               onChange={e => setPw2(e.target.value)} placeholder="한 번 더 입력"
               onKeyDown={e => { if (e.key === "Enter" && ok && !busy) submit(); }} />
           </div>
