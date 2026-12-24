@@ -43,13 +43,18 @@ const WORKER_SURVEY_STYLE = `
 .ws-impr-tbl td { border: 1px solid #555; padding: 6px 8px; vertical-align: middle; }
 .ws-page-2 { margin-top: 30px; }
 
+@page { size: A4 portrait; margin: 10mm; }
 @media print {
   .ws-no-print { display: none !important; }
-  .sidebar { display: none !important; }
-  .topbar { display: none !important; }
-  .app { display: block !important; }
-  .ws-page { padding: 0; max-width: 100%; }
+  .ws-page { padding: 0; max-width: 100%; width: calc(100% - 2px); }  /* 2px: 맨 오른쪽 세로줄이 잘리지 않게 */
   .ws-page-2 { page-break-before: always; margin-top: 0; }
+  /* A4 두 장에 맞춘다(여백 10mm) */
+  .ws-table td, .ws-table th, .ws-acc-table td, .ws-acc-table th { padding: 6px 9px; }
+  .ws-table { margin-bottom: 10px; }
+  .ws-intro { padding: 7px 12px; margin-bottom: 10px; line-height: 1.6; }
+  .ws-업무내용 { line-height: 1.8; padding: 6px 9px !important; }
+  .ws-sec-title { margin-top: 12px; padding-top: 8px; }
+  .ws-write-box { resize: none; }
   .ws-write-box { border: 1px solid #555 !important; background: #fff !important; }
   .ws-table td, .ws-table th,
   .ws-acc-table td, .ws-acc-table th,

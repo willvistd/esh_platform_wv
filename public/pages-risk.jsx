@@ -9127,7 +9127,7 @@ const RiskTrainingView = ({ onNav, currentUser }) => {
             width: 100% !important; max-width: none !important; margin: 0 !important;
             padding: 0 !important;
             border: none !important; box-shadow: none !important; border-radius: 0 !important;
-            box-sizing: border-box !important; min-height: 267mm !important; background: #fff !important;
+            box-sizing: border-box !important; min-height: 0 !important; background: #fff !important; /* 267mm 로 고정하면 조금만 밀려도 빈 장이 생긴다 */
             font-size: 11pt !important; color: #000 !important;
           }
           /* 인쇄 시에도 표 테두리 강제 (RISK_STYLE 일반 규칙보다 우선) */
@@ -9401,6 +9401,10 @@ const RiskPrintAllView = ({ onNav, currentUser }) => {
             height: auto !important;
             min-height: 0 !important;
           }
+
+          /* 표가 종이 폭을 꽉 채우면 맨 오른쪽 세로줄이 잘려 안 찍힌다 */
+          .print-all-wrap > div.step-page .risk-print-area,
+          .print-all-wrap > div.step-page .risk-print-area-table { width: calc(100% - 2px) !important; }
 
           /* 표지만 예외 — 페이지 전체를 채워야 결재표가 하단에 배치됨.
              ⚠ min-height를 인쇄영역(273mm)과 똑같이 주면 반올림 오차로 맨 아랫줄

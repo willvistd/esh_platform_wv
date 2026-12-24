@@ -163,7 +163,7 @@ const rgSiteMatch = (s, term) => {
   return hay.includes(t);
 };
 
-// ── 내 사업장 개시일자 찾기 위젯(FAQ 안에서 사용) ──
+// ── 사업개시번호 찾기 위젯(FAQ 안에서 사용) ──
 const SiteOpenDateLookup = () => {
   const [sites, setSites] = React.useState(null);
   const [q, setQ] = React.useState("");
@@ -175,7 +175,7 @@ const SiteOpenDateLookup = () => {
   const results = (!sites || !term) ? [] : sites.filter(s => rgSiteMatch(s, term)).slice(0, 10);
   return (
     <div style={{ marginTop: 12, padding: "14px 16px", background: "#eef4ff", border: "1px solid #c7dafc", borderRadius: 10 }}>
-      <div style={{ fontSize: 14, fontWeight: 800, color: "#1e40af", marginBottom: 8 }}>🔎 내 사업장 개시일자 찾아보기</div>
+      <div style={{ fontSize: 14, fontWeight: 800, color: "#1e40af", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}><Icon name="search" size={14} /> 사업개시번호 찾기</div>
       <input value={q} onChange={e => setQ(e.target.value)} placeholder="사업장 이름을 입력하세요 (예: 생각공장당산)"
         style={{ width: "100%", border: "1px solid #c7dafc", borderRadius: 8, padding: "9px 12px", fontSize: 14, boxSizing: "border-box", background: "#fff" }} />
       {sites === null && <div style={{ fontSize: 13, color: "#64748b", marginTop: 8 }}>사업장 목록 불러오는 중…</div>}
@@ -190,9 +190,9 @@ const SiteOpenDateLookup = () => {
                 <div key={s.id} style={{ background: "#fff", border: "1px solid #dbe7f3", borderRadius: 8, padding: "10px 12px" }}>
                   <div style={{ fontWeight: 700, fontSize: 14, color: "#191c20" }}>{nm}</div>
                   {s.altNames ? <div style={{ fontSize: 11.5, color: "#94a3b8", marginTop: 1 }}>다른 이름 · {s.altNames}</div> : null}
-                  <div style={{ fontSize: 13, color: "#3b4149", marginTop: 3 }}>
-                    개시일자 : {od ? <b style={{ color: "#1e40af" }}>{od}</b> : <span style={{ color: "#9aa1ab" }}>미등록</span>}
-                    {on ? <span style={{ color: "#6b7280" }}>　·　개시번호 {on}</span> : null}
+                  <div style={{ fontSize: 13, color: "#3b4149", marginTop: 3, display: "flex", flexWrap: "wrap", gap: "2px 14px" }}>
+                    <span>사업개시번호 : {on ? <b style={{ color: "#1e40af" }}>{on}</b> : <span style={{ color: "#9aa1ab" }}>미등록</span>}</span>
+                    <span style={{ color: "#6b7280" }}>개시일자 : {od || "미등록"}</span>
                   </div>
                   {od && <div style={{ fontSize: 12, color: "#6b7280", marginTop: 3 }}>→ 이 사업장은 작업 시작 전까지 최초 위험성평가를 실시하세요.</div>}
                 </div>
@@ -200,7 +200,7 @@ const SiteOpenDateLookup = () => {
             })}
           </div>
       )}
-      <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 8 }}>※ 개시일자는 사업장 관리 자료 기준입니다. 다르면 사업장 관리에서 확인·수정해 주세요.</div>
+      <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 8 }}>※ 사업개시번호와 개시일자는 사업장 관리 자료 기준입니다. 다르면 사업장 관리에서 확인·수정해 주세요.</div>
     </div>
   );
 };
@@ -741,7 +741,7 @@ const RiskGuideEditor = ({ initial, onClose, onSaved }) => {
               <label style={lbl}>근거</label><textarea style={ta} rows={2} value={f.basis} onChange={e => setArr("faqs", i, "basis", e.target.value)} />
               <label style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 6, marginTop: 10, color: "var(--fg-2)" }}>
                 <input type="checkbox" checked={f.tool === "site-open-date"} onChange={e => setArr("faqs", i, "tool", e.target.checked ? "site-open-date" : "")} />
-                이 질문에 <b>‘내 사업장 개시일자 찾기’</b> 기능 넣기
+                이 질문에 <b>‘사업개시번호 찾기’</b> 기능 넣기
               </label>
             </div>
           ))}
@@ -761,8 +761,8 @@ const RiskGuideEditor = ({ initial, onClose, onSaved }) => {
   );
 };
 
-// ── 사업개시일자 찾기 (전용 페이지) ──
-//   위험성평가 하위메뉴 '사업개시일자 찾기'(nav: site-opendate)
+// ── 사업개시번호 찾기 (전용 페이지) ──
+//   사업장관리 메뉴 '사업개시번호 찾기'(nav: site-opendate)
 //   · 기본으로 전체 사업장 표시 + 이름·담당자·개시번호로 검색
 const SiteOpenDateView = ({ onNav }) => {
   const [sites, setSites] = React.useState(null);
@@ -779,7 +779,7 @@ const SiteOpenDateView = ({ onNav }) => {
     const base = term ? sites.filter(s => rgSiteMatch(s, term)) : sites;
     return [...base].sort((a, b) => rgSiteName(a).localeCompare(rgSiteName(b), "ko"));
   }, [sites, term]);
-  const withDate = sites ? sites.filter(s => s.openDate).length : 0;
+  const withNo = sites ? sites.filter(s => s.openNo).length : 0;
 
   const th = { textAlign: "left", fontSize: 12.5, fontWeight: 700, color: "var(--fg-3)", padding: "9px 12px", borderBottom: "2px solid var(--line)", whiteSpace: "nowrap", background: "var(--bg-sunk)" };
   const td = { fontSize: 14, color: "var(--fg)", padding: "10px 12px", borderBottom: "1px solid var(--line)", verticalAlign: "middle" };
@@ -789,27 +789,28 @@ const SiteOpenDateView = ({ onNav }) => {
       <div className="bcr" onClick={() => onNav({ name: "dashboard" })}><Icon name="arrow-left" size={14} /> 대시보드</div>
       <div className="content-hd">
         <div>
-          <h1 className="content-title">사업개시일자 찾기</h1>
-          <div className="content-sub">사업장의 <b>개시일자(사업 성립일)</b>와 <b>개시번호</b>를 확인합니다. 신규 사업장은 작업 시작 전까지 최초 위험성평가를 실시해야 합니다.</div>
+          <h1 className="content-title">사업개시번호 찾기</h1>
+          <div className="content-sub">사업장의 <b>사업개시번호</b>와 <b>개시일자(사업 성립일)</b>를 확인합니다. 신규 사업장은 작업 시작 전까지 최초 위험성평가를 실시해야 합니다.</div>
         </div>
       </div>
 
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="사업장 이름(다른 이름 포함) · 담당자 · 개시번호로 검색"
           style={{ flex: "1 1 260px", minWidth: 200, border: "1px solid var(--line)", borderRadius: 8, padding: "10px 13px", fontSize: 14, background: "var(--bg-elev)", color: "var(--fg)", boxSizing: "border-box" }} />
-        <span className="meta" style={{ fontSize: 12.5 }}>{sites === null ? "불러오는 중…" : `${list.length}건 표시 · 개시일자 등록 ${withDate}곳`}</span>
+        <span className="meta" style={{ fontSize: 12.5 }}>{sites === null ? "불러오는 중…" : `${list.length}건 표시 · 개시번호 등록 ${withNo}곳`}</span>
       </div>
 
       {err && <div style={{ background: "#fef2f2", color: "#b91c1c", padding: "8px 12px", borderRadius: 8, fontSize: 13, marginBottom: 12 }}>{err}</div>}
 
       <div className="card" style={{ padding: 0, overflow: "hidden" }}>
         <div style={{ overflowX: "auto", maxHeight: "68vh", overflowY: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 620 }}>
+          <style>{`.sod-tb{width:100%;border-collapse:collapse;min-width:620px} @media (max-width:640px){.sod-tb{min-width:0} .sod-tb .sod-mg{display:none}}`}</style>
+          <table className="sod-tb">
             <thead><tr>
               <th style={{ ...th, position: "sticky", top: 0 }}>사업장</th>
-              <th style={{ ...th, position: "sticky", top: 0 }}>담당자</th>
+              <th className="sod-mg" style={{ ...th, position: "sticky", top: 0 }}>담당자</th>
+              <th style={{ ...th, position: "sticky", top: 0 }}>사업개시번호</th>
               <th style={{ ...th, position: "sticky", top: 0 }}>개시일자</th>
-              <th style={{ ...th, position: "sticky", top: 0 }}>개시번호</th>
             </tr></thead>
             <tbody>
               {sites === null ? (
@@ -819,9 +820,9 @@ const SiteOpenDateView = ({ onNav }) => {
               ) : list.map(s => (
                 <tr key={s.id}>
                   <td style={{ ...td, fontWeight: 600 }}>{rgSiteName(s) || "(이름 없음)"}{s.altNames ? <div style={{ fontSize: 11.5, fontWeight: 400, color: "var(--fg-4)", marginTop: 2 }}>다른 이름 · {s.altNames}</div> : null}</td>
-                  <td style={{ ...td, whiteSpace: "nowrap", color: "var(--fg-2)" }}>{s.담당자 || s.manager || "-"}</td>
-                  <td style={{ ...td, whiteSpace: "nowrap" }}>{s.openDate ? <b style={{ color: "#1e40af" }}>{s.openDate}</b> : <span style={{ color: "var(--fg-4)" }}>미등록</span>}</td>
-                  <td style={{ ...td, whiteSpace: "nowrap", color: "var(--fg-2)", fontVariantNumeric: "tabular-nums" }}>{s.openNo || "-"}</td>
+                  <td className="sod-mg" style={{ ...td, whiteSpace: "nowrap", color: "var(--fg-2)" }}>{s.담당자 || s.manager || "-"}</td>
+                  <td style={{ ...td, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{s.openNo ? <b style={{ color: "#1e40af" }}>{s.openNo}</b> : <span style={{ color: "var(--fg-4)" }}>미등록</span>}</td>
+                  <td style={{ ...td, whiteSpace: "nowrap", color: "var(--fg-2)" }}>{s.openDate || "-"}</td>
                 </tr>
               ))}
             </tbody>
@@ -829,7 +830,7 @@ const SiteOpenDateView = ({ onNav }) => {
         </div>
       </div>
       <div style={{ fontSize: 12, color: "var(--fg-4)", marginTop: 10, lineHeight: 1.6 }}>
-        ※ 개시일자·개시번호는 사업장 관리 자료 기준입니다. 값이 다르거나 비어 있으면 <b>사업장 관리</b>에서 확인·수정해 주세요.
+        ※ 사업개시번호와 개시일자는 사업장 관리 자료 기준입니다. 값이 다르거나 비어 있으면 <b>사업장 관리</b>에서 확인·수정해 주세요.
       </div>
     </div>
   );
