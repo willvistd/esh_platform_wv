@@ -292,6 +292,154 @@ const cloneEvaluation = (sourceEvalId, newCtx) => {
   });
 };
 
+// ── 복제하기 (소유자 요청 2026-12-24): 계약은 하나인데 지역과 주소가 다른 근무지가 여러 곳인 사업장이 처음부터 다시 쓰지 않게 ──
+//   가져오는 것 = 표지, 사업장 정보, 위험성평가표. 날짜와 서명은 비운다.
+//   회의록, 사진, 전파교육은 가져오지 않는다: 그 근무지에서 실제로 한 기록이고, 저장돼 있으면 '작성 완료'로 잡힌다.
+const riskCopyKeys = (src) => ["cover", "site"].map(x => `wv_risk_${x}_${src.evalId}`).concat((RISK_COMPANIES[src.company] || []).map(t => `wv_risk_table_${src.evalId}_${t}`));
+// 이 기기에 실제로 들어갔는지 확인한다. 안 들어갔으면 그 단계는 저장을 막는다(빈 양식이 서버의 복제본을 덮지 않게)
+const riskSaveCopy = (key, data) => {
+  riskSave(key, data);
+  if (localStorage.getItem(key) !== JSON.stringify(data)) RISK_NOFIT.add(key);
+};
+// 앞으로 쓸 만큼의 자리가 이 브라우저에 있는지 미리 써 보고 지운다
+const riskHasRoom = (chars) => {
+  const k = "wvr_room_test";
+  try { localStorage.setItem(k, "0".repeat(chars)); return true; } catch (e) { return false; } finally { try { localStorage.removeItem(k); } catch (e) {} }
+};
+const riskCopyForms = (src, ctx, 주소) => {
+  const at = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+  const moved = getEvalSiteName(src) !== ctx.사업장명;
+  const pick = (form, drop) => ({ ...Object.fromEntries(Object.entries(form).filter(([k]) => !drop.test(k))), 사업장명: ctx.사업장명 });
+  const c = riskLoad(`wv_risk_cover_${src.evalId}`), s = riskLoad(`wv_risk_site_${src.evalId}`);
+  if (c && c.form) riskSaveCopy(`wv_risk_cover_${ctx.evalId}`, { form: pick(c.form, /_서명$|_일자$|^평가기간_|^상태$|^전송일시$/), _savedAt: at });
+  if ((s && s.form) || 주소) riskSaveCopy(`wv_risk_site_${ctx.evalId}`, { form: { ...pick((s && s.form) || {}, moved ? /^평가진행기간_|^주소$|^근로자수$|^참여자$/ : /^평가진행기간_/), ...(주소 ? { 주소 } : {}) }, _savedAt: at });
+  (RISK_COMPANIES[src.company] || []).forEach(tt => {
+    const d = riskLoad(`wv_risk_table_${src.evalId}_${tt}`);
+    if (d && Array.isArray(d.rows)) riskSaveCopy(`wv_risk_table_${ctx.evalId}_${tt}`, { site: ctx.사업장명, date: "", rows: d.rows.map(r => r ? { ...r, 개선예정일: "", 완료일: "" } : r), _savedAt: at });
+  });
+};
+// targets = [{ 사업장명, siteId, 주소 }]. 주소는 새 평가의 사업장 정보에 들어간다. 하나라도 이미 있으면 아무것도 만들지 않는다. 만든 평가 목록 또는 null
+const copyEvaluation = async (src, targets, { year, date, 사유 }) => {
+  const made = targets.map(t => ({ evalId: generateEvalId(src.type, src.company, year, date, t.사업장명), type: src.type, company: src.company, year, date, 사유: 사유 || "",
+    사업장명: t.사업장명, siteId: t.siteId || "", ownerUid: RISK_USER_ID, createdAt: new Date().toISOString() }));
+  const ids = made.map(m => m.evalId);
+  if (new Set(ids).size !== ids.length) { window.alert("같은 이름이 두 번 들어 있습니다. 이름을 서로 다르게 적어 주세요."); return null; }
+  const emptied = riskReadJson(RISK_EMPTIED, []);
+  if (riskCopyKeys(src).some(k => RISK_NOFIT.has(k) || (localStorage.getItem(k) == null && emptied.includes(k)))) {
+    window.alert("이 컴퓨터의 저장 공간이 부족해 원본 평가를 다 불러오지 못했습니다. 빠진 채로 복제되지 않도록 만들지 않았습니다.\n다른 컴퓨터나 다른 브라우저에서 복제해 주세요."); return null;
+  }
+  const size = riskCopyKeys(src).reduce((n, k) => n + (localStorage.getItem(k) || "").length, 0);
+  if (!size) { window.alert("원본 평가에 저장된 내용이 없어 복제할 것이 없습니다.\n원본을 먼저 작성하고 저장한 뒤 복제해 주세요."); return null; }
+  // 이름이 길어지는 만큼과 '아직 못 올린 내용' 표시까지 넉넉히 잡는다. 표시는 자료마다 400자쯤이다
+  if (!riskHasRoom(targets.length * (Math.ceil(size * 1.2) + riskCopyKeys(src).length * 1000) + 20000)) {
+    window.alert(`이 컴퓨터의 저장 공간이 부족해 ${targets.length}곳을 만들 수 없습니다. 아무것도 만들지 않았습니다.\n한 번에 만드는 수를 줄이거나, 다른 컴퓨터나 다른 브라우저에서 복제해 주세요.`); return null;
+  }
+  const c = await riskCheckIds(ids);
+  if (!c) { window.alert("서버에 연결하지 못해 복제하지 않았습니다. 잠시 뒤 다시 눌러 주세요."); return null; }
+  const have = new Set([...(c.exist || []), ...(c.taken || []), ...getEvalList().map(e => e && e.evalId)]);
+  const dup = made.filter(m => have.has(m.evalId)).map(m => m.사업장명);
+  if (dup.length) { window.alert(`같은 이름과 ${src.type === "occasional" ? "날짜" : "연도"}의 평가가 이미 있습니다.\n\n${dup.join("\n")}\n\n작성한 내용을 덮어쓰지 않도록 아무것도 만들지 않았습니다. 이름을 바꾸거나 빼고 다시 눌러 주세요.`); return null; }
+  ids.forEach(undeleteEval);   // 지웠던 것과 같은 번호면 삭제 기록에서 풀어야 새 내용이 안 지워진다
+  riskSetSeen([...riskSeen(), ...ids]);
+  saveEvalList([...getEvalList(), ...made]);
+  made.forEach((m, i) => riskCopyForms(src, m, targets[i].주소 || ""));
+  return made;
+};
+
+// 복제하기 창
+const RiskCloneModal = ({ src, sites, known, normSite, onClose, onDone }) => {
+  const srcName = getEvalSiteName(src);
+  const nameOf = (s) => s.사업장명 || s.name || "";
+  // known = 내가 보는 사업장 전부. 고르는 칸(sites)은 같은 본부만이라, 이름으로 찾을 때는 이것을 쓴다
+  const home = known.find(s => String(s.id) === String(src.siteId || "")) || (!src.siteId && known.find(s => normSite(nameOf(s)) === normSite(srcName))) || null;
+  const base = home ? nameOf(home) : srcName;
+  const occasional = src.type === "occasional";
+  const [mode, setMode] = React.useState(base ? "place" : "other");
+  const [places, setPlaces] = React.useState("");
+  const [other, setOther] = React.useState("");
+  const [year, setYear] = React.useState(String(src.year || new Date().getFullYear()));
+  const [date, setDate] = React.useState(src.date || new Date().toISOString().slice(0, 10));
+  const [reason, setReason] = React.useState(src.사유 || "");
+  const [busy, setBusy] = React.useState(false);
+  // 한 줄 = 근무지 이름 / 주소. 엑셀에서 이름과 주소 두 칸을 복사해 붙이면 칸 사이가 탭으로 들어온다
+  const lines = places.split("\n").map(x => { const m = x.replace(/^ +|\s+$/g, "").match(/^([^\/\t]*)(?:[\/\t]([\s\S]*))?$/); return { name: (m ? m[1] : x).trim(), addr: ((m && m[2]) || "").replace(/\t/g, " ").trim() }; }).filter(x => x.name || x.addr);
+  const picked = other.trim() ? sites.concat(known).find(s => normSite(nameOf(s)) === normSite(other)) : null;
+  const targets = mode === "place" ? lines.map(x => ({ 사업장명: `${base} (${x.name})`, siteId: home ? String(home.id) : String(src.siteId || ""), 주소: x.addr, name: x.name }))
+    : other.trim() ? [{ 사업장명: other.trim(), siteId: picked ? String(picked.id) : "", 주소: (picked && normSite(other) !== normSite(srcName) && picked.주소) || "", name: other.trim() }] : [];
+  const go = async () => {
+    if (busy) return;
+    if (!targets.length) { window.alert(mode === "place" ? "근무지 이름과 주소를 한 줄에 하나씩 적어 주세요." : "사업장을 골라 주세요."); return; }
+    if (targets.some(t => !t.name)) { window.alert("근무지 이름이 빠진 줄이 있습니다. 이름을 먼저 적고 / 뒤에 주소를 적어 주세요."); return; }
+    if (targets.length > 30) { window.alert("한 번에 30곳까지 만들 수 있습니다. 나누어 만들어 주세요."); return; }
+    if (targets.some(t => t.사업장명.length > 100)) { window.alert("이름이 너무 깁니다. 100자 안으로 줄여 주세요."); return; }
+    if (!occasional && !/^20\d\d$/.test(year)) { window.alert("평가 연도를 네 자리 숫자로 적어 주세요."); return; }
+    if (occasional && (!date || !reason.trim())) { window.alert("평가 일자와 사유를 적어 주세요."); return; }
+    setBusy(true);
+    try {
+      const made = await copyEvaluation(src, targets, { year: occasional ? Number(date.slice(0, 4)) : Number(year), date: occasional ? date : new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }), 사유: occasional ? reason.trim() : "" });
+      if (made) onDone(made);
+    } finally { setBusy(false); }
+  };
+  const label = { display: "block", fontSize: 13, fontWeight: 700, marginBottom: 6 };
+  const input = { width: "100%", padding: "9px 12px", border: "1px solid var(--line)", borderRadius: 6, fontSize: 14, fontFamily: "inherit", boxSizing: "border-box", background: "var(--card-bg)", color: "var(--fg)" };
+  const tab = (id, text) => (
+    <button type="button" onClick={() => setMode(id)} aria-pressed={mode === id}
+      style={{ flex: "1 1 160px", padding: "10px 12px", borderRadius: 8, fontSize: 13.5, fontWeight: 700, cursor: "pointer", background: mode === id ? "var(--primary)" : "var(--card-bg)", color: mode === id ? "#fff" : "var(--fg-2)", border: `1px solid ${mode === id ? "var(--primary)" : "var(--line)"}` }}>{text}</button>
+  );
+  return (
+    <div onClick={() => !busy && onClose()} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "grid", placeItems: "center", zIndex: 1000, padding: 16 }}>
+      <div onClick={ev => ev.stopPropagation()} role="dialog" aria-label="위험성평가 복제하기"
+        style={{ background: "var(--card-bg)", borderRadius: 14, padding: 24, width: "min(560px, 100%)", maxHeight: "88vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.3)", wordBreak: "keep-all", overflowWrap: "anywhere" }}>
+        <div style={{ fontSize: 18, fontWeight: 800, marginBottom: 6 }}>위험성평가 복제하기</div>
+        <div style={{ fontSize: 13.5, color: "var(--fg-2)", lineHeight: 1.6, marginBottom: 16 }}>
+          원본: <b>{occasional ? src.date : `${src.year}년`} {srcName || "사업장명 미입력"}</b><br />원본은 그대로 두고 새 평가를 만듭니다.
+        </div>
+        {base && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>{tab("place", "같은 사업장의 다른 근무지")}{tab("other", "다른 사업장이나 다른 연도")}</div>}
+        {mode === "place" ? (
+          <div style={{ marginBottom: 14 }}>
+            <label style={label} htmlFor="risk-clone-places">근무지 이름 / 주소 (한 줄에 한 곳씩, 여러 곳을 한 번에)</label>
+            <textarea id="risk-clone-places" value={places} onChange={e => setPlaces(e.target.value)} rows={5} placeholder={"강남점 / 서울시 강남구 ○○로 12\n수원점 / 경기도 수원시 ○○로 34\n대전점 / 대전시 서구 ○○로 56"} style={{ ...input, lineHeight: 1.6, resize: "vertical" }} />
+            <div style={{ fontSize: 13, color: "var(--fg-3)", lineHeight: 1.6, marginTop: 6 }}>엑셀에서 이름과 주소 두 칸을 복사해 붙여 넣어도 됩니다. 주소는 나중에 적어도 됩니다.</div>
+            {targets.length > 0 && (
+              <div style={{ marginTop: 10, border: "1px solid var(--line)", borderRadius: 8, maxHeight: 170, overflowY: "auto" }}>
+                <div style={{ padding: "8px 12px", fontSize: 13, fontWeight: 700, background: "var(--bg-sunk)" }}>이렇게 {targets.length}곳이 만들어집니다</div>
+                {targets.map((t, i) => (
+                  <div key={i} style={{ padding: "7px 12px", fontSize: 13, lineHeight: 1.5, borderTop: "1px solid var(--line)" }}>
+                    <b>{t.name ? t.사업장명 : "근무지 이름을 적어 주세요"}</b><div style={{ color: "var(--fg-2)" }}>{t.주소 || "주소는 비어 있습니다"}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div style={{ marginBottom: 14 }}>
+            <label style={label}>새 평가의 사업장명</label>
+            <SiteNameSelect sites={sites} name={other} onName={setOther} />
+          </div>
+        )}
+        {targets.length > 0 && !targets[0].siteId && <div style={{ fontSize: 13, color: "#b45309", marginBottom: 14, lineHeight: 1.6 }}>등록된 사업장이 아니어서, 만든 사람과 관리자에게만 보입니다.</div>}
+        {occasional ? (
+          <>
+            <div style={{ marginBottom: 14 }}><label style={label}>평가 일자</label><KDate block value={date} onChange={e => setDate(e.target.value)} style={input} /></div>
+            <div style={{ marginBottom: 14 }}><label style={label} htmlFor="risk-clone-reason">사유</label><input id="risk-clone-reason" value={reason} onChange={e => setReason(e.target.value)} style={input} /></div>
+          </>
+        ) : (
+          <div style={{ marginBottom: 14 }}><label style={label} htmlFor="risk-clone-year">평가 연도</label><input id="risk-clone-year" type="number" value={year} onChange={e => setYear(e.target.value)} style={input} /></div>
+        )}
+        <div style={{ padding: "12px 14px", background: "var(--bg-sunk)", borderRadius: 8, fontSize: 13.5, lineHeight: 1.7, color: "var(--fg-2)", marginBottom: 18 }}>
+          <b>가져옵니다</b>: 표지, 사업장 정보, 위험성평가표<br />
+          <b>비워 둡니다</b>: 회의록, 사진, 전파교육, 날짜, 서명<br />
+          근무지마다 위험한 점이 다를 수 있으니 평가표를 꼭 확인하고 고쳐 주세요.
+        </div>
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+          <button className="btn btn-secondary" onClick={onClose} disabled={busy}>취소</button>
+          <button className="btn btn-primary" onClick={go} disabled={busy}>{busy ? "만드는 중" : targets.length > 1 ? `${targets.length}곳 복제하기` : "복제하기"}</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 // ── 최초평가 자동생성(과태료 대비, 기한 없음: 소유자 지시 2026-12-24) ──
 //   한번도 평가한 적 없는 사업장이 '표준 최초평가'를 복사해 임시저장으로 생성.
 //   작성일: 2027-01-31까지 가져온 것은 2026-12-28로 고정(소유자 요청), 그 뒤에는 가져온 날(지난 날짜로 서류가 만들어지지 않게).
@@ -5357,6 +5505,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   );
   const [newSiteName, setNewSiteName] = React.useState("");
   const [cloneFromId, setCloneFromId] = React.useState("");
+  const [copySrc, setCopySrc] = React.useState(null);   // 「복제하기」를 누른 평가
   // 최초평가 가져오기 모달 상태
   const [showGenModal, setShowGenModal] = React.useState(false);
   const [genTemplateId, setGenTemplateId] = React.useState("");
@@ -5541,6 +5690,12 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     }
     // 입력한 사업장명이 등록 사업장과 일치하면 siteId 연결(사업장 계정 연동 정확도↑)
     const matchedSite = companySites.find(s => normSite(s.사업장명 || s.name) === normSite(newSiteName));
+    const cloneSrc = cloneFromId && evalList.find(e => String(e.evalId) === cloneFromId);
+    if (cloneSrc) {   // 카드의 「복제하기」와 같은 방법으로 만든다(이미 있는 평가를 덮지 않고, 서명·사진·날짜는 빼고 가져온다)
+      const made = await copyEvaluation(cloneSrc, [{ 사업장명: newSiteName.trim(), siteId: matchedSite ? String(matchedSite.id) : "" }], { year: newYear, date: newDate, 사유: selectedType.id === "occasional" ? composedReason.trim() : "" });
+      if (made) { closeNewModal(); startEvaluation(made[0]); }
+      return;
+    }
     if (await riskTakenByOther(generateEvalId(selectedType.id, selectedCompany, newYear, newDate, newSiteName.trim()))) return;
     const ctx = addEvaluation({
       type: selectedType.id,
@@ -5551,7 +5706,6 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
       사업장명: newSiteName.trim(),
       siteId: matchedSite ? String(matchedSite.id) : "",
     });
-    if (cloneFromId) cloneEvaluation(cloneFromId, ctx);
     setShowNewModal(false);
     setNewReason(""); setReasonChecks([]); setReasonEtc(""); setNewSiteName(""); setCloneFromId("");
     startEvaluation(ctx);
@@ -5587,6 +5741,13 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   // 복제 대상 후보 (같은 종류·본부의 이전 평가)
   const cloneCandidates = evalList.filter(e =>
     selectedType && e.type === selectedType.id && e.company === selectedCompany);
+
+  // 복제할 때 고를 사업장: 원본과 같은 본부의 내 사업장(없으면 내가 보는 사업장 전부)
+  const cloneSitesOf = (src) => {
+    const hq = allHQs.find(h => h.name === src.company), inHq = hq ? genSites.filter(s => String(s.hqId) === String(hq.id)) : [];
+    const own = genSites.filter(s => String(s.id) === String(src.siteId || "") && !inHq.includes(s));
+    return inHq.length ? [...own, ...inHq] : genSites;
+  };
 
   // 표준 자료: 임원·열람 전용까지 모든 계정에 늘 보인다(소유자 요청 2026-12-24). 지우는 버튼은 없다
   const canBringTpl = canWriteRisk && !noOwnSites;   // 맡은 사업장이 없으면 가져올 곳이 없다
@@ -5746,7 +5907,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
                 {selectedCompany && canWriteRisk ? "아직 작성된 평가가 없습니다. [+ 새 평가 작성] 버튼을 눌러 시작하세요." : "아직 작성된 평가가 없습니다."}
               </div>
             ) : (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 14 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(340px, 100%), 1fr))", gap: 14 }}>
                 {filteredList.map(e => {
                   const prog = getEvalProgress(e.evalId);
                   const siteName = getEvalSiteName(e);  // 평가 컨텍스트 또는 표지의 사업장명
@@ -5781,11 +5942,17 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
                           {badge.text}
                         </span>
                       </div>
-                      <div style={{ display: "flex", gap: 6 }}>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                         <button onClick={() => startEvaluation(e)}
-                          style={{ flex: 1, padding: "8px 12px", background: selectedType.color, color: "#fff", border: "none", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                          style={{ flex: "1 1 110px", padding: "8px 12px", background: selectedType.color, color: "#fff", border: "none", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                           {!canWriteRisk ? "보기" : prog.allDone ? "조회/수정" : "이어서 작성"} →
                         </button>
+                        {canWriteRisk && !e.isTemplate && (
+                          <button onClick={() => setCopySrc(e)} title="이 평가를 복사해 다른 근무지나 사업장의 평가를 만듭니다"
+                            style={{ flex: "1 1 90px", padding: "8px 12px", background: "var(--card-bg)", color: selectedType.color, border: `1px solid ${selectedType.color}`, borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
+                            복제하기
+                          </button>
+                        )}
                         {canTpl && selectedType.id === "initial" && (
                           <button onClick={() => toggleTemplate(e)} title={e.isTemplate ? "표준 해제" : "표준으로 지정"}
                             style={{ padding: "8px 10px", background: e.isTemplate ? "#ffedd5" : "#fff", color: "#9a3412", border: "1px solid #fdba74", borderRadius: 6, fontSize: 12, cursor: "pointer", fontWeight: 700, whiteSpace: "nowrap" }}>
@@ -5883,13 +6050,13 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
             {cloneCandidates.length > 0 && (
               <div style={{ marginBottom: 18, padding: "12px 14px", background: "#f0fdf4", border: "1px solid #86efac", borderRadius: 8 }}>
                 <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 6, color: "#166534" }}>
-                  📋 기존 평가 복제 (선택사항)
+                  기존 평가 복제 (선택사항)
                 </label>
                 <KSelect value={cloneFromId} onChange={setCloneFromId}
                   style={{ padding: "7px 30px 7px 10px", border: "1px solid #86efac", fontSize: 12 }}
                   options={[{ value: "", label: "빈 양식으로 시작" }, ...cloneCandidates.map(c => ({
                     value: String(c.evalId),
-                    label: `${c.type === "occasional" ? `${c.date} (${c.사유 || "사유 없음"})` : `${c.year}년`} 데이터 복제하여 시작`,
+                    label: `${c.type === "occasional" ? `${c.date} (${c.사유 || "사유 없음"})` : `${c.year}년`} ${getEvalSiteName(c) || "사업장명 미입력"} 복제해서 시작`,
                   }))]} />
               </div>
             )}
@@ -5906,6 +6073,12 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
             </div>
           </div>
         </div>
+      )}
+
+      {copySrc && (
+        <RiskCloneModal src={copySrc} normSite={normSite} onClose={() => setCopySrc(null)}
+          sites={cloneSitesOf(copySrc)} known={genSites}
+          onDone={(made) => { setCopySrc(null); refreshList(); window.alert(`${made.length}곳의 평가를 만들었습니다.\n\n${made.map(m => m.사업장명).join("\n")}\n\n목록에서 「이어서 작성」을 눌러 근무지에 맞게 고쳐 주세요.`); }} />
       )}
 
       {/* ── 최초평가 가져오기 모달 ── */}

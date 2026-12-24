@@ -7572,6 +7572,7 @@ async function riskFindEval(owner, id) {
 }
 // 화면이 물어보는 평가 번호 중
 //   show  = 이 기기에 남아 있으면 보여도 되는 것(만든 사람 기록이 없고 등록 안 된 사업장 이름으로 쓴 우리 본부 옛 평가. 본인이 쓴 것일 수 있다)
+//   exist = 보이든 안 보이든 이미 있는 것(복제할 때 덮어쓰지 않으려고 확인)
 //   taken = 이미 있는데 이 계정이 볼 수 없는 것(같은 사업장·연도로 새로 만들면 저장이 거절된다)
 app.post('/api/risk-store/check', async (req, res) => {
   if (guardRiskStore(req, res, false)) return;
@@ -7581,8 +7582,8 @@ app.post('/api/risk-store/check', async (req, res) => {
     const r = await pool.query("SELECT v FROM risk_store WHERE owner='org_shared_v1' AND k='wv_risk_evalList'");
     const list = r.rows[0] ? JSON.parse(r.rows[0].v) : [];
     const gone = await riskDeletedIds('org_shared_v1');
-    const hit = list.filter(e => e && ids.has(String(e.evalId)) && !gone.has(e.evalId) && !riskEvalVisible(e, scope));
-    res.json({ show: hit.filter(e => !e.ownerUid && !e.isTemplate && riskEvalWritable(e, scope, false)).map(e => e.evalId), taken: hit.map(e => e.evalId) });
+    const all = list.filter(e => e && ids.has(String(e.evalId)) && !gone.has(e.evalId)), hit = all.filter(e => !riskEvalVisible(e, scope));
+    res.json({ exist: all.map(e => e.evalId), show: hit.filter(e => !e.ownerUid && !e.isTemplate && riskEvalWritable(e, scope, false)).map(e => e.evalId), taken: hit.map(e => e.evalId) });
   } catch (e) {
     console.error('POST /api/risk-store/check 오류:', e);
     res.status(500).json({ error: '확인하지 못했습니다.' });
