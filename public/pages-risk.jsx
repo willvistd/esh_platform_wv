@@ -329,6 +329,11 @@ const patchGenDates = (newEvalId, siteName, date) => {
   const tk = `wv_risk_training_${newEvalId}`;
   const t = riskLoad(tk);
   if (t && t.form) { if (siteName) t.form.사업장명 = siteName; t.form.교육일자 = ""; riskSave(tk, t); }
+  // 평가표: 표준의 개선예정일·완료일은 가져오지 않고(소유자 지시 2026-12-24), 사업장 이름과 날짜는 우리 것으로 바꾼다
+  Object.values(RISK_COMPANIES).flat().filter((x, i, a) => a.indexOf(x) === i).forEach(tt => {
+    const k = `wv_risk_table_${newEvalId}_${tt}`, d = riskLoad(k);
+    if (d && Array.isArray(d.rows)) riskSave(k, { ...d, site: siteName || d.site, date, rows: d.rows.map(r => r ? { ...r, 개선예정일: "", 완료일: "" } : r) });
+  });
 };
 
 // 표준 최초평가를 복사해 사업장 최초평가(임시저장) 생성
