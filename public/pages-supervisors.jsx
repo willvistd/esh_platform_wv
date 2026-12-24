@@ -2,7 +2,7 @@
 //   · 사업장마다 선임된 관리감독자를 등록(성명·직종·선임일·관리감독자교육 이수일)
 //   · 제5호 평가: 권한 부여 내용 · 평가일 · 평가 결과 기록
 //   · 엑셀 일괄 등록(본사급): 관리감독자 교육 명단 등에서 성명·사업장·교육일자를 읽어 사업장명으로 매칭
-//   · API: /api/supervisors (현장 계정은 담당 사업장만, 열람 전용·임원은 보기만)
+//   · API: /api/supervisors (자기 사업본부만, 현장 계정은 담당 사업장만, 열람 전용·임원은 보기만)
 
 const svNorm = (s) => String(s || "").replace(/\s+/g, "").toLowerCase();
 const svCorpStrip = (s) => s.replace(/㈜/g, "(주)").replace(/\(주\)|주식회사/g, "");
@@ -24,7 +24,9 @@ function SupervisorsView({ onNav, currentUser }) {
   const canWrite = !["viewer", "exec"].includes(role);
   const canBulk = ["admin", "safety", "ceo", "hs_chief", "manager", "team", "staff", "biz_manager"].includes(role);
   const [rows, setRows] = React.useState([]);
-  const [sites, setSites] = React.useState([]);
+  const [allSites, setSites] = React.useState([]);
+  const [scope, setScope] = React.useState({ siteIds: null, none: false });   // 서버가 정한 범위(자기 사업본부)
+  const sites = React.useMemo(() => scope.siteIds ? allSites.filter(s => scope.siteIds.includes(Number(s.id))) : allSites, [allSites, scope]);
   const [loading, setLoading] = React.useState(true);
   const [loadErr, setLoadErr] = React.useState(false);
   const [q, setQ] = React.useState("");
@@ -35,7 +37,7 @@ function SupervisorsView({ onNav, currentUser }) {
   const load = React.useCallback(() => {
     setLoading(true);
     setLoadErr(false);
-    fetch("/api/supervisors").then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(d => setRows(Array.isArray(d.items) ? d.items : [])).catch(() => { setRows([]); setLoadErr(true); }).finally(() => setLoading(false));
+    fetch("/api/supervisors").then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(d => { setRows(Array.isArray(d.items) ? d.items : []); setScope({ siteIds: Array.isArray(d.siteIds) ? d.siteIds : null, none: !!d.none }); }).catch(() => { setRows([]); setLoadErr(true); }).finally(() => setLoading(false));
   }, []);
   React.useEffect(() => { load(); }, [load]);
   React.useEffect(() => {
@@ -73,8 +75,8 @@ function SupervisorsView({ onNav, currentUser }) {
           <div className="content-sub">중대재해처벌법 시행령 제4조 제5호 · 사업장마다 선임된 관리감독자와 권한 부여·평가를 관리합니다.</div>
         </div>
         <div style={{ display: "flex", gap: 6 }}>
-          {canBulk && <button className="btn btn-secondary" onClick={() => setBulk(true)}><Icon name="upload" size={14} /> 엑셀 일괄 등록</button>}
-          {canWrite && <button className="btn btn-primary" onClick={() => setEdit("new")}><Icon name="user-plus" size={14} /> 관리감독자 추가</button>}
+          {canBulk && !scope.none && <button className="btn btn-secondary" onClick={() => setBulk(true)}><Icon name="upload" size={14} /> 엑셀 일괄 등록</button>}
+          {canWrite && !scope.none && <button className="btn btn-primary" onClick={() => setEdit("new")}><Icon name="user-plus" size={14} /> 관리감독자 추가</button>}
         </div>
       </div>
 
@@ -88,7 +90,7 @@ function SupervisorsView({ onNav, currentUser }) {
       <div className="card" style={{ padding: 0, overflow: "auto" }}>
         {loading ? <div style={{ padding: 40, textAlign: "center", color: "var(--fg-3)" }}>불러오는 중...</div>
           : loadErr ? <div style={{ padding: 40, textAlign: "center", color: "var(--danger)" }}>명단을 불러오지 못했습니다. <button className="btn btn-secondary btn-sm" onClick={load} style={{ marginLeft: 6 }}>다시 불러오기</button></div>
-          : filtered.length === 0 ? <div style={{ padding: 40, textAlign: "center", color: "var(--fg-3)" }}>{rows.length === 0 ? "등록된 관리감독자가 없습니다. 「관리감독자 추가」 또는 「엑셀 일괄 등록」으로 채워 주세요." : "조건에 맞는 사람이 없습니다."}</div>
+          : filtered.length === 0 ? <div style={{ padding: 40, textAlign: "center", color: "var(--fg-3)" }}>{scope.none ? `이 계정에 ${["viewer", "edu", "site_manager", "site_staff"].includes(role) ? "" : "사업본부나 "}담당 사업장이 지정되어 있지 않아 보이는 명단이 없습니다. 시스템 관리자에게 지정을 요청해 주세요.` : rows.length === 0 ? "등록된 관리감독자가 없습니다. 「관리감독자 추가」 또는 「엑셀 일괄 등록」으로 채워 주세요." : "조건에 맞는 사람이 없습니다."}</div>
           : (
             <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 920 }}>
               <thead><tr style={{ background: "var(--bg-sunk)" }}>
@@ -116,7 +118,7 @@ function SupervisorsView({ onNav, currentUser }) {
       </div>
 
       {edit && <SupervisorEditor sup={edit === "new" ? null : edit} sites={sites} canWrite={canWrite} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
-      {bulk && <SupervisorBulkModal sites={sites} onClose={() => setBulk(false)} onDone={() => { setBulk(false); load(); }} />}
+      {bulk && <SupervisorBulkModal sites={sites} limited={!!scope.siteIds} onClose={() => setBulk(false)} onDone={() => { setBulk(false); load(); }} />}
     </div>
   );
 }
@@ -180,7 +182,7 @@ function SupervisorEditor({ sup, sites, canWrite, onClose, onSaved }) {
 }
 
 // 엑셀 일괄 등록: 성명·부서(=사업장)·과정5(본부팀)·교육일자 열을 읽음
-function SupervisorBulkModal({ sites, onClose, onDone }) {
+function SupervisorBulkModal({ sites, limited, onClose, onDone }) {
   const [rows, setRows] = React.useState(null);
   const [err, setErr] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -269,7 +271,7 @@ function SupervisorBulkModal({ sites, onClose, onDone }) {
         <div style={{ padding: "0 20px 10px", overflowY: "auto", flex: 1 }}>
           {!result && (
             <div style={{ fontSize: 12.5, color: "#92400e", background: "#fffbeb", borderRadius: 8, padding: "8px 12px", margin: "6px 0 10px", lineHeight: 1.6 }}>
-              엑셀에 <b>성명 · 부서(사업장) · 교육일자</b> 열이 있으면 됩니다. 사업장 이름으로 자동 연결되고, 본사 부서(사업장 매칭 안 됨)도 부서명 그대로 등록됩니다.
+              엑셀에 <b>성명 · 부서(사업장) · 교육일자</b> 열이 있으면 됩니다. 사업장 이름으로 자동 연결되고, 본사 부서(사업장 매칭 안 됨)도 부서명 그대로 등록됩니다.{limited && <> <b>다른 사업본부 사람은 등록할 때 빠지고</b>, 누가 빠졌는지 알려 드립니다.</>}
             </div>
           )}
           {!rows && !result && <input type="file" accept=".xlsx,.xls" onChange={e => { const f = e.target.files && e.target.files[0]; if (f) onFile(f); }} />}
