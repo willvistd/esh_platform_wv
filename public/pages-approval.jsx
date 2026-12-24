@@ -35,10 +35,10 @@ const ApprovalCompose = ({ onNav, currentUser, categories }) => {
 
   const submit = async () => {
     if (!form.title) return alert("제목을 입력해주세요.");
-    if (lines.filter(l => l.type === "결재" && !l.userId).length > 0) return alert("결재자를 선택해주세요.");
+    if (lines.slice(1).filter(l => !l.userId).length > 0) return alert("결재자를 선택해주세요.");
     setSaving(true);
     try {
-      await fetch("/api/approvals", {
+      const res = await fetch("/api/approvals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -54,6 +54,7 @@ const ApprovalCompose = ({ onNav, currentUser, categories }) => {
           recipients: form.recipients,
         }),
       });
+      if (!res.ok) { const d = await res.json().catch(() => ({})); alert(d.error || "저장하지 못했습니다. 잠시 후 다시 시도해 주세요."); setSaving(false); return; }
       onNav({ name: "approval-inbox" });
     } catch(e) { alert("저장 실패"); }
     setSaving(false);
@@ -203,19 +204,15 @@ const ApprovalDetail = ({ onNav, docId, currentUser }) => {
     if (!canAct) return;
     setActing(true);
     try {
-      await fetch(`/api/approvals/${docId}/action`, {
+      const res = await fetch(`/api/approvals/${docId}/action`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: currentUser?.id,
-          userName: currentUser?.name,
-          userDept: window.WV_deptTeam(currentUser),
-          action, comment,
-          step: myLine?.step || 0,
-        }),
+        body: JSON.stringify({ action, comment }),   // 누가 처리했는지는 서버가 로그인 정보로 적는다
       });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) alert(d.error || "처리하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      else setComment("");
       load();
-      setComment("");
     } catch(e) { alert("처리 실패"); }
     setActing(false);
   };

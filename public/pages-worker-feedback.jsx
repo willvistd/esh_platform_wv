@@ -48,7 +48,6 @@ const WorkerFeedbackForm = ({ onNav, currentUser }) => {
       const res = await window.WV_API.submitWorkerFeedback({
         ...form,
         isAnonymous: false,
-        submitterUserId: currentUser?.id || null,
       });
       if (res && res.success) {
         setDone(true);
@@ -416,17 +415,18 @@ const WorkerFeedbackList = ({ onNav, role }) => {
   const can = D.can[role] || D.can["staff"];
   const [list, setList] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
+  const [loadErr, setLoadErr] = React.useState(false);
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [detail, setDetail] = React.useState(null);
 
   const load = () => {
-    setLoading(true);
+    setLoading(true); setLoadErr(false);
     window.WV_API.getWorkerFeedback().then(d => {
       setList(Array.isArray(d) ? d : []);
       setLoading(false);
-    }).catch(() => setLoading(false));
+    }).catch(() => { setLoadErr(true); setLoading(false); });
   };
-  React.useEffect(() => { load(); }, []);
+  React.useEffect(() => { if (can.approve) load(); }, []);
 
   if (!can.approve) {
     return <div className="content"><h2>접근 권한이 없습니다.</h2></div>;
@@ -486,6 +486,10 @@ const WorkerFeedbackList = ({ onNav, role }) => {
       {/* 목록 */}
       {loading ? (
         <div style={{ textAlign: "center", padding: 60, color: "var(--fg-3)" }}>불러오는 중...</div>
+      ) : loadErr ? (
+        <div role="alert" style={{ padding: 48, textAlign: "center", color: "var(--fg-2)", background: "var(--bg-elev)", borderRadius: 12, border: "1px solid var(--line)" }}>
+          의견을 불러오지 못했습니다. <button className="btn btn-secondary btn-sm" onClick={load}>다시 불러오기</button>
+        </div>
       ) : filtered.length === 0 ? (
         <div style={{ padding: 48, textAlign: "center", color: "var(--fg-3)", background: "var(--bg-elev)", borderRadius: 12, border: "1px dashed var(--line)" }}>
           접수된 의견이 없습니다.

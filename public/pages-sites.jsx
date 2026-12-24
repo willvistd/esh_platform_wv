@@ -190,6 +190,7 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
     [sites, myIdSet]
   );
 
+  const boxHQs = React.useMemo(() => window.WV_siteHQs(hqs, sites), [hqs, sites]);   // 사업장이 없는 IT사업본부는 뺀다(소유자 요청)
   // 본부별 사업장 묶음
   const sitesByHQ = React.useMemo(() => {
     const map = {};
@@ -326,7 +327,7 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
       {!loading && !userIsSiteAgent && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 12, marginBottom: 20 }}>
           {[
-            { label: "전체 본부", value: hqs.length, color: "var(--primary)" },
+            { label: "전체 본부", value: boxHQs.length, color: "var(--primary)" },
             { label: "전체 사업장", value: sites.length, color: "var(--success)" },
             { label: "파견 외 (도급 등)", value: sites.filter(s => !isDispatchSite(s)).length, color: "var(--primary)" },
             { label: "파견", value: sites.filter(isDispatchSite).length, color: "var(--warning)" },
@@ -353,7 +354,7 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
             placeholder="사업장명, 담당자, 계약형태"
             value={search} onChange={e => setSearch(e.target.value)} /></div>
         <div style={{ width: 160 }}><span style={flbl}>본부</span><KSelect value={hqFilter} onChange={setHQFilter}
-          options={[{ value: "전체", label: "전체 본부" }, ...hqs.map(h => ({ value: String(h.id), label: h.name }))]} /></div>
+          options={[{ value: "전체", label: "전체 본부" }, ...boxHQs.map(h => ({ value: String(h.id), label: h.name }))]} /></div>
         <div style={{ width: 120 }}><span style={flbl}>지역</span><KSelect value={regionFilter} onChange={setRegionFilter}
           options={["전체", ...REGIONS]} /></div>
         <div style={{ width: 140 }} title="계약형태로 거르기"><span style={flbl}>계약형태</span><KSelect value={contractFilter} onChange={setContractFilter} options={[
@@ -490,7 +491,7 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
       {!loading && view === "grouped" && (
         // ── 본부별 그룹 카드 뷰 ──
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          {hqs
+          {boxHQs
             .filter(h => hqFilter === "전체" || String(h.id) === String(hqFilter))
             .map((h, idx) => {
               // 지역·검색만 적용한 본부 기준 목록 (계약형태 필터 전) → 본부별 분포 계산용

@@ -134,11 +134,11 @@ window.WV_DATA = (() => {
   // 관리자 전용 설정(계정 관리·권한 관리·카테고리 관리·가입 승인 관리)만 제외.
   const teamMenus = allMenus.filter(m => NOT_IA(m) && !SYS_ONLY.includes(m) && !ADMIN_ONLY.includes(m));
   const managerMenus = teamMenus;
-  // 팀원(지원부서 개인 계정): 공통 메뉴만. 사업장관리 묶음·위험성평가는 제외
+  // 팀원(지원부서 개인 계정): 공통 메뉴만. 사업장관리 묶음은 제외. 위험성평가는 본사 표준 자료를 누구나 보도록 연다(소유자 요청 2026-12-24)
   //   단 이행사항 제출현황은 연다(소유자 승인 2026-12-23): 본부별로 합친 현황만 보이고 사업장 이름은 서버가 보내지 않음
   //   (노무지원·인사·총무·회계팀은 부서에 따라 추가: window.WV_menusFor)
   const SITE_GROUP_MENUS = menuCatalog.filter(m => m.group === "사업장관리").map(m => m.id);
-  const staffMenus = teamMenus.filter(m => (m === "submissions" || !SITE_GROUP_MENUS.includes(m)) && m !== "cat:risk-assessment");
+  const staffMenus = teamMenus.filter(m => m === "submissions" || !SITE_GROUP_MENUS.includes(m));
   // 현장대리인: 카테고리는 모두 노출 (자료실 접근 막을 이유 없음).
   // 단 관리자 전용 시스템 메뉴(계정/역할/카테고리/가입승인)는 제외.
   const siteManagerMenus = allMenus.filter(m =>
@@ -216,17 +216,24 @@ window.WV_DATA = (() => {
 })();
 
 // ── 팀원(지원부서) 중 부서별 추가 권한 (소유자 요청 2026-12-11) ──
-//   노무지원·인사·총무·회계팀 = 사업장관리 메뉴 + 전 사업장 열람, 그중 노무지원·인사팀 = 위험성평가도
+//   노무지원·인사·총무·회계팀 = 사업장관리 메뉴 + 전 사업장 열람. 위험성평가 메뉴는 모든 권한에 열려 있다
 //   (서버 index.js의 SUPPORT_SITE_DEPT_RE와 같은 기준)
 window.WV_SUPPORT_SITE_RE = /노무지원|인사|총무|회계/;
-window.WV_SUPPORT_RISK_RE = /노무지원|인사/;
-// 채용팀 팀원: 전 사업장 목록을 보기만 하고 사업개시번호 찾기를 쓴다. 이행사항 제출현황은 안 보인다(서버 isSiteViewOnly 와 같은 기준)
-window.WV_isRecruit = (u) => { const t = window.WV_deptTeamKey(u); return !!u && u.role === "staff" && /채용/.test(t) && !window.WV_SUPPORT_SITE_RE.test(t); };
+// 채용팀 팀원·IT사업본부: 전 사업장 목록을 보기만 하고 사업개시번호 찾기를 쓴다(서버 viewOnlyDept 와 같은 기준)
+//   IT사업본부는 맡아 운영하는 사업장이 없는 지원부서라 팀장·사업 담당자 등도 같다. 열람 범위를 따로 정해 둔 임원은 그 범위를 따른다
+window.WV_isIT = (u) => !!u && ["staff", "biz_manager", "manager", "team", "viewer", "exec"].includes(u.role) && (u.role === "staff" ? /(?<![A-Za-z])IT(?![A-Za-z])/i : /(?<![A-Za-z])IT(사업|운영)?본부/i).test(window.WV_deptTeamKey(u))
+  && !(u.role === "staff" && window.WV_SUPPORT_SITE_RE.test(window.WV_deptTeamKey(u))) && !(u.role === "exec" && String(u.extraHqIds || "").trim());
+window.WV_isSiteViewer = (u) => !!u && (window.WV_isIT(u) || (u.role === "staff" && /채용/.test(window.WV_deptTeamKey(u)) && !window.WV_SUPPORT_SITE_RE.test(window.WV_deptTeamKey(u))));
+// 사업장을 맡지 않고 다른 본부를 지원하는 본부(소유자 확정: IT사업본부). 사업장 화면의 본부 목록에 넣지 않는다
+//   혹시 사업장이 등록돼 있으면 그 사업장이 화면에서 사라지지 않게 보여준다
+window.WV_siteHQs = (hqs, sites) => (hqs || []).filter(h => !/IT사업본부/i.test(String(h.name || "").replace(/\s/g, "")) || (sites || []).some(s => String(s.hqId) === String(h.id)));
+// 맡아 운영하는 사업장이 없는 지원부서 계정인가(위험성평가에서 본사 표준 자료를 앞세운다). 노무지원·인사팀은 여러 본부 평가를 쓰므로 뺀다
+window.WV_noOwnSites = (u) => !!u && !String(u.siteIds || "").trim() && (window.WV_isIT(u) || (u.role === "staff" && !/노무지원|인사/.test(window.WV_deptTeamKey(u))));
 // 역할 id 를 화면에 보여줄 이름으로(모르는 역할은 id 그대로)
 window.WV_roleName = (id) => { const r = ((window.WV_DATA && window.WV_DATA.roles) || []).find(x => x.id === id); return (r && r.name) || id || "미지정"; };
 // 가입 승인 확인창 문구(가입 승인 관리 · 계정 목록 관리 공통)
 window.WV_approveText = (u) => `[${u.name}] (${u.email}) 의 가입을 승인하시겠습니까?\n소속: ${window.WV_deptTeam(u) || "미입력"}\n권한: ${window.WV_roleName(u.role)}\n`
-  + (u.role === "staff" && (window.WV_SUPPORT_SITE_RE.test(window.WV_deptTeamKey(u)) || window.WV_isRecruit(u)) ? "이 부서의 팀원은 전 사업장을 볼 수 있습니다. 소속이 맞는지 꼭 확인해 주세요.\n" : "")
+  + (u.role === "staff" && (window.WV_SUPPORT_SITE_RE.test(window.WV_deptTeamKey(u)) || window.WV_isSiteViewer(u)) ? "이 부서의 팀원은 전 사업장을 볼 수 있습니다. 소속이 맞는지 꼭 확인해 주세요.\n" : "")
   + "승인 시 즉시 로그인 가능합니다.";
 // 부서와 팀을 함께 쓴 글자. 화면에 소속을 보여줄 때 쓴다(권한 판정은 아래 WV_deptTeamKey).
 window.WV_deptTeam = (u) => {
@@ -239,6 +246,7 @@ window.WV_deptTeamKey = (u) => [u && u.dept, u && u.team].map(v => String(v || "
 window.WV_siteScope = (user, roleOverride) => {
   if (!user) return "none";
   const r = roleOverride || user.role;
+  if (window.WV_isSiteViewer({ ...user, role: r })) return "all";   // 목록 보기만. 고칠 수 있는지는 서버와 화면(WV_isSiteViewer)이 따로 막는다
   // 대표자(ceo)는 '자기 회사(본부/계열사)만' 봄. 단 윌앤비전 대표이사 이화택님만 전사·계열사 전부 열람.
   if (r === "ceo") return /이화택/.test(String(user.name || "")) ? "all" : "hq";
   // 임원: 원칙은 '자기 사업본부만'. 전사 열람으로 지정된 분(extraHqIds에 '*')만 윌앤비전 전체(계열사 제외).
@@ -248,7 +256,7 @@ window.WV_siteScope = (user, roleOverride) => {
   if (["admin", "safety", "hs_chief", "edu"].includes(r)) return "all";
   if (r === "biz_manager" || r === "site_manager" || r === "site_staff") return "assigned";
   if (r === "staff") {
-    if (window.WV_SUPPORT_SITE_RE.test(window.WV_deptTeamKey(user)) || window.WV_isRecruit({ ...user, role: r })) return "all";
+    if (window.WV_SUPPORT_SITE_RE.test(window.WV_deptTeamKey(user))) return "all";
     return String(user.siteIds || "").trim() ? "assigned" : "none";
   }
   return "hq";   // team(팀 공용)·manager(팀장)·viewer 등
@@ -261,11 +269,13 @@ window.WV_menusFor = (user, role) => {
     const dept = window.WV_deptTeamKey(user);
     const add = [];
     if (window.WV_SUPPORT_SITE_RE.test(dept)) add.push(...D.SITE_GROUP_MENUS.filter(m => m !== "industrial-accident"));
-    if (window.WV_SUPPORT_RISK_RE.test(dept)) add.push("cat:risk-assessment");
-    const recruit = window.WV_isRecruit({ ...user, role });
-    if (recruit) add.push("manage-sites", "site-opendate");
     add.forEach(m => { if (!base.includes(m)) base.push(m); });
-    if (recruit) return base.filter(m => m !== "submissions" && m !== "supervisors");
+  }
+  if (user && window.WV_isSiteViewer({ ...user, role })) {
+    ["manage-sites", "site-opendate"].forEach(m => { if (!base.includes(m)) base.push(m); });
+    // 채용팀은 이행사항 제출현황도 뺀다. IT사업본부는 다른 지원부서처럼 본부별 현황을 본다
+    const drop = ["supervisors", "team-sites"].concat(window.WV_isIT({ ...user, role }) ? [] : ["submissions"]);
+    return base.filter(m => !drop.includes(m));
   }
   return base;
 };
