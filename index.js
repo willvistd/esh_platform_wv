@@ -3972,7 +3972,22 @@ app.post('/api/posts/:id/view', async (req, res) => {
   }
 });
 
+// 게시글·자료 권한 (소유자 지시 2026-12-24: 삭제는 무조건 시스템 관리자만)
+//   올리기 = 화면(data.js can.upload)과 같은 역할 · 고치기 = 관리자급, 교육 담당, 본인이 올린 것
+//   ⚠ 예전에는 서버가 아무 확인도 하지 않아 로그인만 하면 누구나 지우고 고칠 수 있었다. 화면 단추만 숨기지 말 것.
+const canWritePost = (req) => isSiteMgrLevel(req) || ['edu', 'ext-partner'].includes(roleOf(req));
+const guardPostEdit = async (req, res, next) => {
+  try {
+    const r = await pool.query('SELECT "authorId" FROM posts WHERE id=$1', [req.params.id]);
+    if (!r.rows[0]) return res.status(404).json({ error: '게시글을 찾을 수 없습니다.' });
+    if (isEduAdmin(req) || (canWritePost(req) && String(r.rows[0].authorId || '') === String(req.session.uid))) return next();
+    res.status(403).json({ error: '본인이 올린 글만 고칠 수 있습니다. 관리자에게 요청해 주세요.' });
+  } catch (e) { console.error('게시글 권한 확인 오류:', e); res.status(500).json({ error: '권한을 확인하지 못했습니다. 잠시 뒤 다시 눌러 주세요.' }); }
+};
+const adminOnlyCat = (req, res, next) => { if (!deny(roleOf(req) === 'admin', res, '카테고리 관리는 시스템 관리자만 할 수 있습니다.')) next(); };
 app.post('/api/posts', async (req, res) => {
+  if (deny(canWritePost(req), res, '이 계정은 글을 올릴 수 없습니다.')) return;
+  req.body.authorId = String(req.session.uid);   // 올린 사람은 로그인 정보로 적는다
   const { title, content, categoryId, authorId, authorName, priority, dueAt, pinned, mustRead, hasSubmission, submissionTarget, attachments, thumbUrl, subCategory, departments, videoUrl } = req.body;
   const result = await pool.query(
     `INSERT INTO posts (title, content, "categoryId", "authorId", "authorName", "createdAt", priority, "dueAt", pinned, "mustRead", "hasSubmission", "submissionTarget", attachments, "thumbUrl", "subCategory", departments, "videoUrl")
@@ -3984,7 +3999,7 @@ app.post('/api/posts', async (req, res) => {
   res.json({ post: result.rows[0] });
 });
 
-app.put('/api/posts/:id', async (req, res) => {
+app.put('/api/posts/:id', guardPostEdit, async (req, res) => {
   const { title, content, categoryId, priority, dueAt, pinned, mustRead, hasSubmission, submissionTarget, attachments, thumbUrl, subCategory, departments, videoUrl } = req.body;
   const result = await pool.query(
     `UPDATE posts SET title=$1, content=$2, "categoryId"=$3, priority=$4, "dueAt"=$5, pinned=$6, "mustRead"=$7, "hasSubmission"=$8, "submissionTarget"=$9, attachments=$10, "thumbUrl"=$11, "subCategory"=$12, departments=$13, "videoUrl"=$14 WHERE id=$15 RETURNING *`,
@@ -3996,6 +4011,7 @@ app.put('/api/posts/:id', async (req, res) => {
 });
 
 app.delete('/api/posts/:id', async (req, res) => {
+  if (deny(roleOf(req) === 'admin', res, '게시글과 자료는 시스템 관리자만 지울 수 있습니다.')) return;
   await pool.query('DELETE FROM posts WHERE id = $1', [req.params.id]);
   res.json({ success: true });
 });
@@ -4034,7 +4050,7 @@ app.get('/api/categories', async (req, res) => {
   res.json({ categories: result.rows });
 });
 
-app.post('/api/categories', async (req, res) => {
+app.post('/api/categories', adminOnlyCat, async (req, res) => {
   try {
     const { id, name, description, desc, type, icon, groupName, approval, url } = req.body;
     // 새 카테고리는 가장 큰 sortOrder + 10 (목록 맨 뒤에)
@@ -4051,7 +4067,7 @@ app.post('/api/categories', async (req, res) => {
   }
 });
 
-app.put('/api/categories/:id', async (req, res) => {
+app.put('/api/categories/:id', adminOnlyCat, async (req, res) => {
   try {
     // sortOrder는 reorder 엔드포인트 전용 — 일반 수정은 건드리지 않음
     const { name, description, desc, type, icon, groupName, approval, url } = req.body;
@@ -4066,7 +4082,7 @@ app.put('/api/categories/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/categories/:id', async (req, res) => {
+app.delete('/api/categories/:id', adminOnlyCat, async (req, res) => {
   await pool.query('DELETE FROM categories WHERE id = $1', [req.params.id]);
   res.json({ success: true });
 });
@@ -4146,7 +4162,7 @@ app.put('/api/settings/:key', async (req, res) => {
 });
 
 // 카테고리 순서 일괄 변경 — body: { order: ["id1", "id2", ...] }
-app.post('/api/categories/reorder', async (req, res) => {
+app.post('/api/categories/reorder', adminOnlyCat, async (req, res) => {
   try {
     const { order } = req.body || {};
     if (!Array.isArray(order)) return res.status(400).json({ error: 'order 배열 필요' });
@@ -6108,6 +6124,7 @@ app.get('/api/accident-broadcasts', async (req, res) => {
 
 // 전파 내리기(카드 삭제) — 재해 기준으로.
 app.delete('/api/accidents/:id/broadcast', async (req, res) => {
+  if (deny(roleOf(req) === 'admin', res, '전파한 사례를 내리는 것은 시스템 관리자만 할 수 있습니다.')) return;   // 게시글을 지우는 일이라 삭제와 같은 기준
   if (!(await hasAccidentAccess(req))) return res.status(403).json({ error: '권한이 없습니다.' });
   try {
     const r = await pool.query('DELETE FROM posts WHERE "categoryId"=$1 AND "sourceAccidentId"=$2 RETURNING id', [BROADCAST_CAT, parseInt(req.params.id)]);

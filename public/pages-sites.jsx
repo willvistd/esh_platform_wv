@@ -479,7 +479,7 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
             <div style={{ marginBottom: 8 }}>
               <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 10 }}>
                 <h2 style={{ fontSize: 16, fontWeight: 700, letterSpacing: "-0.012em", margin: 0, color: "var(--fg-2)" }}>
-                  본부 내 다른 사업장
+                  {currentUser?.role === "manager" ? "팀 내 다른 사업장" : currentUser?.role === "team" ? "본부 내 다른 사업장" : "그 밖의 사업장"}
                 </h2>
                 <span className="meta" style={{ fontSize: 12 }}>{otherSites.length}개 · 참고용</span>
               </div>

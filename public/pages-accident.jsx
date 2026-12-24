@@ -157,6 +157,8 @@ const iaCompanyYearRate = (year, rows, sites, headcounts, basis) => {
 // 재해자 수(연도·출퇴근 제외)
 const iaVictimCount = (rows, year) => (rows || []).filter(a => !/출퇴근/.test(a.category || "") && (!year || iaYearStr(a) === String(year))).length;
 
+// 전파한 사례 내리기는 게시글을 지우는 일이라 시스템 관리자만(서버와 같은 기준)
+const accIsAdmin = () => { try { return JSON.parse(localStorage.getItem("wv_user") || "{}").role === "admin"; } catch (e) { return false; } };
 const IndustrialAccidentView = ({ onNav, currentUser, role, initTab }) => {
   const [list, setList] = React.useState([]);
   const [canWrite, setCanWrite] = React.useState(false);
@@ -667,7 +669,7 @@ const AccidentBroadcastModal = ({ accident: a, already, currentUser, onClose, on
         </div>
         {err && <div style={{ color: "#b91c1c", fontSize: 13, marginTop: 10 }}>{err}</div>}
         <div style={{ display: "flex", gap: 8, marginTop: 16, justifyContent: "flex-end", flexWrap: "wrap" }}>
-          {already && <button className="btn btn-sm" style={{ color: "#b91c1c", border: "1px solid #fecaca", background: "#fff", marginRight: "auto" }} disabled={busy} onClick={takeDown}>전파 내리기</button>}
+          {already && accIsAdmin() && <button className="btn btn-sm" style={{ color: "#b91c1c", border: "1px solid #fecaca", background: "#fff", marginRight: "auto" }} disabled={busy} onClick={takeDown}>전파 내리기</button>}
           <button className="btn btn-secondary" onClick={onClose} disabled={busy}>취소</button>
           <button className="btn btn-primary" onClick={publish} disabled={busy}>{busy ? "처리 중…" : (already ? "수정 공개" : "사고 사례 전파에 올리기")}</button>
         </div>

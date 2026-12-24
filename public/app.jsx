@@ -660,10 +660,13 @@ const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data)
     });
-    return await res.json();
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || "서버가 거절했습니다.");
+    return d;
   },
   async deletePost(rowId) {
-    await fetch(`${ENDPOINTS.posts}/${rowId}`, { method: "DELETE" });
+    const res = await fetch(`${ENDPOINTS.posts}/${rowId}`, { method: "DELETE" });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "서버가 거절했습니다.");
   },
   async updateSite(rowId, data) {
     this._sitesCache = null;
