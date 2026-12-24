@@ -1,6 +1,13 @@
 // 윌앤비전 - Category list / Post detail / Compose page
 
 // ─── Category view (list of posts in a category)
+// 글·자료를 고칠 수 있는 사람: 관리자급, 교육 담당, 본인이 올린 것(서버 guardPostEdit 와 같은 기준). 지우기는 시스템 관리자만
+const WV_canEditPost = (p) => {
+  let u = null; try { u = JSON.parse(localStorage.getItem("wv_user") || "null"); } catch (e) {}
+  if (!u || !p) return false;
+  if (["admin", "safety", "ceo", "hs_chief", "edu"].includes(u.role)) return true;
+  return !!(window.WV_DATA.can[u.role] || {}).upload && !!p.authorId && String(p.authorId) === String(u.id);
+};
 const CategoryView = ({ catId, view, onNav, onCompose, role, currentUser, categories, initDept, initSub }) => {
   const D = window.WV_DATA;
   // 백엔드에서 가져온 categories 우선, 없으면 D.categories fallback
@@ -375,21 +382,21 @@ const PostDetail = ({ postId, onNav, role }) => {
               </span>
             )}
           </div>
-          {can.upload && (
+          {WV_canEditPost(post) && (
             <div style={{ display: "flex", gap: 8 }}>
               <button className="btn btn-secondary btn-sm" onClick={() => onNav({ name: "post-edit", id: post.id, data: post })}>
                 <Icon name="edit" size={12} /> 수정
               </button>
-              <button className="btn btn-secondary btn-sm" onClick={async () => {
-                if (!confirm("이 게시글을 삭제할까요?")) return;
+              {role === "admin" && <button className="btn btn-secondary btn-sm" onClick={async () => {
+                if (!confirm("이 게시글을 삭제할까요? 지우면 되돌릴 수 없습니다.")) return;
                 try {
                   const rowId = post.rowNumber || post.id;
                   if (rowId) await window.WV_API.deletePost(rowId);
-                } catch(e) {}
+                } catch(e) { alert("삭제하지 못했습니다. " + (e.message || "")); return; }
                 onNav({ name: "category", id: post.categoryId });
               }}>
                 <Icon name="trash" size={12} /> 삭제
-              </button>
+              </button>}
             </div>
           )}
         </div>
@@ -860,7 +867,7 @@ const Compose = ({ catId, editPost, onCancel, onSubmit, role, categories }) => {
         }
       }
     } catch (err) {
-      setSubmitError("서버 연결 실패. 잠시 후 다시 시도해주세요.");
+      setSubmitError("저장하지 못했습니다. " + (err.message || "잠시 후 다시 시도해주세요."));
     }
     setSubmitting(false);
   };
@@ -1229,7 +1236,7 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
   };
 
   const handleDelete = async (it) => {
-    if (!window.confirm(`"${it.title}" 자료를 삭제하시겠습니까?`)) return;
+    if (!window.confirm(`"${it.title}" 자료를 삭제하시겠습니까? 지우면 되돌릴 수 없습니다.`)) return;
     try {
       await window.WV_API.deletePost(it.id);
       reload();
@@ -1387,14 +1394,14 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
                     ) : (
                       <span className="btn btn-secondary btn-sm" style={{ flex: 1, justifyContent: "center", opacity: 0.5 }}>파일 없음</span>
                     )}
-                    {can.upload && (
+                    {WV_canEditPost(it) && (
                       <>
                         <button className="btn btn-secondary btn-sm" onClick={() => { setEditItem(it); setShowUpload(true); }} title="수정">
                           <Icon name="edit" size={12} />
                         </button>
-                        <button className="btn btn-danger btn-sm" onClick={() => handleDelete(it)} title="삭제">
+                        {role === "admin" && <button className="btn btn-danger btn-sm" onClick={() => handleDelete(it)} title="삭제">
                           <Icon name="trash" size={12} />
-                        </button>
+                        </button>}
                       </>
                     )}
                   </div>
@@ -1548,7 +1555,7 @@ const LibraryUploadModal = ({ cat, currentUser, editItem, existingSubCats, onClo
         ...(isAccCat ? { caseScope } : {}),
       };
       if (editItem) await window.WV_API.updatePost(editItem.id, payload);
-      else await window.WV_API.addPost(payload);
+      else { const r = await window.WV_API.addPost(payload); if (!r || !r.post) throw new Error((r && r.error) || "서버가 거절했습니다."); }
       onSaved();
     } catch (e) { setError("저장 실패: " + (e.message || e)); setSaving(false); }
   };
