@@ -463,7 +463,8 @@ const api = {
   // ── Worker Feedback (종사자 의견 청취) ──
   async getWorkerFeedback() {
     const res = await fetch(ENDPOINTS.workerFeedback);
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "의견을 불러오지 못했습니다.");
     return data.feedback || [];
   },
   async submitWorkerFeedback(data) {
@@ -1840,7 +1841,7 @@ function App() {
         ) : route.name === "manage-banners" ? (
           <BannerManageView currentUser={currentUser} />
         ) : route.name === "manage-sites" ? (
-          <ManageSitesView onNav={onNav} currentUser={currentUser} role={window.WV_isRecruit(currentUser) ? "viewer" : role}
+          <ManageSitesView onNav={onNav} currentUser={currentUser} role={window.WV_isSiteViewer(currentUser) ? "viewer" : role}
             onUserRefresh={async () => {
               // 팀 계정이 사업장 추가로 siteIds가 바뀌었을 때, 현재 로그인 사용자를 서버 기준으로 갱신
               try {

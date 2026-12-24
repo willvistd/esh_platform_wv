@@ -270,14 +270,26 @@ const isEduAdmin = (req) => isAdminLevel(req) || roleOf(req) === 'edu';   // 안
 const isSiteAgent = (req) => ['site_manager', 'site_staff'].includes(roleOf(req));  // 현장대리인
 // 팀원(지원부서) 중 사업장관리·전 사업장 열람을 받는 부서(화면 data.js WV_SUPPORT_SITE_RE와 같은 기준)
 const SUPPORT_SITE_DEPT_RE = /노무지원|인사|총무|회계/;
-// 채용팀 팀원: 전 사업장 목록을 **보기만** 한다(소유자 요청 2026-12-24). 고치기·서류 네 가지·위험성평가는 계정에 지정된 사업장만
-const VIEW_SITE_DEPT_RE = /노무지원|인사|총무|회계|채용/;
-const isSiteViewOnly = async (req) => {
-  if (roleOf(req) !== 'staff') return null;
-  const u = (await pool.query('SELECT dept, team, "siteIds" FROM users WHERE id=$1', [req.session && req.session.uid])).rows[0] || {};
+// 채용팀 팀원과 IT사업본부 사람: 전 사업장 목록을 **보기만** 한다(소유자 요청 2026-12-24). 고치기·서류 네 가지·위험성평가는 계정에 지정된 사업장만
+//   IT사업본부는 맡아 운영하는 사업장이 없는 지원부서라 팀원뿐 아니라 팀장·사업 담당자 등도 같다(화면 data.js WV_isSiteViewer 와 같은 기준)
+const VIEW_SITE_DEPT_RE = /노무지원|인사|총무|회계|채용|(?<![A-Za-z])IT(?![A-Za-z])/i;   // 본인이 새로 적어 넣을 수 없는 부서(/self)
+const IT_DEPT_RE = /(?<![A-Za-z])IT(?![A-Za-z])/i;
+const IT_HQ_RE = /(?<![A-Za-z])IT(사업|운영)?본부/i;   // 팀원이 아닌 역할은 IT사업본부 소속만(다른 본부의 IT 담당자는 자기 사업장을 그대로 맡는다)
+const IT_VIEW_ROLES = ['staff', 'biz_manager', 'manager', 'team', 'viewer', 'exec'];
+const viewOnlyDept = (role, u) => {
   const t = deptTeamText(u);
-  return VIEW_SITE_DEPT_RE.test(t) && !SUPPORT_SITE_DEPT_RE.test(t) ? csvIds(u.siteIds) : null;   // 보기만 하는 사람이면 고칠 수 있는 사업장 번호, 아니면 null
+  if (role === 'staff' && SUPPORT_SITE_DEPT_RE.test(t)) return false;
+  if (role === 'staff' && /채용/.test(t)) return true;
+  // 열람 범위를 따로 정해 둔 임원(전사·겸임 본부)은 그 범위를 그대로 따른다
+  return IT_VIEW_ROLES.includes(role) && (role === 'staff' ? IT_DEPT_RE : IT_HQ_RE).test(t) && !(role === 'exec' && String((u && u.extraHqIds) || '').trim());
 };
+// 보기만 하는 사람이면 고칠 수 있는(계정에 지정된) 사업장 번호, 아니면 null
+const isSiteViewOnly = async (req) => {
+  if (!IT_VIEW_ROLES.includes(roleOf(req))) return null;
+  const u = (await pool.query('SELECT dept, team, "siteIds", "extraHqIds" FROM users WHERE id=$1', [req.session && req.session.uid])).rows[0] || {};
+  return viewOnlyDept(roleOf(req), u) ? csvIds(u.siteIds) : null;
+};
+const SITE_VIEW_ONLY_MSG = '이 부서는 사업장 목록을 보기만 할 수 있습니다. 등록이 필요하면 본사 관리자에게 문의해 주세요.';
 // 이행현황판에서 '지원부서'로 보는 부서 이름(전 본부의 합친 숫자를 본다). 본인이 새로 적어 넣지 못하게 /self 에서도 쓴다
 const SUPPORT_DEPT_RE = /경영지원|노무|인사|총무|회계|재무|전산|(?<![A-Za-z])IT(?![A-Za-z])|마케팅|교육운영|감사|임원실|기획/i;
 
@@ -994,6 +1006,21 @@ async function initDB() {
     `);
     console.log('[DB] 본부(HQ) 시드 6건 입력 완료');
     await pool.query("INSERT INTO app_settings (key, value) VALUES ('hq_seed_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+  }
+  // 결재(1회): 예전에는 기안자 줄까지 승인 수에 넣어, 결재자가 모두 승인해도 '대기'로 남았다. 그런 문서만 '완료'로 바꾸고 번호를 남긴다
+  if (!(await pool.query(`SELECT 1 FROM app_settings WHERE key='approval_stuck_v1'`)).rowCount) {
+    const acted = (await pool.query('SELECT "approvalId", "userId", action FROM approval_actions')).rows;
+    const fixed = [];
+    for (const d of (await pool.query(`SELECT id, "approvalLines" FROM approvals WHERE status='pending'`)).rows) {
+      let lines; try { lines = JSON.parse(d.approvalLines || '[]'); } catch (e) { continue; }
+      const signers = Array.isArray(lines) ? lines.slice(1).filter(l => l && l.userId) : [];
+      const mine = acted.filter(a => String(a.approvalId) === String(d.id));
+      const ok = new Set(mine.filter(a => a.action === 'approve').map(a => String(a.userId)));
+      if (!signers.length || mine.some(a => a.action === 'reject') || !signers.every(l => ok.has(String(l.userId)))) continue;
+      await pool.query(`UPDATE approvals SET status='approved' WHERE id=$1`, [d.id]);
+      fixed.push(d.id);
+    }
+    await pool.query(`INSERT INTO app_settings (key, value) VALUES ('approval_stuck_v1', $1) ON CONFLICT (key) DO NOTHING`, [JSON.stringify(fixed)]);
   }
 
   // ── 본부 명칭 표준화 · 지사 병합 (2026-12-22 삭제) ──
@@ -3661,10 +3688,11 @@ app.put('/api/users/:id/self', async (req, res) => {
       return res.status(403).json({ error: '본인 계정만 수정할 수 있습니다.' });
     }
     // 지원부서 이름(인사·총무 등)은 사업장 열람 권한이 걸려 있으므로 본인이 새로 적어 넣을 수 없다
-    const mine = (await pool.query('SELECT dept, team FROM users WHERE id=$1', [req.params.id])).rows[0] || {};
+    const mine = (await pool.query('SELECT dept, team, "extraHqIds" FROM users WHERE id=$1', [req.params.id])).rows[0] || {};
     const guard = ['exec', 'viewer', 'manager', 'team'].includes(roleOf(req)) ? SUPPORT_DEPT_RE : VIEW_SITE_DEPT_RE;   // 이 역할들은 지원부서면 전 본부 현황이 보인다
     const words = (v) => (noSpace(v).match(new RegExp(guard.source, 'gi')) || []).map(w => w.toUpperCase());
-    if (roleOf(req) !== 'admin' && words(dept).some(w => !words(deptTeamText(mine)).includes(w))) {
+    if (roleOf(req) !== 'admin' && (words(dept).some(w => !words(deptTeamText(mine)).includes(w))
+      || (viewOnlyDept(roleOf(req), { ...mine, dept }) && !viewOnlyDept(roleOf(req), mine)))) {   // 글자가 같아도 권한이 새로 열리면 막는다
       return res.status(403).json({ error: '이 부서로는 직접 바꿀 수 없습니다. 시스템 관리자에게 문의해 주세요.' });
     }
     // 팀 칸이 빈 팀장은 부서 글자로 팀을 정하므로, 본인이 다른 팀으로 바꿔 적을 수 없다
@@ -4443,7 +4471,7 @@ app.get('/api/compliance-board', async (req, res) => {
     const wvOnly = role === 'exec' && String(me.extraHqIds || '').split(',').map(x => x.trim()).includes('*');
     // 지원부서 = 맡은 사업장이 없고, 소속 본부가 없거나 그 본부에 사업장이 없는 사람. 팀원(staff)이 아니면 부서 이름으로도 확인한다.
     const noHq = me.hqId == null || !allSites.some(s => String(s.hqId) === String(me.hqId));
-    const support = !String(me.siteIds || '').trim() && ((role === 'staff' && SUPPORT_SITE_DEPT_RE.test(deptTeamText(me))) || noHq
+    const support = !String(me.siteIds || '').trim() && ((role === 'staff' && SUPPORT_SITE_DEPT_RE.test(deptTeamText(me))) || viewOnlyDept(role, me) || noHq
       && (role === 'staff' || (['exec', 'viewer', 'manager', 'team'].includes(role) && SUPPORT_DEPT_RE.test(deptTeamText(me)))));
 
     let mode, sites;
@@ -4455,7 +4483,7 @@ app.get('/api/compliance-board', async (req, res) => {
       const hide = new Set(hqs.filter(h => noSpace(h.name) === '위드윌').map(h => String(h.id)));
       sites = sites.filter(s => !hide.has(String(s.hqId)));
     } else {
-      const ids = new Set((await visibleSitesFor(req)).rows.map(r => String(r.id)));
+      const ids = await editableSiteIds(req);   // 목록만 보는 부서(채용팀·IT)는 지정된 사업장만
       sites = allSites.filter(s => ids.has(String(s.id)));
       mode = ['exec', 'ceo', 'viewer', 'team'].includes(role) ? 'team' : role === 'manager' ? 'person' : 'site';
     }
@@ -4569,7 +4597,7 @@ const isReadOnlyRole = (req) => ['viewer', 'exec'].includes(roleOf(req));
 
 async function onlyVisibleSites(req, rows) {
   if (['admin', 'safety', 'hs_chief', 'edu'].includes(roleOf(req))) return rows;
-  const vis = new Set((await visibleSitesFor(req)).rows.map(x => String(x.id)));
+  const vis = await editableSiteIds(req);
   return rows.filter(x => vis.has(String(x.siteId)));
 }
 
@@ -4645,7 +4673,10 @@ app.delete('/api/compliance-submissions/:id', async (req, res) => {
 });
 
 // ── Worker Feedback (종사자 의견 청취) ──
+// 익명 의견은 누가 냈는지 알 수 있는 계정 번호를 화면으로 보내지 않는다
+const hideReporter = (r) => (r && r.isAnonymous ? { ...r, reporterName: '익명', submitterUserId: null } : r);
 app.get('/api/worker-feedback', async (req, res) => {
+  if (deny(isAdminLevel(req), res, '종사자 의견은 관리자·안전관리자만 볼 수 있습니다.')) return;
   try {
     const result = await pool.query(
       `SELECT wf.*, hq.name AS "hqName", hq.code AS "hqCode"
@@ -4653,7 +4684,7 @@ app.get('/api/worker-feedback', async (req, res) => {
        LEFT JOIN hq ON hq.id = wf."hqId"
        ORDER BY wf."createdAt" DESC`
     );
-    res.json({ feedback: result.rows });
+    res.json({ feedback: result.rows.map(hideReporter) });
   } catch (e) {
     console.error('GET /api/worker-feedback 오류:', e);
     res.status(500).json({ error: e.message });
@@ -4664,7 +4695,7 @@ app.post('/api/worker-feedback', async (req, res) => {
   try {
     const {
       privacyAgreed, hqId, siteName, reporterName, isAnonymous,
-      category, detail, improvementSuggestion, submitterUserId,
+      category, detail, improvementSuggestion,
     } = req.body;
     // 필수 검증
     if (!privacyAgreed) return res.status(400).json({ error: '개인정보 수집·이용에 동의해주세요.' });
@@ -4684,7 +4715,7 @@ app.post('/api/worker-feedback', async (req, res) => {
         !!privacyAgreed, hqId || null, siteName || '',
         isAnonymous ? '익명' : (reporterName || ''),
         !!isAnonymous, category || '', detail || '',
-        improvementSuggestion || '', submitterUserId || null,
+        improvementSuggestion || '', isAnonymous ? null : ((req.session && req.session.uid) || null),   // 익명이면 계정 번호를 남기지 않는다
       ]
     );
     res.json({ success: true, feedback: result.rows[0] });
@@ -4704,7 +4735,7 @@ app.put('/api/worker-feedback/:id', async (req, res) => {
       [status || 'reviewing', response || '', req.params.id]
     );
     if (result.rowCount === 0) return res.status(404).json({ error: '의견을 찾을 수 없습니다.' });
-    res.json({ success: true, feedback: result.rows[0] });
+    res.json({ success: true, feedback: hideReporter(result.rows[0]) });
   } catch (e) {
     console.error('PUT /api/worker-feedback 오류:', e);
     res.status(500).json({ error: e.message });
@@ -4987,6 +5018,7 @@ async function visibleSitesFor(req) {
   // 현장대리인·사업 담당자는 계정에 지정된 사업장만, 팀원(지원부서)은 노무지원·인사·총무·회계팀이면 전체,
   //   그 외 팀원은 지정된 사업장만(없으면 없음). 다른 사업장 정보가 브라우저로 전달되지 않게 서버에서 거름.
   const r0 = roleOf(req);
+  if (await isSiteViewOnly(req)) return { rows: result.rows, hqSiteIds: null };   // 채용팀·IT사업본부: 목록은 전부 보기만
   // 본부 전체 현황(홈 화면 본부 박스)용 — 사업장 id만 모아둠. 이름·주소 등 다른 팀 정보는 보내지 않음.
   let hqSiteIds = null;
   // 팀장(manager)은 '우리 팀 사업장'만. 팀은 부서 글자의 '○○팀' 조각으로 구분한다(예: "CRM사업본부 / 3팀").
@@ -5084,7 +5116,7 @@ async function visibleSitesFor(req) {
       dept = deptTeamText(u.rows[0]);   // 부서와 팀을 함께 봐야 인사팀 등의 권한이 유지된다
       myName = String((u.rows[0] && u.rows[0].name) || '').replace(/\s/g, '');
     } catch (e) { console.error('담당 사업장 조회 실패:', e); throw e; }
-    if (!(r0 === 'staff' && VIEW_SITE_DEPT_RE.test(dept))) {
+    if (!(r0 === 'staff' && SUPPORT_SITE_DEPT_RE.test(dept))) {
       // 계정에 지정된 사업장 + 사업장 '담당자' 칸에 본인 이름이 적힌 곳
       const isMine = (r) => {
         if (mine.includes(String(r.id))) return true;
@@ -5255,6 +5287,7 @@ app.post('/api/sites', async (req, res) => {
   try {
     const { name, region, client, manager, phone, status, hqId, address, assigneeIds, expiresAt,
             orgType, affiliateName, mgmtNo, openNo, workType, contractType, startAt, openDate } = req.body;
+    if (await isSiteViewOnly(req)) return res.status(403).json({ error: SITE_VIEW_ONLY_MSG });
     if (!(await siteHqAllowed(req, hqId))) return res.status(403).json({ error: SITE_HQ_MSG });
     if (!isAdminLevel(req) && await siteNameTaken(name, await editableSiteIds(req), req)) return res.status(409).json({ error: SITE_NAME_TAKEN_MSG });
     const mgmtNoFinal = applyDefaultMgmtNo(hqId, mgmtNo, await wvHqIdSet());
@@ -5307,6 +5340,7 @@ app.post('/api/sites', async (req, res) => {
 app.post('/api/sites/bulk', async (req, res) => {
   if (deny(isSiteMgrLevel(req), res, '사업장 일괄 등록 권한이 없습니다.')) return;
   try {
+    if (await isSiteViewOnly(req)) return res.status(403).json({ error: SITE_VIEW_ONLY_MSG });
     const rows = Array.isArray(req.body && req.body.rows) ? req.body.rows : [];
     const skipDup = req.body.skipDuplicates !== false; // 기본 true
     const updateExisting = req.body.updateExisting === true; // 기존 사업장의 본부(hqId) 갱신
@@ -6301,52 +6335,88 @@ app.post('/api/headcounts/bulk', async (req, res) => {
 });
 
 // ── Approvals ──
+//   기안자와 결재자는 화면이 보낸 번호가 아니라 로그인 정보로 정한다. 처리(승인·반려)는 결재선에 지정된 사람만 한 번씩.
+const approvalLinesOf = (d) => { try { const l = JSON.parse((d && d.approvalLines) || '[]'); return Array.isArray(l) ? l.filter(Boolean) : []; } catch (e) { return []; } };
+const approvalFail = (res, e, where) => { console.error(where + ' 오류:', e.message); res.status(500).json({ error: '결재를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.' }); };
+const deptTeamLabel = (u) => [u.dept, u.team].map(v => String(v || '').trim()).filter(Boolean).join(' ');
 app.get('/api/approvals', async (req, res) => {
-  const result = await pool.query('SELECT * FROM approvals ORDER BY id DESC');
-  res.json({ approvals: result.rows });
+  try {
+    const result = await pool.query('SELECT * FROM approvals ORDER BY id DESC');
+    res.json({ approvals: result.rows });
+  } catch (e) { approvalFail(res, e, 'GET /api/approvals'); }
 });
 
 app.get('/api/approvals/:id', async (req, res) => {
-  const doc = await pool.query('SELECT * FROM approvals WHERE id = $1', [req.params.id]);
-  const actions = await pool.query('SELECT * FROM approval_actions WHERE "approvalId" = $1 ORDER BY step, id', [req.params.id]);
-  res.json({ approval: doc.rows[0], actions: actions.rows });
+  try {
+    const doc = await pool.query('SELECT * FROM approvals WHERE id::text = $1', [req.params.id]);
+    if (!doc.rowCount) return res.status(404).json({ error: '결재 문서를 찾을 수 없습니다.' });
+    const actions = await pool.query('SELECT * FROM approval_actions WHERE "approvalId"::text = $1 ORDER BY step, id', [req.params.id]);
+    res.json({ approval: doc.rows[0], actions: actions.rows });
+  } catch (e) { approvalFail(res, e, 'GET /api/approvals/:id'); }
 });
 
 app.post('/api/approvals', async (req, res) => {
-  const { title, content, categoryId, authorId, authorName, authorDept, preservePeriod, approvalLines, referrers, recipients } = req.body;
-  const result = await pool.query(
-    `INSERT INTO approvals (title, content, "categoryId", "authorId", "authorName", "authorDept", "preservePeriod", "createdAt", status, "approvalLines", "referrers", "recipients")
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending',$9,$10,$11) RETURNING *`,
-    [title, content, categoryId, authorId, authorName, authorDept||'', preservePeriod||'영구', new Date().toISOString(),
-     JSON.stringify(approvalLines||[]), JSON.stringify(referrers||[]), JSON.stringify(recipients||[])]
-  );
-  res.json({ approval: result.rows[0] });
+  try {
+    const { title, content, categoryId, authorName, preservePeriod, approvalLines, referrers, recipients } = req.body || {};
+    const me = (await pool.query('SELECT id, name, dept, team, role FROM users WHERE id=$1', [req.session && req.session.uid])).rows[0];
+    if (!me) return res.status(401).json({ error: '로그인이 필요합니다.' });
+    if (!String(title || '').trim()) return res.status(400).json({ error: '제목을 입력해 주세요.' });
+    // 여러 사람이 함께 쓰는 계정만 화면에서 고른 작성자 이름을 쓴다
+    const author = (['team', 'site_manager', 'site_staff'].includes(me.role) && String(authorName || '').trim()) || me.name;
+    // 결재선의 이름은 계정에서 다시 읽는다(보낸 이름을 믿으면 다른 사람 이름으로 결재선을 꾸밀 수 있다)
+    const want = (Array.isArray(approvalLines) ? approvalLines : []).slice(1, 20).filter(l => l && l.userId);
+    const people = want.length ? (await pool.query(`SELECT id, name, dept, team FROM users WHERE id::text = ANY($1::text[]) AND COALESCE(status,'active')='active'`, [want.map(l => String(l.userId))])).rows : [];
+    const lines = [{ step: 1, type: '기안', userId: me.id, userName: author, userDept: deptTeamLabel(me), status: 'draft' }];
+    for (const l of want) {
+      const u = people.find(p => String(p.id) === String(l.userId));
+      if (!u) return res.status(400).json({ error: '결재자를 다시 선택해 주세요.' });
+      if (lines.slice(1).some(x => String(x.userId) === String(u.id))) return res.status(400).json({ error: '같은 결재자를 두 번 넣을 수 없습니다.' });
+      lines.push({ step: lines.length + 1, type: l.type === '합의' ? '합의' : '결재', userId: String(u.id), userName: u.name, userDept: deptTeamLabel(u), status: 'pending' });
+    }
+    if (lines.length < 2) return res.status(400).json({ error: '결재자를 선택해 주세요.' });
+    const result = await pool.query(
+      `INSERT INTO approvals (title, content, "categoryId", "authorId", "authorName", "authorDept", "preservePeriod", "createdAt", status, "approvalLines", "referrers", "recipients")
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending',$9,$10,$11) RETURNING *`,
+      [title, content, categoryId, me.id, author, deptTeamLabel(me), preservePeriod||'영구', new Date().toISOString(),
+       JSON.stringify(lines), JSON.stringify(referrers||[]), JSON.stringify(recipients||[])]
+    );
+    res.json({ approval: result.rows[0] });
+  } catch (e) { approvalFail(res, e, 'POST /api/approvals'); }
 });
 
 app.post('/api/approvals/:id/action', async (req, res) => {
-  const { userId, userName, userDept, action, comment, step } = req.body;
-  const approvalId = req.params.id;
-
-  await pool.query(
-    `INSERT INTO approval_actions ("approvalId", "userId", "userName", "userDept", action, comment, "actedAt", step)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-    [approvalId, userId, userName, userDept||'', action, comment||'', new Date().toISOString(), step||0]
-  );
-
-  const doc = await pool.query('SELECT * FROM approvals WHERE id = $1', [approvalId]);
-  const approvalLines = JSON.parse(doc.rows[0].approvalLines || '[]');
-  const actions = await pool.query('SELECT * FROM approval_actions WHERE "approvalId" = $1', [approvalId]);
-
-  let newStatus = 'pending';
-  if (action === 'reject') {
-    newStatus = 'rejected';
-  } else {
-    const approvedCount = actions.rows.filter(a => a.action === 'approve').length;
-    if (approvedCount >= approvalLines.length) newStatus = 'approved';
-  }
-
-  await pool.query('UPDATE approvals SET status = $1 WHERE id = $2', [newStatus, approvalId]);
-  res.json({ success: true, status: newStatus });
+  const { action, comment } = req.body || {}, uid = String((req.session && req.session.uid) || '');
+  if (!['approve', 'reject'].includes(action)) return res.status(400).json({ error: '승인 또는 반려를 선택해 주세요.' });
+  let c;
+  try {
+    c = await pool.connect();
+    await c.query('BEGIN');
+    const stop = async (code, error) => { await c.query('ROLLBACK'); res.status(code).json({ error }); };
+    // 문서를 잠그고 확인한다(두 사람이 동시에 눌러도 하나씩 처리)
+    const doc = (await c.query('SELECT * FROM approvals WHERE id::text = $1 FOR UPDATE', [req.params.id])).rows[0];
+    if (!doc) return await stop(404, '결재 문서를 찾을 수 없습니다.');
+    const signers = approvalLinesOf(doc).slice(1).filter(l => l.userId);   // 첫 줄은 기안자
+    const line = uid && signers.find(l => String(l.userId) === uid);
+    if (!line) return await stop(403, '이 문서의 결재자로 지정된 사람만 처리할 수 있습니다.');
+    if (doc.status !== 'pending') return await stop(409, '이미 처리가 끝난 문서입니다.');
+    const done = (await c.query('SELECT "userId", action FROM approval_actions WHERE "approvalId"=$1', [doc.id])).rows;
+    if (done.some(a => String(a.userId) === uid)) return await stop(409, '이미 처리한 문서입니다.');
+    const me = (await c.query('SELECT id, name, dept, team FROM users WHERE id::text=$1', [uid])).rows[0];
+    if (!me) return await stop(401, '로그인이 필요합니다.');
+    await c.query(
+      `INSERT INTO approval_actions ("approvalId", "userId", "userName", "userDept", action, comment, "actedAt", step)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [doc.id, me.id, me.name, deptTeamLabel(me), action, String(comment || ''), new Date().toISOString(), parseInt(line.step) || 0]);
+    // 결재자가 모두 승인하면 완료(기안자 줄은 세지 않는다. 예전에는 함께 세어 끝까지 '대기'로 남았다)
+    const ok = new Set(done.filter(a => a.action === 'approve').map(a => String(a.userId)).concat(action === 'approve' ? [uid] : []));
+    const status = action === 'reject' ? 'rejected' : signers.every(l => ok.has(String(l.userId))) ? 'approved' : 'pending';
+    await c.query('UPDATE approvals SET status = $1 WHERE id = $2', [status, doc.id]);
+    await c.query('COMMIT');
+    res.json({ success: true, status });
+  } catch (e) {
+    if (c) await c.query('ROLLBACK').catch(() => {});
+    approvalFail(res, e, 'POST /api/approvals/:id/action');
+  } finally { if (c) c.release(); }
 });
 
 app.delete('/api/approvals/:id', async (req, res) => {
@@ -7332,7 +7402,7 @@ async function riskReadScope(req) {
   // 원칙(소유자 지시 2026-12-24): **자기가 만든 평가 + 계정에 지정된 사업장의 평가**만 보인다.
   //   지원부서 팀원·교육 담당은 사업장 메뉴에서는 전 사업장을 보지만, 위험성평가는 이 원칙을 따른다.
   let { rows } = await visibleSitesFor(req);
-  if (RISK_NO_DELETE_ROLES.includes(r)) { const own = new Set(csvIds(me.siteIds)); rows = rows.filter(x => own.has(String(x.id))); }
+  if (RISK_NO_DELETE_ROLES.includes(r) || await isSiteViewOnly(req)) { const own = new Set(csvIds(me.siteIds)); rows = rows.filter(x => own.has(String(x.id))); }
   const names = new Set();
   const ids = new Set();
   for (const r of rows) {

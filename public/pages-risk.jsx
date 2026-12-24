@@ -5383,7 +5383,13 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   }, [selectedCompany, allHQs, allSites, accessibleSiteIds]);
 
   // 본인이 볼 수 있는 본부만 (admin/safety는 전체)
+  //   맡은 사업장이 없는 지원부서(경영지원·IT·회계 등)는 본사와 자기 본부만
+  const noOwnSites = !!window.WV_noOwnSites(currentUser);
   const accessibleCompanies = React.useMemo(() => {
+    if (noOwnSites) {
+      const own = (allHQs.find(h => String(h.id) === String(currentUser?.hqId)) || {}).name;
+      return RISK_COMPANY_LIST.filter(c => c === "윌앤비전 본사" || c === own);
+    }
     if (window.WV_PERMS?.isCrossHQ(currentUser)) return RISK_COMPANY_LIST;
     const accessible = window.WV_PERMS?.filterHQsForUser(allHQs, currentUser) || [];
     const names = new Set(accessible.map(h => h.name));
@@ -5391,7 +5397,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
     // 본인 본부 매칭 실패 시 → 빈 배열 (안전) 보다는 전체 (경험 우선)
     return filtered.length > 0 ? filtered : RISK_COMPANY_LIST;
   }, [allHQs, currentUser]);
-  const isCrossHQ = window.WV_PERMS?.isCrossHQ(currentUser);
+  const isCrossHQ = !noOwnSites && window.WV_PERMS?.isCrossHQ(currentUser);
 
   // 고르는 단추: 내 본부 + 보이는 평가가 있는 다른 본부(본부를 옮긴 사람이 예전에 쓴 것, 다른 본부 사업장을 맡은 경우)
   const shownCompanies = React.useMemo(() => RISK_COMPANY_LIST.filter(c => accessibleCompanies.includes(c) || evalList.some(e => !e.isTemplate && e.company === c)), [accessibleCompanies, evalList]);
@@ -5573,6 +5579,23 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   const cloneCandidates = evalList.filter(e =>
     selectedType && e.type === selectedType.id && e.company === selectedCompany);
 
+  // 표준 자료: 임원·열람 전용까지 모든 계정에 늘 보인다(소유자 요청 2026-12-24). 지우는 버튼은 없다
+  const canBringTpl = genAvailable && canWriteRisk && !noOwnSites;   // 맡은 사업장이 없으면 가져올 곳이 없다
+  const standardBox = (
+    <div style={{ padding: "16px 20px", border: "1px solid #fdba74", borderRadius: 12, marginBottom: 24, background: "var(--card-bg)" }}>
+      <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>윌앤비전 본사 표준 위험성평가 자료</div>
+      <div style={{ fontSize: 13, color: "var(--fg-3)", marginBottom: 12 }}>{initialTemplates.length ? "어떻게 쓰는지 참고하는 본보기입니다. 누구나 볼 수 있고, 내용은 관리자만 고칩니다." + (canBringTpl ? " 우리 사업장으로 가져와서 고쳐 쓰는 것은 2027년 1월 31일까지 할 수 있습니다." : "") : canTpl ? "아직 표준으로 지정한 평가가 없습니다. 최초 위험성평가 목록에서 본보기로 쓸 평가의 「표준 지정」을 누르면 모든 사람에게 여기에 보입니다." : "아직 등록된 표준 자료가 없습니다."}</div>
+      {initialTemplates.map(t => (
+        <div key={t.evalId} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "8px 0", borderTop: "1px solid var(--line)" }}>
+          {/* 제목이 곧 본사 자료라 이름을 되풀이하지 않는다(소유자 요청). 표준이 둘 이상일 때만 구별하려고 이름을 쓴다 */}
+          {initialTemplates.length > 1 && <span style={{ flex: 1, minWidth: 160, fontSize: 14 }}>{t.company}{initialTemplates.filter(x => x.company === t.company).length > 1 && t.사업장명 ? ` ${t.사업장명}` : ""}</span>}
+          <button className="btn btn-secondary btn-sm" onClick={() => startEvaluation(t)}>내용 보기</button>
+          {canBringTpl && <button className="btn btn-secondary btn-sm" onClick={() => openGenModal(t.evalId)}>우리 사업장으로 가져오기</button>}
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <div className="content" style={{ maxWidth: 1300 }}>
       <style>{RISK_STYLE}</style>
@@ -5591,7 +5614,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
       {stage === "type" && (
         <div style={{ maxWidth: 1280, marginTop: 28 }}>
           {/* 한시: 한번도 평가한 적 없는 사업장용 최초평가 자동생성 (2027-01-31까지) — 규정 배너보다 위에 먼저 안내 */}
-          {genAvailable && canWriteRisk && (
+          {canBringTpl && (
             <div role="button" tabIndex={0} onClick={() => openGenModal()} onKeyDown={e => { if (e.key === "Enter") openGenModal(); }}
               style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16, background: "linear-gradient(100deg,#fff7ed,#fef2f2)", border: "2px solid #fdba74", borderRadius: 16, padding: "18px 24px", cursor: "pointer", marginBottom: 18 }}>
               <div style={{ width: 46, height: 46, borderRadius: 12, background: "#ea580c", display: "grid", placeItems: "center", flexShrink: 0 }}>
@@ -5604,21 +5627,22 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
               <span style={{ fontSize: 15, fontWeight: 800, color: "#ea580c", whiteSpace: "nowrap" }}>자료 만들기 →</span>
             </div>
           )}
+          {standardBox}
           {/* 사업장 위험성평가 규정 작성·출력 (최초~수시 3칸 폭 전체) */}
           <div onClick={() => onNav({ name: "risk-rule" })}
-            style={{ display: "flex", alignItems: "center", gap: 16, background: "linear-gradient(100deg,#eef2ff,#f5f3ff)", border: "2px solid #c7d2fe", borderRadius: 16, padding: "20px 26px", cursor: "pointer", marginBottom: 18, transition: "transform .12s, box-shadow .15s" }}
+            style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16, background: "linear-gradient(100deg,#eef2ff,#f5f3ff)", border: "2px solid #c7d2fe", borderRadius: 16, padding: "20px 26px", cursor: "pointer", marginBottom: 18, transition: "transform .12s, box-shadow .15s" }}
             onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = "0 12px 26px rgba(79,70,229,0.15)"; }}
             onMouseLeave={e => { e.currentTarget.style.transform = ""; e.currentTarget.style.boxShadow = ""; }}>
             <div style={{ width: 48, height: 48, borderRadius: 12, background: "#4f46e5", display: "grid", placeItems: "center", flexShrink: 0 }}>
               <Icon name="file" size={26} style={{ color: "#fff" }} />
             </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ flex: "1 1 200px", minWidth: 0, wordBreak: "keep-all" }}>
               <div style={{ fontSize: 19, fontWeight: 800, color: "#312e81" }}>사업장 위험성평가 규정 작성하기</div>
               <div style={{ fontSize: 13.5, color: "#4338ca", marginTop: 3 }}>노란 칸(사업장명·날짜·작성자·조직표)만 입력하면 규정 전체 21쪽이 완성됩니다. 전체를 출력해 서명하고 5년간 보관하세요.</div>
             </div>
             <span style={{ fontSize: 15, fontWeight: 800, color: "#4f46e5", whiteSpace: "nowrap" }}>규정 작성 →</span>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 18 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap: 18 }}>
             {RISK_EVAL_TYPES.map(t => {
               const typeCount = visibleEvals.filter(e => e.type === t.id && (canTpl || !e.isTemplate)).length;   // 목록에 보이는 것만 센다
               return (
@@ -5695,21 +5719,8 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
             </div>
           </div>
 
-          {/* 표준 자료: 임원·열람 전용까지 모든 계정에 늘 보인다(소유자 요청 2026-12-24). 지우는 버튼은 없다 */}
-          {selectedType.id === "initial" && (
-            <div style={{ padding: "16px 20px", border: "1px solid #fdba74", borderRadius: 12, marginBottom: 24, background: "var(--card-bg)" }}>
-              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>윌앤비전 본사 표준 위험성평가 자료</div>
-              <div style={{ fontSize: 13, color: "var(--fg-3)", marginBottom: 12 }}>{initialTemplates.length ? "어떻게 쓰는지 참고하는 본보기입니다. 누구나 볼 수 있고, 내용은 관리자만 고칩니다." + (genAvailable && canWriteRisk ? " 우리 사업장으로 가져와서 고쳐 쓰는 것은 2027년 1월 31일까지 할 수 있습니다." : "") : canTpl ? "아직 표준으로 지정한 평가가 없습니다. 아래 목록에서 본보기로 쓸 평가의 「표준 지정」을 누르면 모든 사람에게 여기에 보입니다." : "아직 등록된 표준 자료가 없습니다."}</div>
-              {initialTemplates.map(t => (
-                <div key={t.evalId} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "8px 0", borderTop: "1px solid var(--line)" }}>
-                  {/* 제목이 곧 본사 자료라 이름을 되풀이하지 않는다(소유자 요청). 표준이 둘 이상일 때만 구별하려고 이름을 쓴다 */}
-                  {initialTemplates.length > 1 && <span style={{ flex: 1, minWidth: 160, fontSize: 14 }}>{t.company}{initialTemplates.filter(x => x.company === t.company).length > 1 && t.사업장명 ? ` ${t.사업장명}` : ""}</span>}
-                  <button className="btn btn-secondary btn-sm" onClick={() => startEvaluation(t)}>내용 보기</button>
-                  {genAvailable && canWriteRisk && <button className="btn btn-secondary btn-sm" onClick={() => openGenModal(t.evalId)}>우리 사업장으로 가져오기</button>}
-                </div>
-              ))}
-            </div>
-          )}
+          {/* 표준 자료: 종류를 고르기 전 화면과 최초평가 화면에 늘 보인다 */}
+          {selectedType.id === "initial" && standardBox}
 
           {/* 평가 목록 */}
           <div style={{ marginBottom: 20 }}>

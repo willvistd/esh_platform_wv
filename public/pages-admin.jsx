@@ -111,11 +111,13 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
     const scope = window.WV_siteScope(currentUser), hide = scope === "all" ? hqs.filter(isWithwill).map(h => String(h.id)) : [];
     const live = sites.filter(s => !["inactive", "종료", "비활성"].includes(s.status) && !hide.includes(String(s.hqId)));
     const P = window.WV_PERMS; if (!P) return live;
+    // 목록만 보는 부서(채용팀·IT사업본부)는 계정에 지정된 사업장만 표에 넣는다(서버도 그것만 보냄)
+    if (window.WV_isSiteViewer(currentUser)) { const own = P.parseSiteIds(currentUser); return live.filter(s => own.includes(String(s.id))); }
     return (scope === "assigned" ? P.filterSitesByAssignment(live, currentUser, hqs) : P.filterSitesForUser(live, currentUser, hqs)) || live;
   }, [sites, currentUser, hqs]);
   const accessibleHQs = React.useMemo(
-    () => (window.WV_PERMS?.filterHQsForUser(hqs, currentUser) || hqs).filter(h => window.WV_siteScope(currentUser) !== "all" || !isWithwill(h)),
-    [hqs, currentUser]
+    () => window.WV_siteHQs(window.WV_PERMS?.filterHQsForUser(hqs, currentUser) || hqs, sites).filter(h => window.WV_siteScope(currentUser) !== "all" || !isWithwill(h)),
+    [hqs, currentUser, sites]
   );
   const isCrossHQ = window.WV_PERMS?.isCrossHQ(currentUser);
 
