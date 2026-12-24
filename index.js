@@ -7432,13 +7432,13 @@ const riskEvalVisible = (e, scope) => {
   if (!n && !e.siteId) return scope.wide && riskSameHq(e, scope);
   return false;
 };
-// 평가 한 건을 이 계정이 고치거나 지워도 되는가 (표준은 모두 읽지만 관리자급만 고친다. 화면 canTpl 과 같은 역할)
+// 평가 한 건을 이 계정이 고치거나 지워도 되는가 (표준은 모두 읽지만 시스템 관리자만 고친다. 화면 RISK_TPL_ROLES 와 같은 기준)
 const riskHqKey = (v) => nmKey(v).replace(/^윌앤비전/, '');
 // 작성자 본부가 없는 예전 평가는 고른 공정표의 본부 이름으로 본다. 표가 없는 본부(부산·대구 등)의 예전 것은 관리자급이 지운다.
 const riskSameHq = (e, scope) => e.ownerHq ? scope.hqIds.has(String(e.ownerHq)) : [...scope.hqNames].map(riskHqKey).includes(riskHqKey(e.company));
 //   등록되지 않은 사업장 이름으로 만든 평가는 어느 담당 범위에도 안 걸리므로, 같은 본부 계정이면 고치고 지울 수 있게 한다.
-const riskEvalWritable = (e, scope, adminLevel) => {
-  if (e && e.isTemplate) return !!adminLevel;
+const riskEvalWritable = (e, scope, isAdmin) => {
+  if (e && e.isTemplate) return !!isAdmin;
   if (riskEvalVisible(e, scope)) return true;
   const n = nmKey(e && e.사업장명);
   // 만든 사람이 적힌 평가는 만든 사람(위에서 통과)만 고친다. 같은 본부 허용은 만든 사람 기록이 없는 옛 평가에만
@@ -7467,9 +7467,9 @@ const riskEvalIdOfKey = (k) => {
 //   write=true(저장)일 때는 **사업장이 연결되지 않은 평가(siteId 없음)는 허용**한다.
 //     새 평가 창의 사업장명이 자유 입력이라, 등록 사업장과 글자가 조금만 달라도 siteId 가 비는데
 //     그걸 막으면 **본인이 만든 평가를 본인이 이어서 못 쓴다**(담당 사업장이 없는 현장 계정도 전부 막힘).
-async function riskKeyAllowed(owner, key, scope, write, adminLevel) {
+async function riskKeyAllowed(owner, key, scope, write, isAdmin) {
   if (owner !== 'org_shared_v1') return true;   // 내 옛 개인 저장소(남의 것은 앞에서 막힘)
-  if (!scope && adminLevel) return true;
+  if (!scope && isAdmin) return true;
   const id = riskEvalIdOfKey(key);
   if (!id) return true;                       // 목록·삭제기록 등 공통 키
   const le = await pool.query('SELECT v FROM risk_store WHERE owner=$1 AND k=$2', [owner, 'wv_risk_evalList']);
@@ -7479,7 +7479,7 @@ async function riskKeyAllowed(owner, key, scope, write, adminLevel) {
   if (!Array.isArray(list)) return true;
   const found = list.find(e => e && e.evalId === id);
   if (!found) return true;                    // 목록에 없음 = 지우는 중이거나 아직 안 만들어짐
-  if (found.isTemplate) return !!adminLevel;  // 표준 평가는 여러 사업장이 복사해 쓰므로 관리자급만 고치고 지운다
+  if (found.isTemplate) return !!isAdmin;  // 표준 평가는 여러 사업장이 복사해 쓰므로 시스템 관리자만 고치고 지운다(소유자 지시 2026-12-24)
   if (!scope || riskIsMine(found, scope)) return true;
   if (write && !found.siteId && !found.ownerUid) {
     // 등록 사업장에 **아예 없는 이름**일 때만 허용한다. 이름이 실제 사업장과 같으면
@@ -7492,7 +7492,7 @@ async function riskKeyAllowed(owner, key, scope, write, adminLevel) {
       if (hit.rowCount === 0) return !found.ownerHq || scope.hqIds.has(String(found.ownerHq));     // 등록되지 않은 이름 = 본인이 자유 입력으로 만든 평가
     } catch (e) { console.error('위험성평가 사업장명 확인 실패:', e.message); }   // 아래 범위 검사로 판정(예전에는 오류가 나면 누구나 저장됐다)
   }
-  return riskEvalWritable(found, scope, adminLevel);
+  return riskEvalWritable(found, scope, isAdmin);
 }
 // 삭제·되살림 기록 저장: 평가별로 더 나중 시각만 남긴다. 형식이 틀리면 null.
 //   화면은 서버에서 받은 기록까지 통째로 다시 올리므로, 남의 평가 기록이 섞여 있는 것은 정상이다(시각이 같아 그대로 유지됨).
@@ -7503,7 +7503,7 @@ const riskStampMap = (raw) => {
   if (!o || typeof o !== 'object') return null;
   return new Map(Object.entries(o).filter(([, v]) => typeof v === 'string' && !Number.isNaN(Date.parse(v))));
 };
-async function riskMergeStamps(owner, key, raw, scope, adminLevel, noDelete) {
+async function riskMergeStamps(owner, key, raw, scope, isAdmin, noDelete) {
   const sent = riskStampMap(raw);
   if (!sent) return null;
   const r = await pool.query('SELECT k, v FROM risk_store WHERE owner=$1 AND k = ANY($2::text[])', [owner, [key, 'wv_risk_evalList']]);
@@ -7517,7 +7517,7 @@ async function riskMergeStamps(owner, key, raw, scope, adminLevel, noDelete) {
     if (out.has(id) && Date.parse(out.get(id)) >= t) continue;
     const e = byId.get(id);
     if (noDelete && key === 'wv_risk_deletedEvals' && !riskIsMine(e, scope)) continue;   // 삭제할 수 없는 계정이 보낸 새 삭제 기록은 본인이 만든 평가만 받는다
-    if (e && !riskEvalWritable(e, scope, adminLevel)) continue;
+    if (e && !riskEvalWritable(e, scope, isAdmin)) continue;
     out.set(id, new Date(t).toISOString());
   }
   return JSON.stringify(Object.fromEntries(out));
@@ -7620,7 +7620,7 @@ app.put('/api/risk-store', async (req, res) => {
     if (!String(value == null ? '' : value).trim() && RISK_NO_DELETE_ROLES.includes(roleOf(req))) return res.status(400).json({ error: '저장할 내용이 없습니다.' });
     // 남의 팀 평가 내용을 덮어쓰지 못하게 쓰기에도 같은 범위 검사를 한다(평가 ID는 규칙이 있어 추측 가능).
     const putScope = await riskReadScope(req);
-    if (!(await riskKeyAllowed(owner, key, putScope, true, isAdminLevel(req)))) {
+    if (!(await riskKeyAllowed(owner, key, putScope, true, roleOf(req) === 'admin'))) {
       return res.status(403).json({ error: '담당하지 않는 사업장의 위험성평가는 저장할 수 없습니다.' });
     }
     // ⚠ 목록은 보낸 그대로 덮어쓰지 않고 서버에 있던 목록과 합친다.
@@ -7640,8 +7640,8 @@ app.put('/api/risk-store', async (req, res) => {
       const oldById = new Map(old.filter(e => e && e.evalId).map(e => [e.evalId, e]));
       const sentIds = new Set(sent.map(e => e && e.evalId).filter(Boolean));
       // (1) 범위 밖 평가는 보낸 내용으로 바꾸지 않고 서버 원본을 쓴다
-      //     표준 지정·해제는 관리자급만 할 수 있으므로, 그 밖의 계정이 보낸 표준 표시는 반영하지 않는다
-      const adm = isAdminLevel(req);
+      //     표준 지정·해제는 시스템 관리자만 할 수 있으므로, 그 밖의 계정이 보낸 표준 표시는 반영하지 않는다
+      const adm = roleOf(req) === 'admin';
       const myHqId = String(((await pool.query('SELECT "hqId" FROM users WHERE id=$1', [req.session && req.session.uid])).rows[0] || {}).hqId || '');
       const mine = sent.map(e => {
         const o = e && oldById.get(e.evalId);
@@ -7671,7 +7671,7 @@ app.put('/api/risk-store', async (req, res) => {
     }
     // 삭제·되살림 기록도 덮어쓰지 않고 합친다. 내가 고칠 수 없는 평가의 새 기록은 받지 않는다.
     if (RISK_TOMB_KEYS.includes(key)) {
-      value = await riskMergeStamps(owner, key, value, putScope, isAdminLevel(req), RISK_NO_DELETE_ROLES.includes(roleOf(req)));
+      value = await riskMergeStamps(owner, key, value, putScope, roleOf(req) === 'admin', RISK_NO_DELETE_ROLES.includes(roleOf(req)));
       if (value == null) return res.status(400).json({ error: '삭제 기록 형식이 올바르지 않습니다.' });
     }
     await pool.query(
@@ -7700,7 +7700,7 @@ app.delete('/api/risk-store', async (req, res) => {
     }
     // 자기 범위 밖 평가의 자료는 지울 수 없다(목록·삭제기록 같은 공통 키, 지우는 중인 평가는 허용).
     const scope = await riskReadScope(req);
-    if (!(await riskKeyAllowed(owner, key, scope, false, isAdminLevel(req)))) {
+    if (!(await riskKeyAllowed(owner, key, scope, false, roleOf(req) === 'admin'))) {
       return res.status(403).json({ error: '담당하지 않는 사업장의 위험성평가는 지울 수 없습니다.' });
     }
     await pool.query('DELETE FROM risk_store WHERE owner = $1 AND k = $2', [owner, key]);
