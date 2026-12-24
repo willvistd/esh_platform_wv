@@ -145,7 +145,11 @@ const RISK_EVAL_LIST_KEY = "wv_risk_evalList";
 
 // 평가 컨텍스트 헬퍼
 const getEvalContext = () => riskLoad(RISK_EVAL_CTX_KEY);
-const setEvalContext = (ctx) => riskSave(RISK_EVAL_CTX_KEY, ctx);
+const setEvalContext = (ctx) => {
+  // '지금 어느 평가를 보는 중'이라는 표시일 뿐이라, 보기 전용 계정은 이 PC에만 적는다(서버로 보내지 않음)
+  if (riskIsReadOnly()) { try { localStorage.setItem(RISK_EVAL_CTX_KEY, JSON.stringify(ctx)); } catch (e) {} return; }
+  riskSave(RISK_EVAL_CTX_KEY, ctx);
+};
 const clearEvalContext = () => { riskRemove(RISK_EVAL_CTX_KEY); };
 const getEvalList = () => riskLoad(RISK_EVAL_LIST_KEY) || [];
 const saveEvalList = (list) => riskSave(RISK_EVAL_LIST_KEY, list);
@@ -5264,7 +5268,13 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   const initialType = initialCtx ? RISK_EVAL_TYPES.find(t => t.id === initialCtx.type) : null;
   const [stage, setStage] = React.useState((initialCtx && fromRiskFlow) ? "list" : "type");
   const [selectedType, setSelectedType] = React.useState(initialType);
-  const [selectedCompany, setSelectedCompany] = React.useState(initialCtx?.company || "");
+  const [selectedCompany, setSelectedCompany] = React.useState(() => {
+    // 처음에는 '전체 보기'(본부가 하나뿐인 계정은 아래에서 그 본부로 자동 선택).
+    //   예전에는 이 PC에서 마지막으로 연 평가의 본부가 기본값이 되어, 여러 본부를 보는 사람에게 한 본부만 나왔다.
+    //   작성하다가 목록으로 돌아온 경우에만 작성하던 본부를 그대로 보여준다(보기 전용은 늘 전체).
+    const viewOnly = ["viewer", "exec"].includes(currentUser?.role);
+    return fromRiskFlow && !viewOnly ? (initialCtx?.company || "") : "";
+  });
   const [showNewModal, setShowNewModal] = React.useState(false);
   const [newYear, setNewYear] = React.useState(new Date().getFullYear());
   const [newDate, setNewDate] = React.useState(new Date().toISOString().slice(0, 10));
@@ -5469,7 +5479,10 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
   };
 
   // 기존 평가 삭제
+  //   지원부서 팀원과 교육 담당은 지울 수 없음(서버 RISK_NO_DELETE_ROLES 와 같은 기준)
+  const canDelete = canWriteRisk && !["staff", "edu"].includes(currentUser?.role);
   const handleDelete = (evalId, label) => {
+    if (!canDelete) return;
     const target = evalList.find(e => e.evalId === evalId);
     if (target && target.isTemplate) {
       try { window.alert("표준으로 지정된 평가는 삭제할 수 없습니다.\n먼저 '표준 해제'를 한 뒤 삭제하세요."); } catch (e) {}
@@ -5513,7 +5526,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
           <h1 className="content-title">위험성평가</h1>
           <div className="content-sub">
             {stage === "type" && "평가 종류를 선택하세요."}
-            {stage === "list" && `${selectedType?.label}: 본부를 선택하고 평가를 작성하거나 기존 평가를 이어서 작성하세요.`}
+            {stage === "list" && `${selectedType?.label}: ${canWriteRisk ? "본부를 선택하고 평가를 작성하거나 기존 평가를 이어서 작성하세요." : "본부를 선택해 평가를 볼 수 있습니다."}`}
           </div>
         </div>
       </div>
@@ -5646,7 +5659,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
               <h2 style={{ fontSize: 18, fontWeight: 700 }}>
                 {selectedType.label} 기록 ({filteredList.length}건)
               </h2>
-              {selectedCompany && (
+              {selectedCompany && canWriteRisk && (
                 <button onClick={() => setShowNewModal(true)}
                   style={{ padding: "9px 18px", background: selectedType.color, color: "#fff", border: "none", borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}>
                   <Icon name="plus" size={14} /> 새 {selectedType.label} 작성
@@ -5654,7 +5667,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
               )}
             </div>
 
-            {!selectedCompany && (
+            {!selectedCompany && canWriteRisk && (
               <div style={{ padding: "20px 24px", background: "#fffbeb", border: "1px solid #fbbf24", borderRadius: 10, color: "#92400e", fontSize: 13 }}>
                 ℹ️ 새 평가를 작성하려면 위에서 본부를 먼저 선택해주세요.
               </div>
@@ -5662,7 +5675,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
 
             {filteredList.length === 0 ? (
               <div style={{ padding: "40px 24px", background: "var(--bg-sunk)", borderRadius: 12, textAlign: "center", color: "var(--fg-3)", fontSize: 13 }}>
-                {selectedCompany ? "아직 작성된 평가가 없습니다. [+ 새 평가 작성] 버튼을 눌러 시작하세요." : "본부를 선택하면 해당 본부의 평가 기록이 표시됩니다."}
+                {selectedCompany && canWriteRisk ? "아직 작성된 평가가 없습니다. [+ 새 평가 작성] 버튼을 눌러 시작하세요." : "아직 작성된 평가가 없습니다."}
               </div>
             ) : (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 14 }}>
@@ -5703,7 +5716,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
                       <div style={{ display: "flex", gap: 6 }}>
                         <button onClick={() => startEvaluation(e)}
                           style={{ flex: 1, padding: "8px 12px", background: selectedType.color, color: "#fff", border: "none", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
-                          {prog.allDone ? "조회/수정" : "이어서 작성"} →
+                          {!canWriteRisk ? "보기" : prog.allDone ? "조회/수정" : "이어서 작성"} →
                         </button>
                         {canTpl && selectedType.id === "initial" && (
                           <button onClick={() => toggleTemplate(e)} title={e.isTemplate ? "표준 해제" : "표준으로 지정"}
@@ -5717,7 +5730,7 @@ const RiskAssessmentView = ({ onNav, currentUser, fromRiskFlow }) => {
                             최초 표준으로 복사
                           </button>
                         )}
-                        {!e.isTemplate && (
+                        {canDelete && !e.isTemplate && (
                           <button onClick={() => handleDelete(e.evalId, label)}
                             title="삭제"
                             style={{ padding: "8px 10px", background: "#fff", color: "#dc2626", border: "1px solid #fca5a5", borderRadius: 6, fontSize: 12, cursor: "pointer" }}>

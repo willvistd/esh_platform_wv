@@ -66,6 +66,14 @@ const matchPw = (input, stored) => {
   if (trimmed !== raw && verifyPwOne(trimmed, stored)) return trimmed;
   return null;
 };
+// 계정을 만들 때 비밀번호 앞뒤에 빈칸이 섞여 저장된 계정 (2026-12-24)
+//   화면은 로그인할 때 빈칸을 지우고 보내므로, 위 matchPw 만으로는 이 계정이 영영 못 들어온다. 한 번도 로그인하지 않은 계정만 빈칸을 붙여 본다.
+const matchPwFirst = (input, row) => {
+  const m = matchPw(input, row.password);
+  if (m !== null || row.lastLoginAt || !isHashed(row.password)) return m;
+  const t = String(input == null ? '' : input).trim();
+  return t && [t + ' ', ' ' + t].some(x => verifyPwOne(x, row.password)) ? t : null;
+};
 const verifyPw = (input, stored) => matchPw(input, stored) !== null;
 
 // ── WebSocket 폴리필 (supabase-js Node 호환) ──
@@ -3160,7 +3168,7 @@ app.post('/api/users/bulk', async (req, res) => {
   if (deny(roleOf(req) === 'admin', res, '계정 일괄 등록은 시스템 관리자만 가능합니다.')) return;
   try {
     const b = req.body || {};
-    const password = String(b.password || '');
+    const password = String(b.password || '').trim();   // 앞뒤 빈칸이 섞여 저장되면 아무도 로그인할 수 없다
     if (password.length < 6) return res.status(400).json({ error: '초기 비밀번호는 6자 이상이어야 합니다.' });
     const list = Array.isArray(b.users) ? b.users : [];
     if (!list.length) return res.status(400).json({ error: '등록할 사용자가 없습니다.' });
@@ -3198,7 +3206,8 @@ app.post('/api/users', async (req, res) => {
   try {
     const { name, email, password, role, hqId, siteIds, phone, position } = req.body;
     const { dept, team } = splitDeptTeam(req.body.dept, req.body.team);
-    if (!(await guardUserWrite(req, res, null, role || 'staff', siteIds, hqId))) return;
+    if (!role) return res.status(400).json({ error: '권한을 선택해주세요.' });
+    if (!(await guardUserWrite(req, res, null, role, siteIds, hqId))) return;
     // 입력 검증
     if (!name || !String(name).trim()) return res.status(400).json({ error: '이름을 입력해주세요.' });
     if (!email || !String(email).trim()) return res.status(400).json({ error: '아이디를 입력해주세요.' });
@@ -3213,7 +3222,7 @@ app.post('/api/users', async (req, res) => {
     const result = await pool.query(
       `INSERT INTO users (name, email, password, dept, role, status, "hqId", "siteIds", phone, position, "joinedAt", "pwChangedAt", "mustChangePw", team)
        VALUES ($1,$2,$3,$4,$5,'active',$6,$7,$8,$9,$10,$11,true,$12) RETURNING *`,
-      [name, email, hashPw(password), dept, role, hqId||null, siteIds||'', '', position||'', nowIso, nowIso,
+      [name, String(email).trim(), hashPw(String(password).trim()), dept, role, hqId||null, siteIds||'', '', position||'', nowIso, nowIso,
        team]
     );
     const { password: _pw, sessionToken: _t, ...safeUser } = result.rows[0];
@@ -3262,7 +3271,7 @@ app.put('/api/users/:id', async (req, res) => {
                           "extraHqIds"=CASE WHEN $16::bool THEN $11 ELSE "extraHqIds" END, "pwChangedAt"=$12,
                           "mustChangePw"=$13, team=$14
          WHERE id=$15 RETURNING *`,
-        [name||'', email||'', hashPw(password), dept||'', role||'staff', status||'active',
+        [name||'', email||'', hashPw(String(password).trim()), dept||'', role||'staff', status||'active',
          '', position||'', hqId||null, siteIds||'', extraHqIds, new Date().toISOString(), mustChange, team, req.params.id,
          extraHqIdsSent]
       );
@@ -3331,6 +3340,28 @@ async function saveInitialPwHash(hash) {
   const u = await pool.query('UPDATE app_settings SET value=$2 WHERE key=$1', [INITIAL_PW_KEY, v]);
   if (u.rowCount === 0) await pool.query('INSERT INTO app_settings (key, value) VALUES ($1, $2)', [INITIAL_PW_KEY, v]);
 }
+// ── 한 번도 로그인하지 않은 계정의 비밀번호를 초기 비밀번호로 한꺼번에 맞추기 (소유자 요청 2026-12-24) ──
+//   일괄 등록 때 입력한 값과 직원에게 알려 준 값이 다르면 아무도 못 들어온다. 이미 로그인한 사람, 스스로 가입한 사람, 관리자급(전사 자료를 봄) 계정은 건드리지 않는다.
+app.post('/api/users/reset-initial-unused', async (req, res) => {
+  if (deny(roleOf(req) === 'admin', res, '초기 비밀번호 맞추기는 시스템 관리자만 할 수 있습니다.')) return;
+  try {
+    const b = req.body || {}, pw = typeof b.password === 'string' ? b.password.trim() : '';
+    if (pw.length < 6) return res.status(400).json({ error: '초기 비밀번호는 6자 이상이어야 합니다.' });
+    const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter(x => /^\d{1,9}$/.test(x)).map(Number);
+    if (!ids.length) return res.status(400).json({ error: '맞출 계정을 골라 주세요.' });
+    const hash = hashPw(pw);
+    const r = await pool.query(`UPDATE users u SET password=$1, "pwChangedAt"=$2, "mustChangePw"=true
+      WHERE u.id = ANY($3::int[]) AND u.role NOT IN ('admin','safety','ceo','hs_chief') AND COALESCE(u.status,'active')='active' AND u.id <> $4
+        AND COALESCE(u."lastLoginAt",'')='' AND (u."mustChangePw" IS TRUE OR COALESCE(u."requestedAt",'')='')
+        AND NOT EXISTS (SELECT 1 FROM login_log l WHERE l."userId"::text = u.id::text) RETURNING u.id`,
+      [hash, new Date().toISOString(), ids, Number(req.session.uid)]);
+    if (r.rowCount) { try { await saveInitialPwHash(hash); } catch (e) { console.warn('초기 비밀번호 보관 실패:', e.message); } }
+    res.json({ success: true, ids: r.rows.map(x => x.id), skipped: new Set(ids).size - r.rowCount });
+  } catch (e) {
+    console.error('POST /api/users/reset-initial-unused 오류:', e);
+    res.status(500).json({ error: isDbBusy(e) || e.code === 'DB_BUSY' ? DB_BUSY_MSG : '서버 오류로 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.' });
+  }
+});
 app.post('/api/users/:id/reset-initial', async (req, res) => {
   if (deny(roleOf(req) === 'admin', res, '최초 로그인 상태로 되돌리기는 시스템 관리자만 할 수 있습니다.')) return;
   try {
@@ -3372,7 +3403,7 @@ app.post('/api/me/change-password', async (req, res) => {
   try {
     const uid = req.session && req.session.uid;
     if (!uid) return res.status(401).json({ error: '로그인이 필요합니다.' });
-    const newPw = String(req.body.newPassword || '');
+    const newPw = String(req.body.newPassword || '').trim();   // 로그인 화면이 빈칸을 지우고 보내므로 저장할 때도 지운다
     if (!checkPwPolicy(newPw)) return res.status(400).json({ error: PW_RULE_MSG });
     const r = await pool.query('SELECT password FROM users WHERE id=$1', [uid]);
     const u = r.rows[0];
@@ -3461,7 +3492,7 @@ app.post('/api/register', async (req, res) => {
       `INSERT INTO users (name, email, password, dept, role, status, phone, "hqId", "siteIds", position, "joinedAt", "requestedAt", "pwChangedAt")
        VALUES ($1,$2,$3,$4,$5,'pending',$6,$7,$8,$9,$10,$11,$12) RETURNING id, name, email, dept, status`,
       [
-        name, email, hashPw(password), dept||'', 'staff',
+        name, email, hashPw(String(password).trim()), dept||'', 'staff',
         '', hqId||null, '', position||'',
         nowIso, nowIso, nowIso
       ]
@@ -3510,6 +3541,45 @@ app.post('/api/users/:id/reject', async (req, res) => {
 //   ※ 아이디/비밀번호/권한/상태는 관리자만 변경 가능
 // 담당 사업장만 바꾸는 전용 API — 팀장님이 우리 팀 계정의 담당 사업장을 지정할 때 사용.
 //   역할·비밀번호·상태는 절대 바뀌지 않고, 같은 본부 계정만 바꿀 수 있음.
+// ── 「우리 팀 담당 사업장 지정」에 나오는 사람 (소유자 지시 2026-12-24: 우리 팀 사람만, 현장대리인 제외) ──
+//   팀장 = 같은 본부의 같은 팀(물류 ↔ KBCI 는 함께). 팀 이름이 없으면 본인만.
+//   팀을 나누지 않는 계열사(동부캐리어·윌비모터스·위드윌)는 회사 사람 전체.
+//   팀 공용 = 팀 칸이 있으면 그 팀, 없으면 본부 사람 / 관리자급 = 전체(화면에서 팀을 골라 본다)
+const TEAM_PERSON_ROLES = ['biz_manager', 'staff', 'manager'];
+async function teamTargets(req) {
+  const role = roleOf(req), { hqs, sameHq } = await hqLinks();
+  const me = (await pool.query('SELECT id, dept, team, "hqId", "extraHqIds" FROM users WHERE id=$1', [req.session && req.session.uid])).rows[0] || {};
+  let users = (await pool.query(`SELECT id, name, dept, team, position, role, "hqId", "siteIds" FROM users
+    WHERE role = ANY($1::text[]) AND COALESCE(status,'active') NOT IN ('pending','inactive','deleted') ORDER BY name, id`, [TEAM_PERSON_ROLES])).rows;
+  const mine = teamOfUser(me), hqName = (id) => (hqs.find(h => String(h.id) === String(id)) || {}).name || '';
+  const inMyTeam = (u) => me.hqId != null && u.hqId != null && sameHq(u.hqId, me.hqId) && sameTeam(teamOfUser(u), mine);
+  const whole = !mine && me.hqId != null && (role === 'team' || (role === 'manager' && /동부캐리어|윌비모터스|위드윌/.test(noSpace(hqName(me.hqId)))));
+  if (!isAdminLevel(req)) {
+    const hqIds = [me.hqId, ...csvIds(me.extraHqIds)].filter(x => x != null);
+    if (whole) users = users.filter(u => u.hqId != null && hqIds.some(h => sameHq(h, u.hqId)));
+    else users = users.filter(u => String(u.id) === String(me.id) || (!!mine && inMyTeam(u)));
+  }
+  // 이름이 조금 다른 같은 팀(운영3팀 = 3팀)은 한 묶음으로
+  const teams = [];
+  users = users.map(u => {
+    const t = teamOfUser(u);
+    let g = teams.find(x => (u.hqId == null ? x.hqId == null : x.hqId != null && sameHq(x.hqId, u.hqId)) && (t ? sameTeam(x.t, t) : !x.t && (u.hqId != null || x.name === (u.dept || '소속 없음'))));
+    if (!g) {
+      const hq = hqName(u.hqId);
+      teams.push(g = { key: 't' + teams.length, t, hqId: u.hqId, hq: hq || '본부 없음', name: t ? teamLabel(hq, t) : hq ? teamLabel(hq, '') + (/동부캐리어|윌비모터스|위드윌/.test(noSpace(hq)) ? '' : ' (팀 없음)') : (u.dept || '소속 없음') });
+    }
+    return { ...u, teamKey: g.key };
+  });
+  const own = mine ? teams.find(g => g.t && g.hqId != null && me.hqId != null && sameHq(g.hqId, me.hqId) && sameTeam(g.t, mine)) : null;
+  return { users, teams: teams.map(({ t, ...g }) => g), myTeam: own ? own.key : '', noTeam: role === 'manager' && !whole && !(mine && me.hqId != null),
+    pick: isAdminLevel(req) || (whole && teams.length > 1) };
+}
+app.get('/api/team-members', async (req, res) => {
+  if (deny(isAdminLevel(req) || ['manager', 'team'].includes(roleOf(req)), res, '담당 사업장을 지정할 권한이 없습니다.')) return;
+  try { res.json(await teamTargets(req)); }
+  catch (e) { console.error('GET /api/team-members 오류:', e); res.status(500).json({ error: '팀원 목록을 불러오지 못했습니다.' }); }
+});
+
 app.put('/api/users/:id/sites', async (req, res) => {
   try {
     const me = roleOf(req);
@@ -3521,18 +3591,15 @@ app.put('/api/users/:id/sites', async (req, res) => {
     }
     const t = (await pool.query('SELECT id, role, "hqId", "siteIds" FROM users WHERE id=$1', [req.params.id])).rows[0];
     if (!t) return res.status(404).json({ error: '계정을 찾을 수 없습니다.' });
-    // 바꿀 수 있는 대상 역할 — 관리자·대표자·임원 계정은 건드릴 수 없음
+    // 바꿀 수 있는 대상 역할: 관리자·대표자·임원 계정은 건드릴 수 없음
     const TARGET_OK = ['biz_manager', 'staff', 'team', 'manager', 'site_manager', 'site_staff'];
     if (!TARGET_OK.includes(String(t.role || ''))) {
       return res.status(403).json({ error: '이 계정의 담당 사업장은 바꿀 수 없습니다.' });
     }
     if (!isAdminLevel(req)) {
-      // 팀장·팀 공용은 '같은 본부' 계정만
-      const meRow = (await pool.query('SELECT "hqId", "extraHqIds" FROM users WHERE id=$1', [uid])).rows[0] || {};
-      const mine = [String(meRow.hqId || ''), ...String(meRow.extraHqIds || '').split(',').map(s => s.trim())]
-        .filter(s => /^\d+$/.test(s));
-      if (!mine.length || !mine.includes(String(t.hqId || ''))) {
-        return res.status(403).json({ error: '같은 본부 계정만 지정할 수 있습니다.' });
+      // 팀장·팀 공용은 화면 목록에 나오는 사람(우리 팀, 현장대리인 제외)만
+      if (!(await teamTargets(req)).users.some(u => String(u.id) === String(t.id))) {
+        return res.status(403).json({ error: '우리 팀 사람만 지정할 수 있습니다. 현장대리인 계정의 현장은 시스템 관리자가 계정 목록 관리에서 지정합니다.' });
       }
     }
     // 사업장 id는 숫자만 받고, 실제로 있는 사업장인지 확인
@@ -3732,7 +3799,7 @@ app.post('/api/login', async (req, res) => {
     const r = await pool.query('SELECT * FROM users WHERE LOWER(TRIM(email)) = $1 ORDER BY id', [email]);
     //   비밀번호가 맞는 행 중에서 **쓸 수 있는 계정(active)을 먼저** 고른다.
     //   같은 아이디로 계정이 둘이고 옛 것이 비활성이면, 오래된 것부터 고르면 매번 '비활성화된 계정입니다'로 막힌다.
-    const hits = r.rows.map(row => ({ row, matched: matchPw(pw, row.password) })).filter(x => x.matched !== null);
+    const hits = r.rows.map(row => ({ row, matched: matchPwFirst(pw, row) })).filter(x => x.matched !== null);
     const hit = hits.find(x => x.row.status === 'active') || hits[0];
     const u = hit && hit.row;
     if (!u) {
@@ -3778,8 +3845,8 @@ app.post('/api/login', async (req, res) => {
         console.error('사업장 만료 확인 실패:', e);
       }
     }
-    // 평문이었으면 이번 로그인 기회에 해시로 승격 (지연 마이그레이션)
-    if (!isHashed(u.password)) {
+    // 평문이거나 빈칸이 섞여 저장된 비밀번호는 이번 로그인 기회에 바르게 다시 저장 (지연 마이그레이션)
+    if (!isHashed(u.password) || !verifyPwOne(hit.matched, u.password)) {
       try { await pool.query('UPDATE users SET password=$1 WHERE id=$2', [hashPw(hit.matched), u.id]); } catch (e) {}
     }
     // ── 새 기기 이메일 OTP ── (기능 켜져 있고, 신뢰 기기가 아니면 코드 입력 요구)
@@ -4281,11 +4348,14 @@ app.get('/api/compliance-auto', async (req, res) => {
 });
 
 // 사업장마다 어느 팀 것인지: 담당자의 팀. 담당자로 못 찾으면 그 사업장이 지정된 계정의 팀 (현황판과 사업장 고르는 칸이 함께 쓴다)
-async function siteTeams(sites) {
-  const names = (v) => String(v || '').split(/[,·\/]/).map(noSpace).filter(Boolean);
+async function hqLinks() {   // 물류 ↔ KBCI 는 한 조직
   const hqs = (await pool.query('SELECT id, name FROM hq')).rows;
   const linked = new Set(hqs.filter(h => /물류|KBCI/i.test(noSpace(h.name))).map(h => String(h.id)));
-  const sameHq = (a, b) => String(a) === String(b) || (linked.has(String(a)) && linked.has(String(b)));
+  return { hqs, sameHq: (a, b) => String(a) === String(b) || (linked.has(String(a)) && linked.has(String(b))) };
+}
+async function siteTeams(sites) {
+  const names = (v) => String(v || '').split(/[,·\/]/).map(noSpace).filter(Boolean);
+  const { hqs, sameHq } = await hqLinks();
   const users = (await pool.query(`SELECT name, dept, team, "hqId", "siteIds" FROM users
     WHERE role NOT IN ('site_manager','site_staff') AND COALESCE(status,'active') <> 'pending' AND "hqId" IS NOT NULL`)).rows
     .map(u => ({ ...u, t: teamOfUser(u) })).filter(u => u.t);
@@ -7095,6 +7165,9 @@ const guardRiskStore = (req, res, write) => {
 //   관리자급(admin·safety·ceo·hs_chief)은 전체.
 //   대표자(ceo)는 여기 넣지 않는다. 윌앤비전 대표이사만 전사이고 나머지는 자기 본부이므로,
 //   visibleSitesFor 의 본부 단위 거르기(이화택 → 전체)를 그대로 따른다.
+// 위험성평가를 지울 수 없는 역할 (소유자 지시 2026-12-24): 지원부서 팀원·교육 담당은 전 사업장을 보므로 실수로 다른 본부 것을 지울 수 있다.
+//   보기·작성·수정은 그대로. 화면(pages-risk canDelete)과 같은 기준
+const RISK_NO_DELETE_ROLES = ['staff', 'edu'];
 const RISK_SCOPE_ALL_ROLES = ['admin', 'safety', 'hs_chief'];
 //   화면(pages-risk.jsx normSite)과 같은 기준: 공백 제거 + 소문자
 const nmKey = (v) => String(typeof v === 'string' || typeof v === 'number' ? v : '').replace(/\s/g, '').toLowerCase();
@@ -7206,7 +7279,7 @@ const riskStampMap = (raw) => {
   if (!o || typeof o !== 'object') return null;
   return new Map(Object.entries(o).filter(([, v]) => typeof v === 'string' && !Number.isNaN(Date.parse(v))));
 };
-async function riskMergeStamps(owner, key, raw, scope, adminLevel) {
+async function riskMergeStamps(owner, key, raw, scope, adminLevel, noDelete) {
   const sent = riskStampMap(raw);
   if (!sent) return null;
   const r = await pool.query('SELECT k, v FROM risk_store WHERE owner=$1 AND k = ANY($2::text[])', [owner, [key, 'wv_risk_evalList']]);
@@ -7219,6 +7292,7 @@ async function riskMergeStamps(owner, key, raw, scope, adminLevel) {
     const t = Math.min(Date.parse(v), now);   // 미래 시각을 적어 두고 나중 작업을 무효로 만드는 것을 막음
     if (out.has(id) && Date.parse(out.get(id)) >= t) continue;
     const e = byId.get(id);
+    if (noDelete && key === 'wv_risk_deletedEvals') continue;   // 삭제할 수 없는 계정이 보낸 새 삭제 기록은 받지 않는다
     if (e && !riskEvalWritable(e, scope, adminLevel)) continue;
     out.set(id, new Date(t).toISOString());
   }
@@ -7289,6 +7363,7 @@ app.put('/api/risk-store', async (req, res) => {
     const owner = String(b.owner || ''), key = String(b.key || '');
     if (!owner || !key) return res.status(400).json({ error: 'owner/key 필요' });
     let value = b.value == null ? null : String(b.value);
+    if (!String(value == null ? '' : value).trim() && RISK_NO_DELETE_ROLES.includes(roleOf(req))) return res.status(400).json({ error: '저장할 내용이 없습니다.' });
     // 남의 팀 평가 내용을 덮어쓰지 못하게 쓰기에도 같은 범위 검사를 한다(평가 ID는 규칙이 있어 추측 가능).
     const putScope = await riskReadScope(req);
     if (!(await riskKeyAllowed(owner, key, putScope, true, isAdminLevel(req)))) {
@@ -7332,7 +7407,7 @@ app.put('/api/risk-store', async (req, res) => {
     }
     // 삭제·되살림 기록도 덮어쓰지 않고 합친다. 내가 고칠 수 없는 평가의 새 기록은 받지 않는다.
     if (RISK_TOMB_KEYS.includes(key)) {
-      value = await riskMergeStamps(owner, key, value, putScope, isAdminLevel(req));
+      value = await riskMergeStamps(owner, key, value, putScope, isAdminLevel(req), RISK_NO_DELETE_ROLES.includes(roleOf(req)));
       if (value == null) return res.status(400).json({ error: '삭제 기록 형식이 올바르지 않습니다.' });
     }
     await pool.query(
@@ -7354,6 +7429,11 @@ app.delete('/api/risk-store', async (req, res) => {
     const owner = String(b.owner || req.query.owner || ''), key = String(b.key || req.query.key || '');
     if (!owner || !key) return res.status(400).json({ error: 'owner/key 필요' });
     if (owner === 'org_shared_v1' && ['wv_risk_evalList', ...RISK_TOMB_KEYS].includes(key)) return res.status(400).json({ error: '평가 목록과 삭제 기록은 통째로 지울 수 없습니다.' });
+    if (owner === 'org_shared_v1' && RISK_NO_DELETE_ROLES.includes(roleOf(req))) {   // 옛 개인 저장소 정리는 그대로 둔다
+      // 다른 사람이 이미 지운 평가의 남은 조각을 화면이 자동으로 치우는 것만 받는다
+      const id = riskEvalIdOfKey(key);
+      if (id && !(await riskDeletedIds(owner)).has(id)) return res.status(403).json({ error: '지원부서 팀원과 교육 담당 계정은 위험성평가를 지울 수 없습니다. 그 사업장 담당자나 관리자에게 요청해 주세요.' });
+    }
     // 자기 범위 밖 평가의 자료는 지울 수 없다(목록·삭제기록 같은 공통 키, 지우는 중인 평가는 허용).
     const scope = await riskReadScope(req);
     if (!(await riskKeyAllowed(owner, key, scope, false, isAdminLevel(req)))) {

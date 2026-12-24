@@ -13,8 +13,6 @@ const LoginScreen = ({ onLogin }) => {
   const [loading, setLoading] = React.useState(false);
   const [attempts, setAttempts] = React.useState({}); // {email: count}
   const [locked, setLocked] = React.useState({});      // {email: true}
-  const [forgotOpen, setForgotOpen] = React.useState(false);
-  const [policyOpen, setPolicyOpen] = React.useState(false);
   const [demo, setDemo] = React.useState(false);
   const [otp, setOtp] = React.useState(null);       // { pendingId, emailMasked }
   const [otpCode, setOtpCode] = React.useState("");
@@ -218,7 +216,6 @@ const LoginScreen = ({ onLogin }) => {
               <label className="login-check">
                 <input type="checkbox" /> <span>로그인 상태 유지</span>
               </label>
-              <button type="button" className="login-link" onClick={() => setForgotOpen(true)}>비밀번호 찾기</button>
             </div>
 
             {warn && !error && (
@@ -246,8 +243,6 @@ const LoginScreen = ({ onLogin }) => {
         </div>
       </main>
 
-      {forgotOpen && <ForgotPasswordModal onClose={() => setForgotOpen(false)} onPolicy={() => { setForgotOpen(false); setPolicyOpen(true); }} />}
-      {policyOpen && <PasswordPolicyModal onClose={() => setPolicyOpen(false)} />}
 
       <style>{`
         .login-page {
@@ -495,120 +490,6 @@ const LoginScreen = ({ onLogin }) => {
     </div>
   );
 };
-
-// ─── 비밀번호 찾기 안내 모달
-//   ⚠ 예전에는 이메일 칸에 주소를 적고 버튼을 누르면 **아무것도 보내지 않고** "발송했습니다"라고만 알렸다.
-//     메일을 기다리는 사람은 영영 못 받는다. 메일 재설정 기능을 만들기 전까지는 사실대로 안내한다.
-const ForgotPasswordModal = ({ onClose, onPolicy }) => {
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 460 }}>
-        <div className="modal-hd">
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>비밀번호를 잊으셨나요?</h2>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={14} /></button>
-        </div>
-        <div className="modal-bd">
-          <p style={{ marginTop: 0, lineHeight: 1.6, fontSize: 14 }}>
-            지금은 <b>시스템 관리자가 직접 새 비밀번호를 설정</b>해 드립니다.
-            메일로 재설정 링크를 받는 기능은 아직 준비 중입니다.
-          </p>
-          <div style={{ background: "var(--bg-sunk)", borderRadius: 8, padding: "12px 14px", lineHeight: 1.7, fontSize: 13.5 }}>
-            <div style={{ fontWeight: 600, marginBottom: 4 }}>이렇게 해 주세요</div>
-            <div>1. 시스템 관리자에게 본인 이름과 아이디를 알려 주세요.</div>
-            <div>2. 관리자가 계정 목록에서 새 비밀번호를 정해 알려 드립니다.</div>
-            <div>3. 받은 비밀번호로 로그인한 뒤 바로 바꿔 주세요.</div>
-          </div>
-          <p className="meta" style={{ marginTop: 12, lineHeight: 1.55 }}>
-            로그인 5회 실패로 막힌 경우에는 화면을 새로 고치면 다시 시도할 수 있습니다.
-          </p>
-          <button className="login-link" style={{ marginTop: 10, fontSize: 12.5 }} onClick={onPolicy}>비밀번호 정책 보기 →</button>
-        </div>
-        <div className="modal-ft">
-          <button className="btn btn-primary" onClick={onClose}>확인</button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-
-// ─── 비밀번호 정책 모달
-const PasswordPolicyModal = ({ onClose }) => (
-  <div className="modal-overlay" onClick={onClose}>
-    <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 560 }}>
-      <div className="modal-hd">
-        <div>
-          <div className="meta">계정 보안 정책</div>
-          <h2 style={{ margin: "4px 0 0", fontSize: 20, fontWeight: 600 }}>비밀번호 및 계정 정책</h2>
-        </div>
-        <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={14} /></button>
-      </div>
-      <div className="modal-bd">
-        <div className="policy-section">
-          <div className="policy-section-hd"><Icon name="lock" size={14} /> 비밀번호 요구사항</div>
-          <ul className="policy-list">
-            <li><b>최소 8자 이상</b></li>
-            <li><b>영문 대문자</b> 1자 이상</li>
-            <li><b>영문 소문자</b> 1자 이상</li>
-            <li><b>숫자</b> 1자 이상</li>
-            <li><b>특수문자</b> (! @ # $ % ^ & *) 1자 이상</li>
-            <li>최근 사용한 4개 비밀번호와 중복 불가</li>
-          </ul>
-        </div>
-        <div className="policy-section">
-          <div className="policy-section-hd"><Icon name="refresh" size={14} /> 변경 주기</div>
-          <ul className="policy-list">
-            <li><b>90일마다</b> 비밀번호 변경 안내</li>
-            <li>변경 기한 7일 전부터 로그인 시 알림 표시</li>
-            <li>120일 경과 시 강제 변경 화면 노출</li>
-          </ul>
-        </div>
-        <div className="policy-section">
-          <div className="policy-section-hd"><Icon name="shield" size={14} /> 계정 잠금 / 휴면</div>
-          <ul className="policy-list">
-            <li>로그인 <b>5회 연속 실패</b> 시 계정 잠금 (시스템 관리자에게 문의)</li>
-            <li><b>90일 이상 미접속</b> 시 휴면 계정 전환 (관리자에게 해제 요청)</li>
-            <li><b>180일 이상 미접속</b> 시 자동 비활성화</li>
-          </ul>
-        </div>
-        <div className="policy-section">
-          <div className="policy-section-hd"><Icon name="external-link" size={14} /> 외부 사용자 추가 정책</div>
-          <ul className="policy-list">
-            <li>계정 <b>유효기간 1년</b> (만료 7일 전 이메일 안내 발송)</li>
-            <li>사내 담당자가 [연장] 처리해야 계속 사용 가능</li>
-            <li>승인된 카테고리/자료에만 접근 가능</li>
-            <li>모든 다운로드/업로드는 감사 로그에 기록됨</li>
-          </ul>
-        </div>
-      </div>
-      <div className="modal-ft">
-        <button className="btn btn-primary" onClick={onClose}>확인</button>
-      </div>
-
-      <style>{`
-        .policy-section + .policy-section { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line-2); }
-        .policy-section-hd {
-          display: inline-flex; align-items: center; gap: 8px;
-          font-weight: 600; font-size: 13.5px;
-          color: var(--fg);
-          margin-bottom: 10px;
-        }
-        .policy-section-hd > svg { color: var(--primary); }
-        .policy-list {
-          list-style: none; padding: 0; margin: 0;
-          display: flex; flex-direction: column; gap: 6px;
-          font-size: 13px; color: var(--fg-2); line-height: 1.55;
-        }
-        .policy-list li { position: relative; padding-left: 18px; }
-        .policy-list li::before {
-          content: ""; position: absolute; left: 6px; top: 8px;
-          width: 4px; height: 4px; border-radius: 50%;
-          background: var(--fg-4);
-        }
-      `}</style>
-    </div>
-  </div>
-);
 
 // ─── 회원가입 화면 (관리자 승인형) ───────────────────────────────────────────
 const HQ_CHIP_COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4"];
@@ -1407,4 +1288,4 @@ const RegisterScreen = ({ onBack }) => {
   );
 };
 
-Object.assign(window, { LoginScreen, RegisterScreen, ForgotPasswordModal, PasswordPolicyModal });
+Object.assign(window, { LoginScreen, RegisterScreen });

@@ -1734,6 +1734,7 @@ const ManageUsersView = ({ currentUser }) => {
   const [loadErr, setLoadErr] = React.useState("");
   const [adding, setAdding] = React.useState(false);
   const [bulkOpen, setBulkOpen] = React.useState(false);   // 엑셀 일괄 등록
+  const [unusedOpen, setUnusedOpen] = React.useState(false);   // 로그인 안 한 계정 비밀번호 맞추기
   const [detail, setDetail] = React.useState(null);
   const [permEdit, setPermEdit] = React.useState(null);
   const [editing, setEditing] = React.useState(null);  // 전체 정보 편집 모달용
@@ -2012,6 +2013,7 @@ const ManageUsersView = ({ currentUser }) => {
             title="지금 목록에 보이는 계정을 엑셀 파일로 받습니다">
             <Icon name="download" size={14} /> 엑셀 내려받기
           </button>
+          {role === "admin" && !loadErr && users.length > 0 && <button className="btn btn-secondary" onClick={() => setUnusedOpen(true)}><Icon name="lock" size={14} /> 초기 비밀번호 맞추기</button>}
           {role === "admin" && <button className="btn btn-secondary" onClick={() => setBulkOpen(true)}><Icon name="upload" size={14} /> 엑셀 일괄 등록</button>}
           {/* 받은 파일에 직원 실명이 들어가므로 화면에 바로 보이게 안내 */}
           <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="user-plus" size={14} /> 계정 추가</button>
@@ -2433,6 +2435,7 @@ const ManageUsersView = ({ currentUser }) => {
         />
       )}
 
+      {unusedOpen && <UnusedInitialModal users={users} onClose={() => setUnusedOpen(false)} onDone={() => loadUsers()} />}
       {bulkOpen && <BulkUserImportModal existing={users.map(u => u.email)} onClose={() => setBulkOpen(false)} onDone={() => loadUsers()} />}
 
       {/* Invite Modal */}
@@ -2789,6 +2792,84 @@ const EditUserModal = ({ user, onClose, onSave }) => {
   );
 };
 
+// ─── 한 번도 로그인하지 않은 계정의 비밀번호를 초기 비밀번호로 한꺼번에 맞추는 창
+//   이미 로그인한 사람, 스스로 가입한 사람, 관리자 계정은 목록에 나오지 않는다(서버도 같은 기준으로 다시 거른다).
+const UnusedInitialModal = ({ users, onClose, onDone }) => {
+  const [list] = React.useState(() => users
+    .filter(u => !["admin", "safety", "ceo", "hs_chief"].includes(u.role) && (u.status || "active") === "active" && !u.lastLoginAt && (u.mustChangePw || !u.requestedAt))
+    .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "ko")));
+  const [off, setOff] = React.useState(() => new Set());   // 뺀 사람
+  const [pw, setPw] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [err, setErr] = React.useState("");
+  const [done, setDone] = React.useState(null);
+  const picked = list.filter(u => !off.has(u.id));
+  const toggle = (id) => setOff(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const run = async () => {
+    if (busy) return;
+    if (pw.trim().length < 6) { setErr("직원에게 알려 준 초기 비밀번호를 6자 이상 입력해 주세요."); return; }
+    setBusy(true); setErr("");
+    try {
+      const r = await window.WV_API.resetUnusedInitial(picked.map(u => u.id), pw.trim());
+      if (r && r.success) { setDone(r); setPw(""); onDone(); }
+      else setErr("맞추지 못했습니다. " + ((r && r.error) || "잠시 뒤 다시 시도해 주세요."));
+    } catch (e) { setErr("처리됐는지 확인하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요."); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="modal-overlay" onClick={busy ? undefined : onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 520, color: "var(--fg)" }}>
+        <div className="modal-hd">
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>초기 비밀번호 맞추기</h2>
+          <button className="btn btn-ghost btn-sm" onClick={onClose} disabled={busy} aria-label="닫기"><Icon name="x" size={14} /></button>
+        </div>
+        <div className="modal-bd" style={{ fontSize: 14, lineHeight: 1.7 }}>
+          {done ? (
+            <div role="status">
+              <p style={{ margin: "0 0 8px" }}><b>{done.ids.length}명</b>의 비밀번호를 맞췄습니다. 입력하신 초기 비밀번호로 로그인하면 비밀번호를 바꾸는 화면이 나옵니다.</p>
+              {done.skipped > 0 && <p style={{ margin: "0 0 8px" }}>{done.skipped}명은 그사이 로그인했거나 상태가 바뀌어 그대로 두었습니다.</p>}
+              <p style={{ margin: 0 }}>로그인 화면에서 5번 틀려 잠긴 직원은 화면을 새로 고친 뒤 로그인하면 됩니다.</p>
+            </div>
+          ) : list.length === 0 ? (
+            <p style={{ margin: 0 }}>한 번도 로그인하지 않은 계정이 없습니다.</p>
+          ) : (
+            <>
+              <p style={{ margin: "0 0 10px" }}><b>한 번도 로그인하지 않은 계정</b>의 비밀번호를 아래에 입력하는 값으로 바꿉니다. 이미 로그인한 사람은 바뀌지 않습니다. 시스템 관리자, 안전관리자, 대표자, 안전보건관리책임자는 전사 자료를 보므로 여기에 나오지 않습니다. 이분들은 계정을 열어 「최초 로그인 상태로 되돌리기」를 눌러 주세요.</p>
+              {err && <p role="alert" style={{ margin: "0 0 10px", paddingLeft: 10, borderLeft: "3px solid var(--danger)", fontWeight: 600 }}>{err}</p>}
+              <div className="field">
+                <label className="field-label" htmlFor="unused-pw">직원에게 알려 준 초기 비밀번호</label>
+                <input id="unused-pw" className="field-input" type="text" autoComplete="off" value={pw} onChange={e => setPw(e.target.value)} placeholder="6자 이상 입력" />
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "12px 0 6px" }}>
+                <b>{list.length}명 중 {picked.length}명 선택</b>
+                <button className="btn btn-ghost btn-sm" style={{ marginLeft: "auto" }} disabled={busy} onClick={() => setOff(picked.length ? new Set(list.map(u => u.id)) : new Set())}>{picked.length ? "모두 빼기" : "모두 고르기"}</button>
+              </div>
+              <div style={{ maxHeight: 260, overflow: "auto", border: "1px solid var(--line)", borderRadius: "var(--r-md)" }}>
+                {list.map(u => (
+                  <label key={u.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "7px 12px", borderBottom: "1px solid var(--line)", cursor: "pointer" }}>
+                    <input type="checkbox" checked={!off.has(u.id)} disabled={busy} onChange={() => toggle(u.id)} />
+                    <span style={{ fontWeight: 600 }}>{u.name}</span>
+                    <span style={{ fontSize: 13, color: "var(--fg-3)", minWidth: 0, overflowWrap: "anywhere" }}>{[u.email, u.team || u.dept].filter(Boolean).join(" · ")}</span>
+                  </label>
+                ))}
+              </div>
+              <p style={{ margin: "8px 0 0", fontSize: 13, color: "var(--fg-3)" }}>따로 정한 비밀번호를 알려 준 사람이 있으면 체크를 빼 주세요. 여기서 입력한 값은 「최초 로그인 상태로 되돌리기」의 초기 비밀번호로도 쓰입니다.</p>
+            </>
+          )}
+        </div>
+        <div className="modal-ft" style={{ gap: 8 }}>
+          {done || list.length === 0 ? <button className="btn btn-primary" onClick={onClose}>확인</button> : (
+            <>
+              <button className="btn btn-secondary" onClick={onClose} disabled={busy}>취소</button>
+              <button className="btn btn-primary" onClick={run} disabled={busy || !picked.length}>{busy ? "맞추는 중..." : picked.length + "명 비밀번호 맞추기"}</button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 // ─── 최초 로그인 상태로 되돌리기 창
 //   초기 비밀번호는 처음 한 번만 입력받는다(서버가 해시로 보관, 다시 볼 수 없음).
 const InitialResetModal = ({ user, onClose, onDone }) => {
@@ -3075,7 +3156,7 @@ const HandoverModal = ({ outgoing, allUsers, onClose, onConfirm }) => {
 const InviteForm = ({ onSave, onCancel, roles, depts, currentUser }) => {
   const [form, setForm] = React.useState({
     name: "", email: "", password: "",
-    dept: "", role: "safety",
+    dept: "", role: "",   // 권한은 반드시 직접 고른다(예전 기본값이 안전관리자라 전사 자료가 열렸다)
     hqId: "", siteIds: "", position: "",
     status: "active"
   });
@@ -3099,7 +3180,7 @@ const InviteForm = ({ onSave, onCancel, roles, depts, currentUser }) => {
     // 유형에 맞는 기본 역할로 자동 정렬
     if (m === "team" && !teamRoleIds.includes(form.role)) update("role", "team");
     else if (m === "site" && !siteRoleIds.includes(form.role)) update("role", "site_manager");
-    else if (m === "individual" && !individualRoleIds.includes(form.role)) update("role", "safety");
+    else if (m === "individual" && !individualRoleIds.includes(form.role)) update("role", "");
   };
 
   React.useEffect(() => {
@@ -3157,6 +3238,7 @@ const InviteForm = ({ onSave, onCancel, roles, depts, currentUser }) => {
     if (!form.name.trim()) { setError("이름을 입력해주세요."); return; }
     if (!form.email.trim()) { setError("아이디를 입력해주세요."); return; }
     if (!form.password.trim()) { setError("초기 비밀번호를 입력해주세요."); return; }
+    if (!form.role) { setError("권한을 선택해주세요."); return; }
     if (isSiteRole && selectedSiteIds.length === 0) { setError("담당 사업장을 선택해주세요."); return; }
     setSaving(true); setError("");
     try {
@@ -3229,8 +3311,8 @@ const InviteForm = ({ onSave, onCancel, roles, depts, currentUser }) => {
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <div className="field">
-          <label className="field-label">{mode === "team" ? "역할 (팀원)" : mode === "site" ? "권한 (현장대리인)" : "권한"}</label>
-          <KSelect value={form.role} onChange={v => update("role", v)} disabled={mode === "site"}
+          <label className="field-label">{mode === "team" ? "역할 (팀원)" : mode === "site" ? "권한 (현장대리인)" : "권한 *"}</label>
+          <KSelect value={form.role} placeholder="권한 선택" onChange={v => update("role", v)} disabled={mode === "site"}
             options={(mode === "team" ? teamRoles : mode === "site" ? siteRoles : individualRoles).map(r => ({ value: String(r.id), label: `${r.name} · ${r.desc}` }))} />
         </div>
         <div className="field">
