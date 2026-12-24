@@ -86,7 +86,7 @@ const LOGIN_CSS = `
         [data-mood="technical"] .login-brand-footer { font-family: var(--font-mono); }
 
         .login-form-panel {
-          padding: 48px; display: grid; place-items: center;
+          padding: 48px; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center;
           background: var(--bg); overflow-y: auto;
         }
         .login-form-wrap { width: 100%; max-width: 440px; }
@@ -352,7 +352,7 @@ const LoginScreen = ({ onLogin }) => {
             <div className="login-mobile-mark"><img src="assets/logo-will-vision2.png" alt="윌앤비전" /><span>통합 안전보건 플랫폼</span></div>
             <h1 className="login-title">새 기기 인증</h1>
             <p className="login-subtitle" style={{ marginBottom: 20 }}>
-              처음 접속하는 기기예요. <b>{otp.emailMasked}</b> 로 보낸<br />6자리 인증코드를 입력해 주세요. (유효 10분)
+              처음 접속하는 기기예요.<br /><b>{otp.emailMasked}</b> 메일로 보낸 6자리 인증코드를 입력해 주세요. (유효 10분)
             </p>
             <form onSubmit={submitOtp}>
               <div className="login-field">
