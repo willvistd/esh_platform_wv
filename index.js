@@ -233,17 +233,21 @@ const AUTH_EXEMPT = [
   { method: 'GET',  re: /^\/meta$/ },
   { method: 'GET',  re: /^\/hq$/ },
 ];
+const PW_CHANGE_ALLOWED = [
+  { method: 'GET',  re: /^\/me\/?$/ },
+  { method: 'POST', re: /^\/me\/change-password\/?$/ },
+];
 app.use('/api', async (req, res, next) => {
   if (AUTH_EXEMPT.some(r => r.method === req.method && r.re.test(req.path))) return next();
   const sess = verifySession(getCookie(req, 'wv_sess'));
-  if (!sess) return res.status(401).json({ error: '로그인이 필요합니다.' });
+  if (!sess || !Number.isInteger(sess.uid)) return res.status(401).json({ error: '로그인이 필요합니다.' });
   // 동시접속 차단(1계정 1세션): 쿠키의 sid가 서버에 저장된 현재 세션과 다르면
   //   = 다른 곳에서 로그인해 밀려난 세션 → 차단.
   // 계정이 삭제·비활성·휴면·대기 상태이거나 이미 로그아웃한 쿠키도 차단한다.
   //   (예전에는 로그인할 때만 상태를 봐서, 지운 계정이 이미 로그인한 기기에서는 최대 7일 더 쓸 수 있었다)
   //   역할(role)은 쿠키에 적힌 값 대신 DB의 현재 값을 씀(관리자가 역할을 바꾸면 다시 로그인하지 않아도 바로 반영).
   try {
-    const r = await pool.query('SELECT "sessionToken", role, status FROM users WHERE id=$1', [sess.uid]);
+    const r = await pool.query('SELECT "sessionToken", role, status, "mustChangePw" FROM users WHERE id=$1', [sess.uid]);
     const row = r.rows[0];
     // 상태 기준은 로그인(/api/login)과 같다.
     if (!row || ['pending', 'inactive', 'dormant'].includes(row.status)) {
@@ -255,8 +259,19 @@ app.use('/api', async (req, res, next) => {
       res.set('X-Session-Superseded', '1');
       return res.status(401).json({ error: '다른 기기/브라우저에서 로그인되어 로그아웃되었습니다.', superseded: true });
     }
-    if (row.role) sess.role = row.role;
-  } catch (e) { /* 조회 실패 시 통과(가용성 우선) */ }
+    sess.role = row.role || '';
+    // 첫 비밀번호를 바꾸기 전에는 비밀번호 변경 말고 아무것도 할 수 없다(화면만 가려서는 주소를 직접 불러 쓸 수 있었다)
+    //   403 이 아니라 428 인 이유: 위험성평가 자동 저장이 403 을 '권한 없음'으로 보고 조용히 넘기기 때문
+    if (row.mustChangePw && !PW_CHANGE_ALLOWED.some(r => r.method === req.method && r.re.test(req.path))) {
+      res.set('X-Must-Change-Pw', '1');
+      return res.status(428).json({ error: '비밀번호를 먼저 바꿔 주세요.', mustChangePw: true });
+    }
+  } catch (e) {
+    // 확인하지 못했으면 통과시키지 않는다(예전에는 통과시켜, 지운 계정도 DB 오류 때 들어올 수 있었다)
+    //   401 이 아니라 503: 로그아웃시키지 않고 화면이 잠시 뒤 다시 시도한다
+    console.error('로그인 확인 실패:', e.message);
+    return res.status(503).json({ error: '로그인 확인이 늦어지고 있습니다. 잠시 후 다시 시도해 주세요.' });
+  }
   req.session = sess;
   next();
 });
@@ -858,6 +873,17 @@ async function initDB() {
     );
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_login_log_user ON login_log ("userId", id DESC);`);
+  // 로그인 실패 횟수(아이디와 IP 는 알아볼 수 없게 바꿔서 저장, 하루 지나면 지움)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS login_fail (
+      id BIGSERIAL PRIMARY KEY,
+      akey TEXT NOT NULL,
+      ikey TEXT NOT NULL,
+      at BIGINT NOT NULL
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_login_fail_a ON login_fail (akey, at);`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_login_fail_i ON login_fail (ikey, at);`);
   // 새 기기 이메일 OTP(2차 인증) — 대기 코드 + 신뢰 기기
   await pool.query(`
     CREATE TABLE IF NOT EXISTS email_otp (
@@ -3738,7 +3764,11 @@ app.post('/api/logout', async (req, res) => {
 // ── 새 기기 이메일 OTP(2차 인증) 헬퍼 ──
 const OTP_TTL_MS = 10 * 60 * 1000;                 // 코드 유효 10분
 const DEVICE_TTL_MS = 90 * 24 * 60 * 60 * 1000;    // 신뢰 기기 90일
-const otpEnabled = () => !!(process.env.RESEND_API_KEY && process.env.MAIL_FROM); // 키 없으면 기능 자동 비활성(안전)
+// 새 기기 인증은 쓰지 않는다(소유자 지시 2026-12-24). 아이디가 메일 주소가 아니라서 켜면 번호를 못 받아 로그인하지 못한다.
+//   메일 설정(RESEND_API_KEY, MAIL_FROM)이 있어도 켜지지 않게 고정해 둔다.
+const otpEnabled = () => false;
+// 이상 로그인 알림 메일은 메일 설정이 있으면 그대로 보낸다(새 기기 인증과 별개)
+const mailEnabled = () => !!(process.env.RESEND_API_KEY && process.env.MAIL_FROM);
 const hashCode = (code) => crypto.createHmac('sha256', SESSION_SECRET).update(String(code)).digest('hex');
 const maskEmail = (e) => {
   const s = String(e || ''); const at = s.indexOf('@'); if (at < 1) return s;
@@ -3776,7 +3806,7 @@ const sendOtpEmail = async (to, code) => {
 // 보안 알림 고정 수신처(요청: hhkim@willvil.co.kr). 필요 시 환경변수로 교체 가능.
 const SECURITY_ALERT_EMAIL = process.env.SECURITY_ALERT_EMAIL || 'hhkim@willvil.co.kr';
 const sendAnomalyAlert = async (u, ip, userAgent, atIso) => {
-  if (!otpEnabled()) return;
+  if (!mailEnabled()) return;
   try {
     const recipients = [...new Set(String(SECURITY_ALERT_EMAIL).split(',').map(s => s.trim()).filter(Boolean))];
     if (!recipients.length) return;
@@ -3806,11 +3836,67 @@ const sendAnomalyAlert = async (u, ip, userAgent, atIso) => {
     console.log(`[보안] 이상 로그인 알림 발송: ${u.email || u.id} → 관리자 ${recipients.length}명`);
   } catch (e) { console.error('이상 로그인 알림 실패:', e.message); }
 };
+const clientIpOf = (req) => (String(req.headers['x-forwarded-for'] || '').split(',')[0].trim())
+  || String((req.ip || (req.socket && req.socket.remoteAddress) || '')).replace(/^::ffff:/, '');
+
+// ── 로그인 시도 횟수 제한 (10분 단위) ──
+//   · 같은 아이디 + 같은 인터넷 주소: 10번   · 같은 아이디(주소를 바꿔 가며): 50번   · 같은 인터넷 주소: 300번
+//     본사는 여러 직원이 한 인터넷 주소를 함께 쓰므로 주소 하나의 한도는 넉넉하게 둔다.
+//   · 비밀번호를 맞춰 보기 '전에' 먼저 적고 센다. 뒤에 적으면 한꺼번에 여러 개를 보내 한도를 넘길 수 있다.
+//   · 관리자가 비밀번호를 새로 정해 주면(pwChangedAt) 그 전의 실패는 세지 않으므로 바로 풀린다.
+const LOGIN_WIN_MS = 10 * 60 * 1000, LOGIN_MAX_PAIR = 10, LOGIN_MAX_ACCT = 50, LOGIN_MAX_IP = 300;
+//   · 전에 그 아이디로 로그인한 적 있는 기기(wv_known 쿠키)는 그 기기에서 틀린 횟수만 따로 센다.
+//     본사처럼 여러 명이 한 인터넷 주소를 쓰는 곳에서 남이 틀린 것 때문에 막히지 않게 하기 위함이다.
+//     쿠키 = 기기번호.표시,표시  (표시는 기기번호와 계정을 서버 열쇠로 섞은 값이라 지어낼 수 없다. 로그인 자체에는 쓰지 않는다)
+const readKnown = (req) => {
+  try {
+    const m = /^([0-9a-f]{32})\.([0-9a-f,]{0,400})$/.exec(getCookie(req, 'wv_known') || '');
+    return m ? { dev: m[1], marks: m[2].split(',').filter(Boolean) } : null;
+  } catch (e) { return null; }
+};
+// 비밀번호가 바뀌면(pwChangedAt) 옛 표시는 무효가 된다. 다음에 로그인하면 다시 받는다
+const knownMark = (dev, u) => hashCode('k|' + dev + '|' + u.id + '|' + (u.pwChangedAt || '')).slice(0, 32);
+const rememberDevice = (req, res, u) => {
+  const k = readKnown(req) || { dev: crypto.randomBytes(16).toString('hex'), marks: [] };
+  const mark = knownMark(k.dev, u);
+  res.cookie('wv_known', k.dev + '.' + [mark, ...k.marks.filter(x => x !== mark)].slice(0, 10).join(','), {
+    httpOnly: true, sameSite: 'lax', secure: (req.headers['x-forwarded-proto'] === 'https') || req.secure,
+    maxAge: 180 * 24 * 3600 * 1000, path: '/api/login',
+  });
+};
+const loginGate = async (email, req, rows) => {
+  const now = Date.now(), ip = clientIpOf(req);
+  const k = readKnown(req), known = !!(k && rows.some(r => k.marks.includes(knownMark(k.dev, r))));
+  const usualIp = !!(ip && rows.some(r => r.lastLoginIp === ip));
+  const akey = hashCode('a|' + email), ikey = hashCode(known ? 'd|' + k.dev : 'i|' + ip);
+  const id = (await pool.query('INSERT INTO login_fail (akey, ikey, at) VALUES ($1,$2,$3) RETURNING id', [akey, ikey, now])).rows[0].id;
+  const pwAt = Math.max(0, ...rows.map(r => Date.parse(r.pwChangedAt || '') || 0));
+  const since = now - LOGIN_WIN_MS, sinceA = Math.max(since, pwAt);
+  // 방금 적은 것을 뺀 최근 실패 시각들
+  const list = async (where, args, n) => (await pool.query(
+    `SELECT at FROM login_fail WHERE ${where} AND id <> ${'$' + (args.length + 1)} ORDER BY at DESC LIMIT ${n}`, [...args, id])).rows.map(r => Number(r.at));
+  const pair = await list('akey=$1 AND ikey=$2 AND at > $3', [akey, ikey, sinceA], LOGIN_MAX_PAIR);
+  let full = pair.length >= LOGIN_MAX_PAIR ? pair : null;
+  // 늘 쓰던 기기나 인터넷 주소면 남이 틀린 횟수 때문에 막히지 않게 한다(위의 10번 한도는 그대로)
+  if (!full && !known && !usualIp) {
+    const a = await list('akey=$1 AND at > $2', [akey, sinceA], LOGIN_MAX_ACCT);
+    if (a.length >= LOGIN_MAX_ACCT) full = a;
+  }
+  if (!full && !known && !usualIp) {
+    const i = await list('ikey=$1 AND at > $2', [ikey, since], LOGIN_MAX_IP);
+    if (i.length >= LOGIN_MAX_IP) full = i;
+  }
+  if (full) {
+    await pool.query('DELETE FROM login_fail WHERE id=$1', [id]);   // 막힌 동안의 시도는 세지 않는다(계속 늘어나지 않게)
+    return { blocked: Math.max(1, Math.ceil((full[full.length - 1] + LOGIN_WIN_MS - now) / 60000)) };
+  }
+  if (id % 50 == 0) pool.query('DELETE FROM login_fail WHERE at < $1', [now - 24 * 3600 * 1000]).catch(() => {});
+  return { left: LOGIN_MAX_PAIR - pair.length - 1, clear: () => pool.query('DELETE FROM login_fail WHERE akey=$1 AND ikey=$2', [akey, ikey]).catch(() => {}) };
+};
 // 로그인 확정(세션·이력·쿠키) — 일반 로그인/OTP 통과 공통
 const finalizeLogin = async (req, res, u) => {
   const nowIso = new Date().toISOString();
-  const clientIp = (String(req.headers['x-forwarded-for'] || '').split(',')[0].trim())
-    || String((req.ip || (req.socket && req.socket.remoteAddress) || '')).replace(/^::ffff:/, '');
+  const clientIp = clientIpOf(req);
   const userAgent = String(req.headers['user-agent'] || '').slice(0, 300);
   const ipPrefix = (ip) => { const s = String(ip || ''); return s.indexOf('.') > -1 ? s.split('.').slice(0, 3).join('.') : s; };
   let anomaly = false;
@@ -3831,6 +3917,7 @@ const finalizeLogin = async (req, res, u) => {
     secure: (req.headers['x-forwarded-proto'] === 'https') || req.secure,
     maxAge: SESSION_TTL_MS, path: '/',
   });
+  rememberDevice(req, res, u);
   const { password, sessionToken, ...safe } = u;
   return res.json({ success: true, user: safe });
 };
@@ -3846,6 +3933,11 @@ app.post('/api/login', async (req, res) => {
     //   **비밀번호가 맞는데도 간헐적으로 로그인이 안 되는** 증상이 난다(행이 수정되면 순서가 바뀌기 때문).
     //   → 같은 아이디의 행을 모두 가져와 비밀번호가 맞는 계정을 찾는다. 중복이 없으면 동작은 전과 같다.
     const r = await pool.query('SELECT * FROM users WHERE LOWER(TRIM(email)) = $1 ORDER BY id', [email]);
+    const gate = await loginGate(email, req, r.rows);
+    if (gate.blocked) {
+      console.warn('[로그인 제한] 실패가 많아 잠시 막음 계정번호=' + (r.rows.map(x => x.id).join(',') || '없음'));
+      return res.status(429).json({ success: false, blocked: true, message: `로그인 실패가 많아 잠시 막혔습니다. 약 ${gate.blocked}분 뒤에 다시 시도해 주세요. 비밀번호가 기억나지 않으면 시스템 관리자에게 알려 주세요.` });
+    }
     //   비밀번호가 맞는 행 중에서 **쓸 수 있는 계정(active)을 먼저** 고른다.
     //   같은 아이디로 계정이 둘이고 옛 것이 비활성이면, 오래된 것부터 고르면 매번 '비활성화된 계정입니다'로 막힌다.
     const hits = r.rows.map(row => ({ row, matched: matchPwFirst(pw, row) })).filter(x => x.matched !== null);
@@ -3856,8 +3948,9 @@ app.post('/api/login', async (req, res) => {
 //   등록되지 않은 아이디는 적지 않는다(아이디 칸에 비밀번호를 잘못 친 경우 그 값이 기록에 남기 때문).
       console.warn(r.rowCount === 0 ? '[로그인 실패] 등록되지 않은 아이디'
         : `[로그인 실패] 비밀번호 불일치 계정번호=${r.rows.map(x => x.id).join(',')} 같은아이디 계정수=${r.rowCount}`);
-      return res.json({ success: false, message: '이메일 또는 비밀번호가 올바르지 않습니다.' });
+      return res.json({ success: false, left: gate.left, message: '아이디 또는 비밀번호가 올바르지 않습니다.' });
     }
+    await gate.clear();   // 비밀번호가 맞았으므로 실패 횟수를 지운다
     if (r.rowCount > 1) console.warn(`[로그인] 같은 아이디의 계정이 ${r.rowCount}개 있습니다 (계정번호=${r.rows.map(x => x.id).join(',')})`);
     if (u.status === 'pending')  return res.json({ success: false, message: '관리자 승인 대기 중인 계정입니다. 승인 후 로그인할 수 있습니다.' });
     if (u.status === 'inactive') return res.json({ success: false, message: '비활성화된 계정입니다.' });
@@ -4181,8 +4274,15 @@ app.delete('/api/banners/:id', async (req, res) => {
 // ── 앱 설정 저장소 (key-value JSON). 하위메뉴 이름/순서/표시여부 등 ──
 // 이 통로로 읽거나 쓰면 안 되는 설정(비밀번호 해시 등)
 const SECRET_SETTINGS = new Set(['initial_pw_hash']);
+// 설정마다 바꿀 수 있는 사람. 여기 없는 설정은 읽기는 시스템 관리자만, 바꾸기는 아무도 못 한다. 새 설정을 만들면 여기에 추가할 것
+//   admin = 시스템 관리자만(메뉴·카테고리 관리 화면) · level = 관리자급(시스템 관리자·안전관리자·대표자·안전보건관리책임자)
+const SETTING_WRITERS = {
+  submenus: 'admin', menu_hidden: 'admin', menu_labels: 'admin', promoted_cats: 'admin', menu_moves: 'admin',
+  risk_guide: 'level', risk_rule_base: 'level', serious_disaster_docs: 'level', site_budget_guide: 'level', door_sign_logo: 'level',
+};
+const settingRule = (key) => (Object.prototype.hasOwnProperty.call(SETTING_WRITERS, key) ? SETTING_WRITERS[key] : '');
 app.get('/api/settings/:key', async (req, res) => {
-  if (deny(!SECRET_SETTINGS.has(req.params.key), res, '볼 수 없는 설정입니다.')) return;
+  if (deny(!SECRET_SETTINGS.has(req.params.key) && (settingRule(req.params.key) || roleOf(req) === 'admin'), res, '볼 수 없는 설정입니다.')) return;
   try {
     const r = await pool.query('SELECT value FROM app_settings WHERE key = $1', [req.params.key]);
     res.json({ value: r.rows[0] ? JSON.parse(r.rows[0].value) : null });
@@ -4192,9 +4292,9 @@ app.get('/api/settings/:key', async (req, res) => {
   }
 });
 app.put('/api/settings/:key', async (req, res) => {
-  if (deny(!SECRET_SETTINGS.has(req.params.key), res, '바꿀 수 없는 설정입니다.')) return;
-  // 위험성평가 규정의 본사 검토자·승인자 설정은 관리자급만 변경
-  if (req.params.key === 'risk_rule_base' && deny(isAdminLevel(req), res, '본사 설정은 관리자만 변경할 수 있습니다.')) return;
+  const rule = settingRule(req.params.key);
+  if (deny(!SECRET_SETTINGS.has(req.params.key) && rule, res, '바꿀 수 없는 설정입니다.')) return;
+  if (deny(rule === 'admin' ? roleOf(req) === 'admin' : isAdminLevel(req), res, rule === 'admin' ? '이 설정은 시스템 관리자만 바꿀 수 있습니다.' : '본사 설정은 관리자만 바꿀 수 있습니다.')) return;
   try {
     const val = JSON.stringify(req.body.value ?? null);
     // ON CONFLICT는 app_settings.key에 유니크/PK 제약이 있어야만 동작 →
@@ -6041,7 +6141,7 @@ app.get('/api/menu-order', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.put('/api/menu-order', async (req, res) => {
-  if (deny(isAdminLevel(req), res, '메뉴 순서 변경은 관리자만 가능합니다.')) return;
+  if (deny(roleOf(req) === 'admin', res, '메뉴 순서는 시스템 관리자만 바꿀 수 있습니다.')) return;
   try {
     const order = Array.isArray(req.body && req.body.order) ? req.body.order.map(String).slice(0, 50) : [];
     await pool.query("INSERT INTO app_settings (key, value) VALUES ('menu_order', $1) ON CONFLICT (key) DO UPDATE SET value=$1", [JSON.stringify(order)]);

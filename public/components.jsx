@@ -88,6 +88,7 @@ window.WV_TOPNAV_CHILDREN = {
   "grp-site": [
     { id: "submissions", label: "이행사항 제출현황" },
     { id: "site-opendate", label: "사업개시번호 찾기" },
+    { id: "accident-rate", label: "사업장 산업재해 현황 조회" },
     { id: "industrial-accident", label: "산업재해현황" },
     { id: "tool-org-chart", label: "안전보건 조직도" },
     { id: "supervisors", label: "관리감독자 선임현황" },
@@ -128,6 +129,12 @@ window.WV_TOPNAV_CHILDREN = {
   window.WV_FIXED_PARENT = P;   // { 항목id: 원래 상단메뉴id }
   window.WV_FIXED_LABEL = L;    // { 항목id: 기본 이름 }
   window.WV_FIXED_ORDER = ORDER;
+  // 관리자가 저장해 둔 순서에 아직 없는 '사업장 산업재해 현황 조회'는 '사업개시번호 찾기' 바로 아래에 둔다(소유자 요청)
+  window.WV_savedOrder = (o) => {
+    if (!Array.isArray(o)) return [];
+    const i = o.indexOf("site-opendate");
+    return (i < 0 || o.includes("accident-rate")) ? o : [...o.slice(0, i + 1), "accident-rate", ...o.slice(i + 1)];
+  };
   // 하위 항목을 담을 수 있는 상단 메뉴(드롭다운형). 단일 링크(홈·게시판)와 승격 카테고리는 제외.
   window.WV_MOVE_TARGETS = ["dashboard", "grp-site", "grp-sd", "grp-data", "grp-law", "grp-admin"];
 })();
@@ -476,6 +483,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, onUpdateProfile, ca
     "sd-intro": (allowNew("sd-intro", allow("serious-disaster") || true) && vis("sd-intro")) && { id: "sd-intro", label: lbl("sd-intro", "중대재해처벌법이란?"), go: () => onNav({ name: "sd-intro" }), on: route.name === "sd-intro" },
     "home-notice": (allowNew("home-notice", true) && vis("home-notice")) && { id: "home-notice", label: lbl("home-notice", "전사공지"), go: () => (noticeCat ? goCat(noticeCat) : onNav({ name: "dashboard" })), on: noticeCat ? catOn(noticeCat) : false },
     "site-opendate": (allowNew("site-opendate", allow("cat:risk-assessment")) && vis("site-opendate")) && { id: "site-opendate", label: lbl("site-opendate", "사업개시번호 찾기"), go: () => onNav({ name: "site-opendate" }), on: on("site-opendate") },
+    "accident-rate": (allowNew("accident-rate", allow("cat:risk-assessment")) && vis("accident-rate")) && { id: "accident-rate", label: lbl("accident-rate", "사업장 산업재해 현황 조회"), go: () => onNav({ name: "accident-rate" }), on: on("accident-rate") },
     "legal-search": (allowNew("legal-search", allow("legal-checker")) && vis("legal-search")) && { id: "legal-search", label: lbl("legal-search", "법령 검색"), go: () => onNav({ name: "legal-checker", tab: "search" }), on: route.name === "legal-checker" && route.tab === "search" },
     "legal-ai": (allowNew("legal-ai", allow("legal-checker")) && vis("legal-ai")) && { id: "legal-ai", label: lbl("legal-ai", "AI에게 질문하기"), go: () => onNav({ name: "legal-checker", tab: "ai" }), on: route.name === "legal-checker" && route.tab === "ai" },
     "legal-qa": (role === "admin" && allowNew("legal-qa", allow("legal-checker")) && vis("legal-qa")) && { id: "legal-qa", label: lbl("legal-qa", "질의회시 DB"), go: () => onNav({ name: "legal-checker", tab: "qa" }), on: route.name === "legal-checker" && route.tab === "qa" },
@@ -502,7 +510,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, onUpdateProfile, ca
   // 관리자가 끌어서 정한 메뉴 안 순서(menu_moves.__order[메뉴id] = [항목id...]) — 없는 항목은 기본 순서로 뒤에 붙음
   const orderMap = (movesObj.__order && typeof movesObj.__order === "object") ? movesObj.__order : {};
   const sortByOrder = (topId, arr) => {
-    const o = Array.isArray(orderMap[topId]) ? orderMap[topId] : [];
+    const o = window.WV_savedOrder(orderMap[topId]);
     if (!o.length) return arr;
     const rank = (x) => { const i = o.indexOf(x.id); return i < 0 ? 1e6 + arr.indexOf(x) : i; };
     return [...arr].sort((a, b) => rank(a) - rank(b));
