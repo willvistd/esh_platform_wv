@@ -840,7 +840,7 @@ const SiteOpenDateView = ({ onNav }) => {
 //   사업장관리 메뉴(nav: accident-rate). 산업안전포털에서 산업재해율을 조회하는 방법 안내 + 바로가기 + 번호 찾기
 //   ⚠ 소유자가 준 화면 캡처에는 실제 번호·대표자·주소가 있어 그대로 싣지 않고, 입력 화면을 그림으로 그려 보여준다.
 const AR_URL = "https://portal.kosha.or.kr/business-apply-search/issuance/accident-rate/info";
-const AR_PATH = ["산업안전포털", "사업자 공인인증서 로그인", "사업신청·조회", "문서 발급·조회", "사업장 산업재해율 조회결과 발급 신청"];
+const AR_PATH = ["산업안전포털", "사업자 공인인증서 로그인", "사업신청·조회", "문서 발급·조회", "사업장 산업재해 현황 조회"];
 const ArCopy = ({ value, label }) => {
   const [done, setDone] = React.useState("");
   const num = String(value || "").replace(/[^0-9]/g, "");
