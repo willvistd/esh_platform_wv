@@ -1236,6 +1236,16 @@ function LegalAIView({ initialQuery = "" }) {
   const [needKey, setNeedKey] = React.useState(false);
   const [fmt, setFmt] = React.useState("summary");   // summary | mail
   const [copied, setCopied] = React.useState(false);
+  const [cites, setCites] = React.useState(null);   // null=확인 중, {list}|{fail}
+  React.useEffect(() => {
+    setCites(null);
+    if (!res || !res.answer) return;
+    let live = true;
+    fetch("/api/law-cite-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: res.answer }) })
+      .then(r => r.json()).then(d => { if (live) setCites(d.ok ? { list: d.cites } : { fail: true }); })
+      .catch(() => { if (live) setCites({ fail: true }); });
+    return () => { live = false; };
+  }, [res]);
 
   const card = { background: "var(--bg-elev)", border: "1px solid var(--line)", borderRadius: "var(--r-md)", padding: 16, boxShadow: "var(--shadow)" };
   const EXAMPLES = ["휴게시설 설치 의무가 있나요?", "밀폐공간 작업 전 조치사항은?", "특별안전보건교육 대상과 시간은?", "사다리 작업 안전기준은?", "중대재해처벌법 적용 범위는?"];
@@ -1352,6 +1362,20 @@ function LegalAIView({ initialQuery = "" }) {
               <button onClick={copyAnswer} className="btn btn-secondary btn-sm" style={{ fontSize: 12, padding: "3px 10px" }}>{copied ? "복사됨 ✓" : "복사"}</button>
             </div>
             {renderSections(res.answer)}
+          </div>
+          <div style={{ ...card, marginBottom: 14 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 800, color: "var(--fg-2)", marginBottom: 8 }}>답변에 적힌 조문 확인 (국가법령정보센터)</div>
+            {!cites && <div style={{ fontSize: 13, color: "var(--fg-3)" }}>확인하고 있어요…</div>}
+            {cites && cites.fail && <div style={{ fontSize: 13, color: "#b45309" }}>조문을 확인하지 못했습니다. 법령 원문에서 직접 확인해 주세요.</div>}
+            {cites && cites.list && cites.list.length === 0 && <div style={{ fontSize: 13, color: "var(--fg-3)" }}>확인할 수 있는 조문 번호가 답변에 없습니다.</div>}
+            {cites && cites.list && cites.list.map(c => (
+              <div key={c.law + c.no} style={{ fontSize: 13.5, lineHeight: 1.8 }}>
+                <b style={{ color: c.status === "ok" ? "#15803d" : c.status === "missing" ? "#b91c1c" : "#b45309" }}>
+                  {c.status === "ok" ? "✓ 있음" : c.status === "missing" ? "✕ 없음" : "확인 못 함"}
+                </b>{" "}{c.law} {c.no}{c.title ? ` (${c.title})` : ""}
+              </div>
+            ))}
+            {cites && cites.list && cites.list.length > 0 && <div style={{ fontSize: 12, color: "var(--fg-4)", marginTop: 8 }}>조문 번호가 있는지만 확인합니다. 내용이 맞는지는 조문 제목과 원문을 보고 판단해 주세요.</div>}
           </div>
           {(res.sources || []).length > 0 && (
             <div style={card}>
