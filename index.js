@@ -4277,7 +4277,7 @@ const SECRET_SETTINGS = new Set(['initial_pw_hash']);
 // 설정마다 바꿀 수 있는 사람. 여기 없는 설정은 읽기는 시스템 관리자만, 바꾸기는 아무도 못 한다. 새 설정을 만들면 여기에 추가할 것
 //   admin = 시스템 관리자만(메뉴·카테고리 관리 화면) · level = 관리자급(시스템 관리자·안전관리자·대표자·안전보건관리책임자)
 const SETTING_WRITERS = {
-  submenus: 'admin', menu_hidden: 'admin', menu_labels: 'admin', promoted_cats: 'admin', menu_moves: 'admin',
+  submenus: 'admin', menu_hidden: 'admin', menu_labels: 'admin', promoted_cats: 'admin', menu_moves: 'admin', library_order: 'admin',
   risk_guide: 'level', risk_rule_base: 'level', serious_disaster_docs: 'level', site_budget_guide: 'level', door_sign_logo: 'level',
 };
 const settingRule = (key) => (Object.prototype.hasOwnProperty.call(SETTING_WRITERS, key) ? SETTING_WRITERS[key] : '');

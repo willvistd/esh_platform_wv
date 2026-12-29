@@ -747,6 +747,9 @@ const api = {
   // 상단 메뉴 하위 항목을 다른 상단 메뉴로 옮긴 설정 (app_settings: menu_moves) — { 항목id: 옮긴 상단메뉴id } (실패 시 null)
   async getMenuMoves() { const r = await this._getSetting("menu_moves"); return r ? ((r.value && typeof r.value === "object") ? r.value : {}) : null; },
   async saveMenuMoves(moves) { return this._putSetting("menu_moves", moves); },
+  // 교육자료 게시 순서 (app_settings: library_order): { 카테고리id: { subs: [교육종류...], ids: [자료id...] } } (실패 시 null)
+  async getLibraryOrder() { const r = await this._getSetting("library_order"); return r ? ((r.value && typeof r.value === "object") ? r.value : {}) : null; },
+  async saveLibraryOrder(v) { return this._putSetting("library_order", v); },
   // ── 홈 공지 배너 (관리자 직접 입력) ──
   // ⚡ 홈에 들어올 때마다 새로 받던 것을 60초 캐시(같은 시점 요청은 하나로 합침) → 다시 들어오면 즉시 표시.
   //    배너 추가·수정·삭제 시 즉시 캐시 비움.
