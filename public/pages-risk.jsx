@@ -4472,7 +4472,7 @@ const RISK_STYLE = `
     .risk-print-area textarea:-ms-input-placeholder { color: transparent !important; opacity: 0 !important; }
 
     /* 7-1) 날짜·시간 입력란의 달력 아이콘 인쇄 시 숨김 */
-    input[type="date" min="1920-01-01" max="2100-12-31"]::-webkit-calendar-picker-indicator,
+    input[type="date"]::-webkit-calendar-picker-indicator,
     input[type="datetime-local"]::-webkit-calendar-picker-indicator,
     input[type="time"]::-webkit-calendar-picker-indicator,
     input[type="month"]::-webkit-calendar-picker-indicator,
@@ -4484,7 +4484,7 @@ const RISK_STYLE = `
       width: 0 !important;
       padding: 0 !important;
     }
-    input[type="date" min="1920-01-01" max="2100-12-31"],
+    input[type="date"],
     input[type="datetime-local"],
     input[type="time"],
     input[type="month"],
@@ -7878,7 +7878,7 @@ const RiskTableView = ({ onNav, currentUser, area, inPrintAll }) => {
             resize: none !important;
             text-align: center !important;   /* textarea만 가운데 정렬 (드롭다운/입력은 제외) */
           }
-          .risk-print-area-table tbody input[type="date" min="1920-01-01" max="2100-12-31"] {
+          .risk-print-area-table tbody input[type="date"] {
             font-size: ${printFontSize}pt !important;
           }
           /* 날짜 셀(개선예정일/완료일): YY-MM-DD 오버레이용
@@ -9083,7 +9083,7 @@ const RiskTrainingView = ({ onNav, currentUser }) => {
           white-space: nowrap; width: 100px; font-size: 13px;
         }
         .train-tbl input[type="text"],
-        .train-tbl input[type="date" min="1920-01-01" max="2100-12-31"],
+        .train-tbl input[type="date"],
         .train-tbl input[type="time"] {
           width: 100%; border: none; background: transparent; font-size: 13px; padding: 2px 0; outline: none;
         }
@@ -9564,7 +9564,7 @@ const RiskAttendeesView = ({ onNav }) => {
             border: none !important; background: transparent !important; color: #000 !important;
             -webkit-appearance: none !important; appearance: none !important; outline: none !important;
           }
-          input[type="date" min="1920-01-01" max="2100-12-31"]::-webkit-calendar-picker-indicator {
+          input[type="date"]::-webkit-calendar-picker-indicator {
             display: none !important; opacity: 0 !important; width: 0 !important; padding: 0 !important;
           }
         }
