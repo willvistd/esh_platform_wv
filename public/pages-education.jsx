@@ -371,16 +371,14 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
       window.WV_API.getEduAttendees(editData.id).then(list => {
         setAttLoaded(true);
         if (!Array.isArray(list) || list.length === 0) return;
-        // 백엔드 컬럼명 → 폼 필드 매핑. 직종 컬럼은 없으므로 직급으로 사용.
-        const restored = list.map((a, i) => ({
-          연번: a["번호"] || i + 1,
-          직종: a["직급"] || a["소속"] || "",
-          성명: a["성명"] || "",
-        }));
-        // 폼은 20명 고정 슬롯 — 비어있는 칸 채우기
-        const padded = [...restored];
-        while (padded.length < 18) padded.push({ 연번: padded.length + 1, 직종: "", 성명: "" });
-        setAttendees(padded);
+        // 저장된 번호 자리에 넣고, 번호가 겹치거나 18번을 넘는 예전 자료는 빈자리에 차례로 넣는다. 직종은 직급 칸에 저장돼 있다.
+        const slots = Array(18).fill(null), rest = [];
+        list.forEach(a => {
+          const n = parseInt(a["번호"]);
+          if (n >= 1 && n <= 18 && !slots[n - 1]) slots[n - 1] = a; else rest.push(a);
+        });
+        rest.forEach(a => { const f = slots.indexOf(null); if (f < 0) slots.push(a); else slots[f] = a; });
+        setAttendees(slots.map((a, i) => ({ 연번: i + 1, 직종: a?.["직급"] || a?.["소속"] || "", 성명: a?.["성명"] || "" })));
       }).catch(() => setError("참석자 명단을 불러오지 못했습니다. 화면을 새로 고친 뒤 다시 시도해 주세요."));
     }
   }, [editData?.id]);
