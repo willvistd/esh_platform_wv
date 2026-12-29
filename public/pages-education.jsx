@@ -414,6 +414,15 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
   const canSign검토 = APPROVAL_ROLES.검토.includes(currentUser.role);
   const canSign승인 = APPROVAL_ROLES.승인.includes(currentUser.role);
 
+  // 좁은 칸의 긴 글은 줄을 바꿔 다 보이게(인쇄에는 글자로 찍는다)
+  const wrapField = (k, ph) => (
+    <>
+      <textarea className="edu-wrap no-print" rows={2} value={form[k]} placeholder={ph} aria-label={ph} readOnly={isView}
+        onChange={e => update(k, e.target.value)} />
+      <div className="edu-print-only" style={{ textAlign: "center", overflowWrap: "anywhere" }}>{form[k]}</div>
+    </>
+  );
+
   const handleSave = async () => {
     if (!form.사업장명) { setError("사업장명을 입력해주세요."); return; }
     if (!form.교육일자) { setError("교육일자를 입력해주세요."); return; }
@@ -579,17 +588,23 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
           outline: none;
           text-align: center;
         }
+        .edu-wrap {
+          display: block; width: 100%; border: none; background: transparent; resize: none; outline: none; padding: 0;
+          font-family: inherit; font-size: 13px; line-height: 1.4; text-align: center; field-sizing: content;
+        }
         /* 숫자 칸의 위아래 화살표는 가운데 정렬을 밀어내므로 숨긴다 */
         .edu-tbl input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
         .edu-tbl input[type="number"]::-webkit-inner-spin-button,
         .edu-tbl input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-        .edu-attendee-tbl { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+        .edu-att-cols { display: flex; margin-top: 8px; }
+        .edu-attendee-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+        .edu-attendee-tbl + .edu-attendee-tbl { margin-left: -1px; }
         .edu-attendee-tbl td, .edu-attendee-tbl th {
           border: 1px solid #333;
-          padding: 10px 12px;
+          padding: 10px 4px;
           text-align: center;
         }
-        .edu-attendee-tbl th { background: #f0f0f0; font-weight: 600; font-size: 13px; padding: 8px 12px; }
+        .edu-attendee-tbl th { background: #f0f0f0; font-weight: 600; font-size: 13px; padding: 8px 4px; }
         .edu-attendee-tbl input {
           width: 100%; border: none; background: transparent;
           font-size: 13px; text-align: center; outline: none;
@@ -618,13 +633,9 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
           .edu-tbl col:nth-child(1) { width: 70px !important; }
           .edu-tbl col:nth-child(2) { width: 28%; }
           .edu-tbl col:nth-child(3), .edu-tbl col:nth-child(4), .edu-tbl col:nth-child(5) { width: 37px !important; }
-          .edu-attendee-tbl, .edu-attendee-tbl thead, .edu-attendee-tbl tbody { display: block; }
-          .edu-attendee-tbl { border: solid #333; border-width: 1px 0 0 1px; }
-          .edu-attendee-tbl thead tr, .edu-attendee-tbl tbody { display: grid; grid-template-columns: 44px 1fr 1fr 1fr; }
-          .edu-attendee-tbl tbody tr { display: contents; }
-          .edu-attendee-tbl th, .edu-attendee-tbl td { width: auto !important; height: auto !important; border-width: 0 1px 1px 0; }
-          .edu-attendee-tbl th:nth-child(n+5) { display: none; }
-          .edu-attendee-tbl td:nth-child(n+5) { order: 1; }
+          .edu-att-cols { display: block; }
+          .edu-attendee-tbl + .edu-attendee-tbl { margin: -1px 0 0; width: 100%; }
+          .edu-attendee-tbl + .edu-attendee-tbl thead { display: none; }
         }
         /* ── 참석자 18명까지 인쇄 1쪽에 들어가게 칸 높이를 줄인다 ── */
         @media print {
@@ -635,8 +646,8 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
           .edu-tbl .edu-content { padding: 6px 10px !important; font-size: 9.5pt !important; line-height: 1.45 !important; }
           .edu-print-area ::placeholder { color: transparent !important; }
           .edu-att-wrap { margin-top: 8px !important; }
-          .edu-attendee-tbl { margin-top: 4px; }
-          .edu-attendee-tbl th { padding: 4px 6px !important; }
+          .edu-att-cols { margin-top: 4px; }
+          .edu-attendee-tbl th { padding: 4px 2px !important; }
           .edu-attendee-tbl td { padding: 2px 6px !important; height: 38px !important; }
         }
       `}</style>
@@ -782,9 +793,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
                   style={{ textAlign: "center" }} readOnly={isView} />
               </td>
               <td rowSpan={2}>
-                <input type="text" value={form.미실시사유}
-                  onChange={e => update("미실시사유", e.target.value)}
-                  placeholder="미참석 사유" readOnly={isView} />
+                {wrapField("미실시사유", "미참석 사유")}
               </td>
             </tr>
             {/* 교육 실시자 수 */}
@@ -816,9 +825,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
               </td>
               <td className="lbl" rowSpan={2} style={{ background: "#fafafa" }}>교육장소</td>
               <td rowSpan={2}>
-                <input type="text" value={form.교육장소}
-                  onChange={e => update("교육장소", e.target.value)}
-                  placeholder="교육장소" readOnly={isView} />
+                {wrapField("교육장소", "교육장소")}
               </td>
             </tr>
             <tr>
@@ -876,48 +883,36 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
           <div style={{ textAlign: "center", fontWeight: 700, fontSize: 13, marginBottom: 8 }}>
             &lt; 참석자 명단 &gt;
           </div>
-          <table className="edu-attendee-tbl">
-            <thead>
-              <tr>
-                <th style={{ width: 30 }}>연번</th>
-                <th style={{ width: 70 }}>직종</th>
-                <th style={{ width: 90 }}>성명</th>
-                <th style={{ width: 110 }}>서 명</th>
-                <th style={{ width: 30 }}>연번</th>
-                <th style={{ width: 70 }}>직종</th>
-                <th style={{ width: 90 }}>성명</th>
-                <th style={{ width: 110 }}>서 명</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from({ length: attRows }, (_, i) => (
-                <tr key={i}>
-                  {[i, i + attRows].map(idx => (
-                    idx < maxAttendees ? (
-                      <React.Fragment key={idx}>
-                        <td>{idx + 1}</td>
-                        <td>
-                          <input value={attendees[idx]?.직종 || ""}
-                            onChange={e => updateAttendee(idx, "직종", e.target.value)}
-                            readOnly={isView} />
+          {/* 9명씩 두 표: 이동 순서가 어디서나 1~18번. 컴퓨터와 인쇄는 나란히, 휴대폰은 위아래 */}
+          <div className="edu-att-cols">
+            {[0, attRows].map(start => (
+              <table key={start} className="edu-attendee-tbl">
+                <colgroup>{["13%", "23%", "29%", "35%"].map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
+                <thead>
+                  <tr>
+                    <th>연번</th>
+                    <th>직종</th>
+                    <th>성명</th>
+                    <th>서 명</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Array.from({ length: attRows }, (_, i) => start + i).map(idx => (
+                    <tr key={idx}>
+                      <td>{idx + 1}</td>
+                      {["직종", "성명"].map(k => (
+                        <td key={k}>
+                          <input value={attendees[idx]?.[k] || ""} aria-label={`${idx + 1}번 ${k}`}
+                            onChange={e => updateAttendee(idx, k, e.target.value)} readOnly={isView} />
                         </td>
-                        <td>
-                          <input value={attendees[idx]?.성명 || ""}
-                            onChange={e => updateAttendee(idx, "성명", e.target.value)}
-                            readOnly={isView} />
-                        </td>
-                        <td style={{ height: 38 }}></td>
-                      </React.Fragment>
-                    ) : (
-                      <React.Fragment key={idx}>
-                        <td></td><td></td><td></td><td style={{ height: 38 }}></td>
-                      </React.Fragment>
-                    )
+                      ))}
+                      <td style={{ height: 38 }}></td>
+                    </tr>
                   ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                </tbody>
+              </table>
+            ))}
+          </div>
         </div>
 
       </div>
