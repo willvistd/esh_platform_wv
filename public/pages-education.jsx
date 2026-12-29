@@ -386,17 +386,13 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
   }, [editData?.id]);
 
   const update = (k, v) => setForm(s => ({ ...s, [k]: v }));
-  // 시간 값을 가장 가까운 10분 단위로 보정 (예: 09:37 → 09:40)
-  const snapTo10 = (t) => {
-    if (!t) return t;
-    const [h, m] = String(t).split(":").map(Number);
-    if (isNaN(h) || isNaN(m)) return t;
-    let mm = Math.round(m / 10) * 10, hh = h;
-    if (mm === 60) { mm = 0; hh = (h + 1) % 24; }
-    return String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
-  };
-  // 시간 칸 어디를 눌러도 고르는 창이 뜨게(기본은 시계 그림을 눌러야 뜬다)
-  const openPicker = (e) => { if (isView) return; try { e.target.showPicker(); } catch (_) {} };
+  // 남·여를 적으면 계를 자동으로 더한다
+  const updateCount = (who, sex, v) => setForm(s => {
+    const n = { ...s, [`${who}_${sex}`]: v };
+    const m = n[`${who}_남`], f = n[`${who}_여`];
+    n[`${who}_계`] = m === "" && f === "" ? "" : String((parseInt(m) || 0) + (parseInt(f) || 0));
+    return n;
+  });
   const updateAttendee = (i, k, v) => setAttendees(a => a.map((r, idx) => idx === i ? { ...r, [k]: v } : r));
 
   // MSDS 교육 실시 사유 체크 상태 (form.실시사유 = "1,3" 형태)
@@ -410,12 +406,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
   const currentEduType = eduTypes.find(t => t.label === eduType) || eduTypes[0] || EDU_TYPES[0];
   // 백엔드 type은 content 필드 직접 가짐, fallback은 EDU_CONTENT 맵 참조
   const eduContent = currentEduType?.content || EDU_CONTENT[currentEduType?.id] || "해당 교육의 법령 내용이 적용됩니다.";
-  // 참석자 명단 인원수 — 교육내용이 긴 종류는 1페이지에 맞게 줄임(2열 배치라 2명당 1줄).
-  const ATT_LIMIT = {
-    "MSDS": 16,                    // 8줄
-    "채용시교육_관리감독자": 16,     // 8줄 (교육내용 13항목으로 긴 편)
-  };
-  const maxAttendees = ATT_LIMIT[currentEduType?.id] ?? 18;
+  const maxAttendees = 18;   // 인쇄 1쪽에 들어가는 인원(2열 9줄)
   const attRows = Math.ceil(maxAttendees / 2);
 
   // 결재 권한 확인
@@ -559,6 +550,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
         }
 
         @media screen { .edu-pick + input { display: none !important; } }
+        @media screen { .edu-print-only { display: none; } }
         @media print { .edu-pick { display: none !important; } }
         /* ── 서식 표 스타일 (사업장명~교육내용) ── */
         .edu-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -585,7 +577,12 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
           font-size: 13px;
           padding: 2px 0;
           outline: none;
+          text-align: center;
         }
+        /* 숫자 칸의 위아래 화살표는 가운데 정렬을 밀어내므로 숨긴다 */
+        .edu-tbl input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+        .edu-tbl input[type="number"]::-webkit-inner-spin-button,
+        .edu-tbl input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
         .edu-attendee-tbl { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
         .edu-attendee-tbl td, .edu-attendee-tbl th {
           border: 1px solid #333;
@@ -612,6 +609,20 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
           padding: 3px; border-bottom: 1px solid #333;
         }
         .edu-approval-cell .ap-body { height: 48px; }
+        /* ── 참석자 18명까지 인쇄 1쪽에 들어가게 칸 높이를 줄인다 ── */
+        @media print {
+          .edu-print-title { margin-bottom: 12px !important; }
+          .edu-print-title h2 { font-size: 18pt !important; }
+          .edu-tbl { margin-top: 0 !important; }
+          .edu-tbl td { padding: 4px 8px !important; }
+          .edu-tbl .edu-content { padding: 6px 10px !important; font-size: 9.5pt !important; line-height: 1.45 !important; }
+          .edu-tbl .edu-content textarea { min-height: 0 !important; height: 34px; }
+          .edu-print-area ::placeholder { color: transparent !important; }
+          .edu-att-wrap { margin-top: 8px !important; }
+          .edu-attendee-tbl { margin-top: 4px; }
+          .edu-attendee-tbl th { padding: 4px 6px !important; }
+          .edu-attendee-tbl td { padding: 2px 6px !important; height: 38px !important; }
+        }
       `}</style>
 
       {/* 상단 버튼 (인쇄 제외) */}
@@ -674,7 +685,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
       <div className="edu-print-area card" style={{ padding: "40px 50px", border: "none", borderRadius: 0, background: "#fff", color: "#1d1d1f", boxShadow: "none" }}>
 
         {/* 제목 — 위험성평가와 동일 스타일(26px/800 중앙정렬) */}
-        <div style={{ textAlign: "center", marginBottom: 28 }}>
+        <div className="edu-print-title" style={{ textAlign: "center", marginBottom: 28 }}>
           <h2 style={{ fontSize: 26, fontWeight: 800, margin: 0 }}>{eduType} 교육일지</h2>
           {/* 화면에서만 보이는 드롭다운 */}
           {!isView && (
@@ -710,21 +721,21 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
             {/* 교육일자 / 교육시간 */}
             <tr>
               <td className="lbl">교육일자</td>
-              <td>
-                <KDate value={form.교육일자}
+              <td style={{ textAlign: "center" }}>
+                <KDate value={form.교육일자} style={{ textAlign: "center" }}
                   onChange={e => update("교육일자", e.target.value)} readOnly={isView} />
               </td>
               <td className="lbl">교육시간</td>
               <td colSpan={3}>
-                <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                  <input type="time" step={600} value={form.시작시간} style={{ width: 90, cursor: "pointer" }} onClick={openPicker}
-                    onChange={e => update("시작시간", e.target.value)}
-                    onBlur={e => update("시작시간", snapTo10(e.target.value))} readOnly={isView} />
-                  <span>~</span>
-                  <input type="time" step={600} value={form.종료시간} style={{ width: 90, cursor: "pointer" }} onClick={openPicker}
-                    onChange={e => update("종료시간", e.target.value)}
-                    onBlur={e => update("종료시간", snapTo10(e.target.value))} readOnly={isView} />
-                  <span style={{ color: "#666" }}>({currentEduType.hours})</span>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center", justifyContent: "center" }}>
+                  {["시작시간", "종료시간"].map((k, i) => (
+                    <React.Fragment key={k}>
+                      {i > 0 && <span>~</span>}
+                      {!isView && <span className="no-print"><KTime value={form[k]} onChange={e => update(k, e.target.value)} /></span>}
+                      <span className={isView ? "" : "edu-print-only"}>{form[k] || "\u00a0\u00a0\u00a0\u00a0:\u00a0\u00a0\u00a0\u00a0"}</span>
+                    </React.Fragment>
+                  ))}
+                  {!/^정기\s*교육/.test(currentEduType.label) && <span style={{ color: "#666" }}>({currentEduType.hours})</span>}
                 </div>
               </td>
             </tr>
@@ -741,18 +752,17 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
             <tr>
               <td className="lbl" style={{ background: "#fafafa" }}>교육 대상자 수</td>
               <td>
-                <input type="number" min="0" value={form.대상자수_계}
-                  onChange={e => update("대상자수_계", e.target.value)}
-                  style={{ textAlign: "center" }} readOnly={isView} />
+                <input type="number" min="0" value={form.대상자수_계} title="남과 여를 적으면 자동으로 더해집니다"
+                  style={{ textAlign: "center" }} readOnly />
               </td>
               <td>
                 <input type="number" min="0" value={form.대상자수_남}
-                  onChange={e => update("대상자수_남", e.target.value)}
+                  onChange={e => updateCount("대상자수", "남", e.target.value)}
                   style={{ textAlign: "center" }} readOnly={isView} />
               </td>
               <td>
                 <input type="number" min="0" value={form.대상자수_여}
-                  onChange={e => update("대상자수_여", e.target.value)}
+                  onChange={e => updateCount("대상자수", "여", e.target.value)}
                   style={{ textAlign: "center" }} readOnly={isView} />
               </td>
               <td rowSpan={2}>
@@ -765,18 +775,17 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
             <tr>
               <td className="lbl" style={{ background: "#fafafa" }}>교육 실시자 수</td>
               <td>
-                <input type="number" min="0" value={form.실시자수_계}
-                  onChange={e => update("실시자수_계", e.target.value)}
-                  style={{ textAlign: "center" }} readOnly={isView} />
+                <input type="number" min="0" value={form.실시자수_계} title="남과 여를 적으면 자동으로 더해집니다"
+                  style={{ textAlign: "center" }} readOnly />
               </td>
               <td>
                 <input type="number" min="0" value={form.실시자수_남}
-                  onChange={e => update("실시자수_남", e.target.value)}
+                  onChange={e => updateCount("실시자수", "남", e.target.value)}
                   style={{ textAlign: "center" }} readOnly={isView} />
               </td>
               <td>
                 <input type="number" min="0" value={form.실시자수_여}
-                  onChange={e => update("실시자수_여", e.target.value)}
+                  onChange={e => updateCount("실시자수", "여", e.target.value)}
                   style={{ textAlign: "center" }} readOnly={isView} />
               </td>
             </tr>
@@ -826,7 +835,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
             {/* 교육내용 */}
             <tr>
               <td className="lbl">교육내용</td>
-              <td colSpan={5} style={{ whiteSpace: "pre-line", fontSize: 12.5, lineHeight: 1.9, padding: "14px 12px", minHeight: 180 }}>
+              <td className="edu-content" colSpan={5} style={{ whiteSpace: "pre-line", fontSize: 12.5, lineHeight: 1.9, padding: "14px 12px", minHeight: 180 }}>
                 {eduContent}
                 {currentEduType.id === "MSDS" && (
                   <div style={{ marginTop: 8, borderTop: "1px dashed #ccc", paddingTop: 6 }}>
@@ -845,7 +854,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
         </table>
 
         {/* 참석자 명단 */}
-        <div style={{ marginTop: 16 }}>
+        <div className="edu-att-wrap" style={{ marginTop: 16 }}>
           <div style={{ textAlign: "center", fontWeight: 700, fontSize: 13, marginBottom: 8 }}>
             &lt; 참석자 명단 &gt;
           </div>
