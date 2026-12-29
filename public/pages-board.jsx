@@ -1233,8 +1233,8 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
   const order = orders[cat.id];
   const subOf = (it) => (isEdu ? libSubOf(it) : it.subCategory);   // 교육자료는 종류를 비운 것도 '기타'로 골라 볼 수 있게
   const openOrder = async () => {
-    const o = await window.WV_API.getLibraryOrder();            // 못 읽은 채 저장하면 정해 둔 순서를 덮으므로 다시 읽고 연다
-    if (!o) { alert("게시 순서를 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요."); return; }
+    const o = window.WV_API.getLibraryOrder ? await window.WV_API.getLibraryOrder() : null;            // 못 읽은 채 저장하면 정해 둔 순서를 덮으므로 다시 읽고 연다
+    if (!o) { alert("게시 순서를 불러오지 못했습니다. 화면을 새로 고친 뒤 다시 눌러 주세요."); return; }
     setOrders(o); setShowOrder(true);
   };
   const saveOrder = async (v) => {
@@ -1252,8 +1252,9 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
 
   const reload = React.useCallback(() => {
     setLoading(true);
+    // 배포 전에 열어 둔 창에는 getLibraryOrder 가 없을 수 있다(없으면 기본 순서로)
     // 이 자료실 카테고리 것만 스코프로 로드(썸네일 포함) — 다른 카테고리 base64 썸네일까지 받던 문제 해결
-    Promise.all([window.WV_API.getPosts(cat.id), isEdu ? window.WV_API.getLibraryOrder() : null]).then(([data, o]) => {
+    Promise.all([window.WV_API.getPosts(cat.id), isEdu && window.WV_API.getLibraryOrder ? window.WV_API.getLibraryOrder() : null]).then(([data, o]) => {
       if (o) setOrders(o);
       setItems(data.filter(p => p.categoryId === cat.id && p.status !== "deleted"));
       setLoading(false);
@@ -1278,7 +1279,7 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
   const subCats = React.useMemo(() => {
     const set = new Set();
     items.filter(inDept).forEach(it => { if (subOf(it)) set.add(subOf(it)); });
-    return ["전체", ...[...set].sort(libSubSort(order))];
+    return ["전체", ...[...set].sort(isEdu ? libSubSort(order) : (a, b) => a.localeCompare(b, "ko"))];
   }, [items, deptFilter, order]);
 
   const filtered = items.filter(it => {
