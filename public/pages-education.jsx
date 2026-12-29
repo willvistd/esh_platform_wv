@@ -395,6 +395,8 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
     if (mm === 60) { mm = 0; hh = (h + 1) % 24; }
     return String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
   };
+  // 시간 칸 어디를 눌러도 고르는 창이 뜨게(기본은 시계 그림을 눌러야 뜬다)
+  const openPicker = (e) => { if (isView) return; try { e.target.showPicker(); } catch (_) {} };
   const updateAttendee = (i, k, v) => setAttendees(a => a.map((r, idx) => idx === i ? { ...r, [k]: v } : r));
 
   // MSDS 교육 실시 사유 체크 상태 (form.실시사유 = "1,3" 형태)
@@ -526,7 +528,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
           }
 
           /* 6) 달력 아이콘 인쇄 시 숨김 */
-          input[type="date" min="1920-01-01" max="2100-12-31"]::-webkit-calendar-picker-indicator,
+          input[type="date"]::-webkit-calendar-picker-indicator,
           input[type="datetime-local"]::-webkit-calendar-picker-indicator,
           input[type="time"]::-webkit-calendar-picker-indicator,
           input[type="month"]::-webkit-calendar-picker-indicator,
@@ -574,7 +576,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
           font-size: 13px;
         }
         .edu-tbl input[type="text"],
-        .edu-tbl input[type="date" min="1920-01-01" max="2100-12-31"],
+        .edu-tbl input[type="date"],
         .edu-tbl input[type="time"],
         .edu-tbl input[type="number"] {
           width: 100%;
@@ -715,11 +717,11 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
               <td className="lbl">교육시간</td>
               <td colSpan={3}>
                 <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                  <input type="time" step={600} value={form.시작시간} style={{ width: 90 }}
+                  <input type="time" step={600} value={form.시작시간} style={{ width: 90, cursor: "pointer" }} onClick={openPicker}
                     onChange={e => update("시작시간", e.target.value)}
                     onBlur={e => update("시작시간", snapTo10(e.target.value))} readOnly={isView} />
                   <span>~</span>
-                  <input type="time" step={600} value={form.종료시간} style={{ width: 90 }}
+                  <input type="time" step={600} value={form.종료시간} style={{ width: 90, cursor: "pointer" }} onClick={openPicker}
                     onChange={e => update("종료시간", e.target.value)}
                     onBlur={e => update("종료시간", snapTo10(e.target.value))} readOnly={isView} />
                   <span style={{ color: "#666" }}>({currentEduType.hours})</span>
@@ -971,7 +973,7 @@ const EducationAttendeeSheet = ({ onNav, currentUser }) => {
             border: none !important; background: transparent !important; color: #000 !important;
             -webkit-appearance: none !important; appearance: none !important; outline: none !important;
           }
-          input[type="date" min="1920-01-01" max="2100-12-31"]::-webkit-calendar-picker-indicator {
+          input[type="date"]::-webkit-calendar-picker-indicator {
             display: none !important; opacity: 0 !important; width: 0 !important; padding: 0 !important;
           }
         }

@@ -7246,6 +7246,18 @@ app.get('/api/ai-legal', async (req, res) => {
   }
 });
 
+// ── AI 답변에 적힌 조문이 법령 원문에 있는지 확인 ──
+app.post('/api/law-cite-check', async (req, res) => {
+  const oc = process.env.LAWGO_OC || process.env.lawgo_oc || process.env.LAW_GO_OC || process.env.LAW_OC;
+  if (!oc) return res.json({ ok: false, message: '법령정보센터 인증키가 없습니다.' });
+  try {
+    res.json({ ok: true, cites: await require('./lawcite').checkCites(String((req.body && req.body.text) || '').slice(0, 20000), oc) });
+  } catch (e) {
+    console.error('[law-cite]', e.message);
+    res.status(500).json({ ok: false, message: '조문 확인 중 오류가 났습니다.' });
+  }
+});
+
 // ── 국가법령정보센터(law.go.kr) 법령 검색 프록시 ──
 //   공동활용 OpenAPI. 인증키(OC)는 환경변수 LAWGO_OC(= open.law.go.kr 신청 ID, 보통 이메일 앞부분).
 //   법령상세링크를 그대로 사용해 실제 법령 원문 페이지로 딥링크.
