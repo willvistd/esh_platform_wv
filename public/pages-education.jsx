@@ -609,6 +609,23 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
           padding: 3px; border-bottom: 1px solid #333;
         }
         .edu-approval-cell .ap-body { height: 48px; }
+        /* ── 휴대폰: 표를 화면 폭에 맞추고, 참석자는 1~18번을 한 줄로 세운다(인쇄에는 영향 없음) ── */
+        @media screen and (max-width: 768px) {
+          .edu-print-area { padding: 20px 0 !important; margin: 0 -24px; }
+          .edu-print-title h2 { font-size: 20px !important; }
+          .edu-tbl td { padding: 8px 3px; }
+          .edu-tbl .lbl { padding: 8px 2px; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+          .edu-tbl col:nth-child(1) { width: 70px !important; }
+          .edu-tbl col:nth-child(2) { width: 28%; }
+          .edu-tbl col:nth-child(3), .edu-tbl col:nth-child(4), .edu-tbl col:nth-child(5) { width: 37px !important; }
+          .edu-attendee-tbl, .edu-attendee-tbl thead, .edu-attendee-tbl tbody { display: block; }
+          .edu-attendee-tbl { border: solid #333; border-width: 1px 0 0 1px; }
+          .edu-attendee-tbl thead tr, .edu-attendee-tbl tbody { display: grid; grid-template-columns: 44px 1fr 1fr 1fr; }
+          .edu-attendee-tbl tbody tr { display: contents; }
+          .edu-attendee-tbl th, .edu-attendee-tbl td { width: auto !important; height: auto !important; border-width: 0 1px 1px 0; }
+          .edu-attendee-tbl th:nth-child(n+5) { display: none; }
+          .edu-attendee-tbl td:nth-child(n+5) { order: 1; }
+        }
         /* ── 참석자 18명까지 인쇄 1쪽에 들어가게 칸 높이를 줄인다 ── */
         @media print {
           .edu-print-title { margin-bottom: 12px !important; }
@@ -625,7 +642,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
       `}</style>
 
       {/* 상단 버튼 (인쇄 제외) */}
-      <div className="edu-no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+      <div className="edu-no-print" style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <button className="btn btn-ghost" onClick={() => onNav({ name: "education-log-list" })}>
             <Icon name="arrow-left" size={14} /> 목록으로
