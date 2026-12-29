@@ -350,7 +350,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
     실시자수_계: editData?.["실시자수_계"] || "",
     실시자수_남: editData?.["실시자수_남"] || "",
     실시자수_여: editData?.["실시자수_여"] || "",
-    미참석사유: editData?.["미참석사유"] || "",
+    미실시사유: editData?.["미실시사유"] || "",
     강사명: editData?.["강사명"] || "",
     강사직책: editData?.["강사직책"] || "",
     교육장소: editData?.["교육장소"] || "",
@@ -765,8 +765,8 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
                   style={{ textAlign: "center" }} readOnly={isView} />
               </td>
               <td rowSpan={2}>
-                <input type="text" value={form.미참석사유}
-                  onChange={e => update("미참석사유", e.target.value)}
+                <input type="text" value={form.미실시사유}
+                  onChange={e => update("미실시사유", e.target.value)}
                   placeholder="미참석 사유" readOnly={isView} />
               </td>
             </tr>
