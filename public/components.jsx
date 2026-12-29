@@ -926,6 +926,7 @@ const KTime = ({ value, onChange, style = {}, disabled = false }) => {
   };
   const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
   const mins = ["00", "10", "20", "30", "40", "50"];
+  if (m && !mins.includes(m)) mins.push(m); // 예전에 저장된 14:34 같은 값도 그대로 보이게
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
       <select value={h} disabled={disabled} onChange={e => emit(e.target.value, m || "00")} style={sel}>
