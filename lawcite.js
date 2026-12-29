@@ -12,9 +12,10 @@ const ART = '제\\s*\\d+\\s*조(?:\\s*의\\s*\\d+)?';
 const RUN = `(?:\\s*[」』]?\\s*(?:및|와|과|[,·ㆍ])?\\s*${ART}(?:\\s*\\([^)]{0,40}\\))?(?:\\s*제\\s*\\d+\\s*[항호])*)+`;
 const CITE_RE = new RegExp(`(?:${LAWS.map(l => `(${l[1]})`).join('|')})(${RUN})`, 'g');
 
+// 긴 공백은 아래 정규식을 몇 분씩 붙잡으므로 먼저 한 칸으로 줄인다
 function extractCites(text) {
   const out = new Map();
-  for (const m of String(text || '').replace(/\*\*/g, '').matchAll(CITE_RE)) {
+  for (const m of String(text || '').replace(/\*\*/g, '').replace(/\s+/g, ' ').matchAll(CITE_RE)) {
     const law = LAWS[m.slice(1, LAWS.length + 1).findIndex(Boolean)][0];
     for (const a of m[LAWS.length + 1].matchAll(/제\s*(\d+)\s*조(?:\s*의\s*(\d+))?/g)) {
       const no = `제${a[1]}조${a[2] ? '의' + a[2] : ''}`;
