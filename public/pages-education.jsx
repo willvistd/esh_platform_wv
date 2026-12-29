@@ -616,7 +616,6 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
           .edu-tbl { margin-top: 0 !important; }
           .edu-tbl td { padding: 4px 8px !important; }
           .edu-tbl .edu-content { padding: 6px 10px !important; font-size: 9.5pt !important; line-height: 1.45 !important; }
-          .edu-tbl .edu-content textarea { min-height: 0 !important; height: 34px; }
           .edu-print-area ::placeholder { color: transparent !important; }
           .edu-att-wrap { margin-top: 8px !important; }
           .edu-attendee-tbl { margin-top: 4px; }
@@ -735,7 +734,7 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
                       <span className={isView ? "" : "edu-print-only"}>{form[k] || "\u00a0\u00a0\u00a0\u00a0:\u00a0\u00a0\u00a0\u00a0"}</span>
                     </React.Fragment>
                   ))}
-                  {!/^정기\s*교육/.test(currentEduType.label) && <span style={{ color: "#666" }}>({currentEduType.hours})</span>}
+                  {currentEduType.id !== "MSDS" && !/^정기\s*교육/.test(currentEduType.label) && <span style={{ color: "#666" }}>({currentEduType.hours})</span>}
                 </div>
               </td>
             </tr>
@@ -839,13 +838,15 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
                 {eduContent}
                 {currentEduType.id === "MSDS" && (
                   <div style={{ marginTop: 8, borderTop: "1px dashed #ccc", paddingTop: 6 }}>
-                    <textarea
+                    <textarea className="no-print"
                       style={{ width: "100%", border: "none", background: "transparent", resize: "none", fontSize: 11.5, outline: "none", minHeight: 60 }}
                       placeholder="현재 사용 중인 대상화학물질의 명칭을 입력하세요"
                       readOnly={isView}
                       value={form.추가교육내용 || ""}
                       onChange={e => update("추가교육내용", e.target.value)}
                     />
+                    {/* 입력칸은 인쇄 때 넘친 줄이 잘려서 글자로 따로 찍는다 */}
+                    <div className="edu-print-only">{form.추가교육내용}</div>
                   </div>
                 )}
               </td>
