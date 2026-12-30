@@ -115,8 +115,9 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
   // 보이는 일지는 서버가 거른다: 본인이 쓴 것 + 담당 사업장의 것(시스템 관리자·안전관리자·교육 담당은 전사). 여기서 이름으로 다시 거르지 말 것
   const scopeLabel = (() => {
     if (["admin", "safety", "hs_chief", "edu"].includes(role)) return "전사 전체";
+    if (window.WV_isSiteViewer(currentUser)) return "내가 작성한 일지와 담당 사업장";
     if (role === "manager") return "내가 작성한 일지와 우리 팀 사업장";
-    if (["ceo", "exec", "viewer", "team"].includes(role) && !window.WV_isSiteViewer(currentUser)) return ({ all: "전사 사업장", wv: "윌앤비전 전체 사업장" })[window.WV_siteScope(currentUser)] || "우리 본부 사업장";
+    if (["ceo", "exec", "viewer", "team"].includes(role)) return ({ all: "전사 사업장", wv: "윌앤비전 전체 사업장" })[window.WV_siteScope(currentUser)] || "우리 본부 사업장";
     return "내가 작성한 일지와 담당 사업장";
   })();
 
