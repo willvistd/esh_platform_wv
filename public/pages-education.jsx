@@ -91,7 +91,6 @@ const ROLE_LABEL = {
 // ── 교육일지 목록 ──
 const EducationLogList = ({ onNav, currentUser, role }) => {
   const [logs, setLogs] = React.useState([]);
-  const [sites, setSites] = React.useState([]); // 권한별 필터링용
   const [loading, setLoading] = React.useState(true);
   const [search, setSearch] = React.useState("");
   const [typeFilter, setTypeFilter] = React.useState("전체");
@@ -103,64 +102,22 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
   // admin / 안전관리자만 교육종류 관리 가능
   const canManageTypes = ["admin", "safety", "ceo", "hs_chief", "edu"].includes(role);
 
-  const [hqList, setHqList] = React.useState([]);
   const reloadLogs = React.useCallback(() => {
     setLoading(true); setLoadErr(false);
-    Promise.all([
-      window.WV_API.getEduLogs(),
-      window.WV_API.getSites ? window.WV_API.getSites() : Promise.resolve([]),
-      window.WV_API.getHQs ? window.WV_API.getHQs().catch(() => []) : Promise.resolve([]),
-    ]).then(([logData, siteData, hqData]) => {
-      setHqList(Array.isArray(hqData) ? hqData : []);
+    window.WV_API.getEduLogs().then(logData => {
       setLogs(logData);
-      setSites(Array.isArray(siteData) ? siteData : (siteData?.sites || []));
       setLoading(false);
     }).catch(() => { setLoadErr(true); setLoading(false); });
   }, []);
 
   React.useEffect(() => { reloadLogs(); }, [reloadLogs]);
 
-  // ──────────────────────────────────────────────
-  // 권한별 가시성 필터링
-  //   admin / safety: 전체 (전사 안전관리 책임)
-  //   manager / staff: 본인 본부 사업장의 일지만 (사업장명 ↔ site.hqId 매칭)
-  //   site_manager / site_staff: 본인 담당 사업장(siteIds)의 일지만
-  // ──────────────────────────────────────────────
-  const visibleLogs = React.useMemo(() => {
-    if (["admin", "safety", "ceo", "hs_chief", "edu"].includes(role)) return logs;
-
-    // 사용자가 볼 수 있는 사업장명 집합 만들기
-    const allowedSiteNames = new Set();
-
-    // 계정이 볼 수 있는 사업장(공통 권한 헬퍼): 팀 공용·팀장=소속 본부, 사업 담당자·현장=지정 사업장,
-    //   팀원=노무지원·인사·총무·회계는 전사, 그 외는 없음(본인 작성분만)
-    const permSites = (window.WV_PERMS && window.WV_PERMS.filterSitesForUser(sites, currentUser, hqList)) || [];
-    permSites.forEach(s => allowedSiteNames.add(s.name));
-
-    // 항상 본인이 작성한 건 보임 (안전망)
-    return logs.filter(l => {
-      if (l["작성자"] === currentUser?.name || l.canEdit) return true;   // 서버가 사업장 번호로 내 것이라 한 일지(이름 띄어쓰기가 달라도)
-      const logSiteName = l["사업장명"] || "";
-      // 정확 일치 또는 부분 일치 (수기 입력 오차 대응)
-      for (const name of allowedSiteNames) {
-        if (!name) continue;
-        if (logSiteName === name || logSiteName.includes(name) || name.includes(logSiteName)) {
-          return true;
-        }
-      }
-      return false;
-    });
-  }, [logs, sites, hqList, role, currentUser]);
-
-  // 권한 라벨 (안내용)
+  // 보이는 일지는 서버가 거른다: 본인이 쓴 것 + 담당 사업장의 것(시스템 관리자·안전관리자·교육 담당은 전사). 여기서 이름으로 다시 거르지 말 것
   const scopeLabel = (() => {
-    if (role === "admin") return "전사 전체";
-    if (role === "safety") return "전사 안전보건 자료";
-    const sc = window.WV_siteScope ? window.WV_siteScope(currentUser) : "";
-    if (sc === "all") return "전사 사업장";
-    if (sc === "hq") return "본인 본부 사업장";
-    if (sc === "assigned") return "본인 담당 사업장";
-    return "본인 작성분";
+    if (["admin", "safety", "hs_chief", "edu"].includes(role)) return "전사 전체";
+    if (role === "manager") return "내가 작성한 일지와 우리 팀 사업장";
+    if (["ceo", "exec", "viewer", "team"].includes(role)) return window.WV_siteScope(currentUser) === "all" ? "전사 사업장" : "우리 본부 사업장";
+    return "내가 작성한 일지와 담당 사업장";
   })();
 
   // 수정·삭제 가능 여부는 서버가 정해서 보낸다(삭제 = 시스템 관리자·교육 담당·그 사업장 담당자)
@@ -182,7 +139,7 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
     }
   };
 
-  const filtered = visibleLogs.filter(l => {
+  const filtered = logs.filter(l => {
     const matchType = typeFilter === "전체" || l["교육종류"] === typeFilter;
     const matchSearch = !search || l["사업장명"]?.includes(search) || l["강사명"]?.includes(search);
     return matchType && matchSearch;
@@ -209,7 +166,7 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
             <span style={{
               marginLeft: 8, padding: "2px 8px", borderRadius: 10, fontSize: 11,
               background: "var(--bg-sunk)", color: "var(--fg-2)", border: "1px solid var(--line)",
-            }}>📂 조회 범위: {scopeLabel}</span>
+            }}>조회 범위: {scopeLabel}</span>
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
@@ -243,7 +200,7 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
         <div className="card" style={{ padding: 48, textAlign: "center", color: "var(--fg-3)" }}>
           <Icon name="file" size={32} />
           <div style={{ marginTop: 12 }}>
-            {visibleLogs.length === 0
+            {logs.length === 0
               ? `조회 범위(${scopeLabel}) 내 교육일지가 없습니다.`
               : "검색 결과가 없습니다."}
           </div>
@@ -303,21 +260,21 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
           </table>
         </div>
       )}
-      {!loading && visibleLogs.length > 0 && (
+      {!loading && logs.length > 0 && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12, marginTop: 20 }}>
           <div className="card" style={{ padding: 20, textAlign: "center" }}>
-            <div style={{ fontSize: 28, fontWeight: 700, color: "var(--primary)" }}>{visibleLogs.length}</div>
+            <div style={{ fontSize: 28, fontWeight: 700, color: "var(--primary)" }}>{logs.length}</div>
             <div style={{ fontSize: 12, color: "var(--fg-3)", marginTop: 4 }}>교육 실시 ({scopeLabel})</div>
           </div>
           <div className="card" style={{ padding: 20, textAlign: "center" }}>
             <div style={{ fontSize: 28, fontWeight: 700, color: "var(--success)" }}>
-              {[...new Set(visibleLogs.map(l => l["사업장명"]))].length}
+              {[...new Set(logs.map(l => l["사업장명"]))].length}
             </div>
             <div style={{ fontSize: 12, color: "var(--fg-3)", marginTop: 4 }}>교육 실시 사업장</div>
           </div>
           <div className="card" style={{ padding: 20, textAlign: "center" }}>
             <div style={{ fontSize: 28, fontWeight: 700, color: "var(--warning)" }}>
-              {visibleLogs.reduce((sum, l) => sum + (parseInt(l["실시자수_계"]) || 0), 0)}
+              {logs.reduce((sum, l) => sum + (parseInt(l["실시자수_계"]) || 0), 0)}
             </div>
             <div style={{ fontSize: 12, color: "var(--fg-3)", marginTop: 4 }}>총 교육 인원</div>
           </div>

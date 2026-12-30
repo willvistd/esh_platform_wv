@@ -4653,6 +4653,16 @@ app.get('/api/compliance-board', async (req, res) => {
 //   열람 전용·임원은 둘 다 안 된다. 판단을 못 하면(DB 오류) 던져서 허용하지 않는다.
 //   '담당자' = 현장 계정·사업 담당자·팀장·팀 공용은 자기 범위의 사업장, 그 밖(팀원 등)은 계정에 지정된 사업장만.
 //     (노무지원·인사팀은 전 사업장을 보지만 담당자가 아니므로, 전부를 지울 수 있게 두지 않는다)
+// 만든 본인인가. 만든 계정 번호가 없는 옛 자료는 작성자 이름으로 본다. 현장 계정 이름은 만드는 사람이 정하므로 믿지 않는다
+const isMyDoc = (req, name) => (r) => (r.authorId ? String(r.authorId) === String(req.session.uid) : !isSiteAgent(req) && !!noSpace(name) && noSpace(r['작성자']) === noSpace(name));
+// 교육일지를 볼 수 있는가 (소유자 지시 2026-12-30): 본인이 쓴 것 + 담당 사업장의 것. 범위는 위험성평가와 같고, 교육 담당은 전사
+async function eduLogViewer(req) {
+  if (roleOf(req) === 'edu') return () => true;
+  const scope = await riskReadScope(req);
+  if (!scope) return () => true;
+  const mine = isMyDoc(req, ((await pool.query('SELECT name FROM users WHERE id=$1', [scope.uid])).rows[0] || {}).name);
+  return (r) => mine(r) || (!!r.siteId && scope.ids.has(String(r.siteId)));
+}
 async function fieldDocAccess(req, { edu = false } = {}) {
   const role = roleOf(req), uid = String((req.session && req.session.uid) || '');
   const none = { edit: () => false, del: () => false, siteEdit: () => false };
@@ -4665,14 +4675,14 @@ async function fieldDocAccess(req, { edu = false } = {}) {
   const canEditIds = scope && new Set(scope.map(String));
   const care = ['manager', 'team', 'biz_manager'].includes(role) ? canEditIds : new Set(csvIds(me.siteIds));
   // 사업장은 번호로만 판단한다. 이름으로 보면 그 이름으로 사업장을 등록하거나 이름을 바꿔 남의 자료를 열 수 있다
-  //   만든 계정 번호가 없는 옛 자료는 작성자 이름으로 본다. 현장 계정 이름은 만드는 사람이 정하므로 믿지 않는다
-  const mine = (r) => (r.authorId ? String(r.authorId) === uid : !isSiteAgent(req) && !!noSpace(me.name) && noSpace(r['작성자']) === noSpace(me.name));
+  const mine = isMyDoc(req, me.name);
+  const canView = edu ? await eduLogViewer(req) : () => true;   // 안 보이는 교육일지는 고칠 수도 없다
   const siteEdit = (r) => !r.siteId || !canEditIds || canEditIds.has(String(r.siteId));
   return {
     siteEdit,   // 이 사업장 것으로 올려도 되는가(번호가 없는 = 등록 안 된 이름은 허용)
-    edit: (r) => !canEditIds || (!!r.siteId && canEditIds.has(String(r.siteId))) || mine(r),
+    edit: (r) => canView(r) && (!canEditIds || (!!r.siteId && canEditIds.has(String(r.siteId))) || mine(r)),
     // 사업장 번호가 없으면 담당자를 알 수 없으므로 만든 본인이 지운다
-    del: (r) => (r.siteId ? care.has(String(r.siteId)) : mine(r)),
+    del: (r) => canView(r) && (r.siteId ? care.has(String(r.siteId)) : mine(r)),
   };
 }
 // 교육일지에 적힌 사업장 이름 → 사업장 번호. 같은 이름이 여럿이면 내가 맡은 곳, 등록 안 된 이름이면 null
@@ -4858,9 +4868,15 @@ app.delete('/api/worker-feedback/:id', async (req, res) => {
 // ── 안전보건교육 일지 ──
 app.get('/api/edu-logs', async (req, res) => {
   try {
+    if (req.query.count) {   // 법령 점검 화면의 교육 건수용: 그 화면에서 볼 수 있는 사업장의 종류·날짜만(내용과 사람 이름은 보내지 않음)
+      const ids = await drillSiteScope(req);
+      const c = await pool.query(`SELECT "교육종류","사업장명","교육일자" FROM education_logs ${ids ? 'WHERE "siteId" = ANY($1::int[])' : ''}`, ids ? [ids] : []);
+      return res.json({ logs: c.rows });
+    }
     const result = await pool.query('SELECT * FROM education_logs ORDER BY "교육일자" DESC, id DESC');
+    const canView = await eduLogViewer(req);
     const acc = await fieldDocAccess(req, { edu: true });
-    res.json({ logs: result.rows.map(r => ({ ...r, canEdit: acc.edit(r), canDelete: acc.del(r) })) });
+    res.json({ logs: result.rows.filter(canView).map(r => ({ ...r, canEdit: acc.edit(r), canDelete: acc.del(r) })) });
   } catch (e) {
     console.error('GET /api/edu-logs 오류:', e);
     res.status(500).json({ error: e.message });
@@ -4980,10 +4996,11 @@ app.delete('/api/edu-logs/:id', async (req, res) => {
 app.get('/api/edu-attendees', async (req, res) => {
   try {
     const eduId = req.query.educationId;
-    const sql = eduId
-      ? 'SELECT * FROM education_attendees WHERE "educationId"=$1 ORDER BY "번호", id'
-      : 'SELECT * FROM education_attendees ORDER BY "educationId", "번호", id';
-    const result = await pool.query(sql, eduId ? [eduId] : []);
+    if (eduId && !/^\d+$/.test(String(eduId))) return res.json({ attendees: [] });
+    const logs = await pool.query(`SELECT id, "작성자", "authorId", "siteId" FROM education_logs ${eduId ? 'WHERE id=$1' : ''}`, eduId ? [eduId] : []);
+    const canView = await eduLogViewer(req);
+    if (eduId && logs.rowCount && deny(canView(logs.rows[0]), res, '본인이 작성했거나 담당하는 사업장의 교육일지만 볼 수 있습니다.')) return;
+    const result = await pool.query('SELECT * FROM education_attendees WHERE "educationId" = ANY($1::int[]) ORDER BY "educationId", "번호", id', [logs.rows.filter(canView).map(r => r.id)]);
     res.json({ attendees: result.rows });
   } catch (e) {
     console.error('GET /api/edu-attendees 오류:', e);

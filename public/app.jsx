@@ -201,8 +201,8 @@ const api = {
     });
     return await res.json();
   },
-  async getEduLogs() {
-    const res = await fetch(ENDPOINTS.eduLogs);   // 못 불러온 것을 '없음'으로 보이지 않게 오류를 던진다
+  async getEduLogs(countOnly) {
+    const res = await fetch(ENDPOINTS.eduLogs + (countOnly ? "?count=1" : ""));   // 못 불러온 것을 '없음'으로 보이지 않게 오류를 던진다
     if (!res.ok) throw new Error(`불러오기 실패 (${res.status})`);
     return (await res.json()).logs || [];
   },

@@ -92,7 +92,7 @@ function LawCheckView({ onNav, currentUser }) {
     Promise.all([
       window.WV_API.getSites ? window.WV_API.getSites() : [],
       window.WV_API.getHQs ? window.WV_API.getHQs().catch(() => []) : [],
-      window.WV_API.getEduLogs ? window.WV_API.getEduLogs().catch(() => null) : null,
+      window.WV_API.getEduLogs ? window.WV_API.getEduLogs(true).catch(() => null) : null,
     ]).then(([s, h, logs]) => {
       const list = Array.isArray(s) ? s : [];
       const mine = window.WV_PERMS ? window.WV_PERMS.filterSitesByAssignment(list, currentUser, Array.isArray(h) ? h : []) : list;
