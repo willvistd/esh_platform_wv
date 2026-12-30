@@ -1139,6 +1139,82 @@ const ytId = (url) => {
 const ytThumb = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
 const ytEmbed = (id) => `https://www.youtube-nocookie.com/embed/${id}`;
 
+// 교육자료를 교육종류끼리 묶고 정해 둔 순서로 세운다. 순서를 안 정한 종류는 뒤에 가나다순('기타'는 맨 끝), 새 자료는 묶음 맨 앞
+const LIB_NO_SUB = "기타";
+const libSubOf = (it) => it.subCategory || LIB_NO_SUB;
+const libSubSort = (order) => {
+  const subs = (order && order.subs) || [];
+  // '기타'를 맨 끝에 둔 채 저장했으면, 나중에 생긴 종류보다도 뒤에 둔다
+  const rank = (s) => { const i = subs.indexOf(s); return s === LIB_NO_SUB && (i < 0 || i === subs.length - 1) ? 1e9 : i < 0 ? 1e8 : i; };
+  return (a, b) => rank(a) - rank(b) || a.localeCompare(b, "ko");
+};
+const libGroups = (items, order) => {
+  const pos = new Map(((order && order.ids) || []).map((id, i) => [String(id), i]));
+  const at = (it) => (pos.has(String(it.id)) ? pos.get(String(it.id)) : -1);
+  return [...new Set(items.map(libSubOf))].sort(libSubSort(order))
+    .map(sub => ({ sub, list: items.filter(it => libSubOf(it) === sub).sort((a, b) => at(a) - at(b)) }));
+};
+
+const LibraryOrderModal = ({ groups: initial, onClose, onSave }) => {
+  const [groups, setGroups] = React.useState(initial);
+  const [open, setOpen] = React.useState(null);      // 자료를 펼쳐 놓은 교육종류
+  const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const move = (arr, from, to) => { const n = [...arr]; n.splice(to, 0, n.splice(from, 1)[0]); return n; };
+  const close = () => { if (groups === initial || window.confirm("바꾼 순서를 저장하지 않고 닫을까요?")) onClose(); };
+  const save = async () => {
+    setSaving(true); setError("");
+    try { await onSave({ subs: groups.map(g => g.sub), ids: groups.flatMap(g => g.list.map(it => it.id)) }); }
+    catch (e) { setError("저장 실패: " + (e.message || e)); setSaving(false); }
+  };
+  const bs = { minWidth: 32, height: 32, border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", cursor: "pointer", fontSize: 13, color: "var(--fg-2)", padding: "0 8px", flexShrink: 0, whiteSpace: "nowrap" };
+  const btns = (name, i, len, go) => (<>
+    {[["맨 앞", "맨 앞으로", 0, i === 0], ["▲", "위로", i - 1, i === 0], ["▼", "아래로", i + 1, i === len - 1]].map(([t, tip, to, off]) => (
+      <button key={t} type="button" style={{ ...bs, opacity: off ? 0.35 : 1 }} disabled={saving || off} title={tip} aria-label={name + " " + tip} onClick={() => go(to)}>{t}</button>
+    ))}
+  </>);
+  return (
+    <div className="modal-overlay">
+      <div className="modal" style={{ maxWidth: 620 }}>
+        <div className="modal-hd">
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>게시 순서 바꾸기</h2>
+          <button className="btn btn-ghost btn-sm" onClick={close} disabled={saving} aria-label="닫기"><Icon name="x" size={14} /></button>
+        </div>
+        <div className="modal-bd" style={{ padding: 16 }}>
+          <div style={{ fontSize: 13, color: "var(--fg-3)", marginBottom: 12, lineHeight: 1.6 }}>
+            교육종류 이름을 누르면 그 안의 자료가 펼쳐집니다. 저장하면 모든 직원에게 이 순서로 보입니다.
+          </div>
+          {groups.map((g, gi) => (
+            <div key={g.sub} style={{ border: "1px solid var(--line)", borderRadius: 8, marginBottom: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 10px", background: "var(--bg-sunk)", borderRadius: 8 }}>
+                <button type="button" aria-expanded={open === g.sub} onClick={() => setOpen(open === g.sub ? null : g.sub)}
+                  style={{ flex: 1, minWidth: 0, textAlign: "left", border: 0, background: "none", cursor: "pointer", fontSize: 14, fontWeight: 700, color: "var(--fg)", padding: "4px 0", overflowWrap: "anywhere" }}>
+                  <span style={{ display: "inline-block", marginRight: 6, transform: open === g.sub ? "rotate(90deg)" : "none" }}><Icon name="chevron-right" size={12} /></span>
+                  {g.sub} <span style={{ fontWeight: 500, fontSize: 13, color: "var(--fg-3)" }}>{g.list.length}건</span>
+                </button>
+                {btns(g.sub, gi, groups.length, to => setGroups(move(groups, gi, to)))}
+              </div>
+              {open === g.sub && g.list.map((it, i) => (
+                <div key={it.id} style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 10px", borderTop: "1px solid var(--line)" }}>
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 13, overflowWrap: "anywhere" }}>{i + 1}. {it.title}</span>
+                  {btns(it.title, i, g.list.length, to => setGroups(groups.map(x => (x === g ? { ...g, list: move(g.list, i, to) } : x))))}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        {error && <div role="alert" style={{ color: "var(--danger)", fontSize: 13, padding: "10px 24px", background: "color-mix(in oklab, var(--danger) 10%, transparent)" }}>{error}</div>}
+        <div className="modal-ft">
+          <button className="btn btn-secondary" onClick={close} disabled={saving}>취소</button>
+          <button className="btn btn-primary" onClick={save} disabled={saving || groups === initial}>
+            {saving ? <span className="login-spinner" /> : <><Icon name="check" size={14} /> 저장</>}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
   const D = window.WV_DATA;
   const can = D.can[role] || D.can["staff"];
@@ -1150,6 +1226,22 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
   const [showUpload, setShowUpload] = React.useState(false);
   const [editItem, setEditItem] = React.useState(null);
   const [detailItem, setDetailItem] = React.useState(null);     // 카드 클릭 → 본문 보기
+  // shortcut: 카테고리 이름에 '교육'이 있어야 묶는다. 다른 자료실도 묶으려면 카테고리 설정으로 바꿀 것
+  const isEdu = String(cat.name || "").includes("교육");
+  const [orders, setOrders] = React.useState({});               // 게시 순서 설정(카테고리별)
+  const [showOrder, setShowOrder] = React.useState(false);
+  const order = orders[cat.id];
+  const subOf = (it) => (isEdu ? libSubOf(it) : it.subCategory);   // 교육자료는 종류를 비운 것도 '기타'로 골라 볼 수 있게
+  const openOrder = async () => {
+    const o = window.WV_API.getLibraryOrder ? await window.WV_API.getLibraryOrder() : null;            // 못 읽은 채 저장하면 정해 둔 순서를 덮으므로 다시 읽고 연다
+    if (!o) { alert("게시 순서를 불러오지 못했습니다. 화면을 새로 고친 뒤 다시 눌러 주세요."); return; }
+    setOrders(o); setShowOrder(true);
+  };
+  const saveOrder = async (v) => {
+    const next = { ...orders, [cat.id]: v };
+    await window.WV_API.saveLibraryOrder(next);
+    setOrders(next); setShowOrder(false);
+  };
 
   // 부서(departments) CSV → 배열 (등록 화면 순서 EDU_DEPTS 기준으로 정렬)
   const sortDepts = (arr) => [...arr].sort((a, b) => {
@@ -1160,12 +1252,14 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
 
   const reload = React.useCallback(() => {
     setLoading(true);
+    // 배포 전에 열어 둔 창에는 getLibraryOrder 가 없을 수 있다(없으면 기본 순서로)
     // 이 자료실 카테고리 것만 스코프로 로드(썸네일 포함) — 다른 카테고리 base64 썸네일까지 받던 문제 해결
-    window.WV_API.getPosts(cat.id).then(data => {
+    Promise.all([window.WV_API.getPosts(cat.id), isEdu && window.WV_API.getLibraryOrder ? window.WV_API.getLibraryOrder() : null]).then(([data, o]) => {
+      if (o) setOrders(o);
       setItems(data.filter(p => p.categoryId === cat.id && p.status !== "deleted"));
       setLoading(false);
     }).catch(() => setLoading(false));
-  }, [cat.id]);
+  }, [cat.id, isEdu]);
   React.useEffect(() => { reload(); }, [reload]);
 
   // 부서 목록 (등록된 자료의 departments에서 추출) — '부서 지정 안함'도 뒤에
@@ -1184,13 +1278,13 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
   // 교육종류(subCategory) 목록 — 선택 부서 범위 안에서 추출
   const subCats = React.useMemo(() => {
     const set = new Set();
-    items.filter(inDept).forEach(it => { if (it.subCategory) set.add(it.subCategory); });
-    return ["전체", ...[...set].sort((a, b) => a.localeCompare(b, "ko"))];
-  }, [items, deptFilter]);
+    items.filter(inDept).forEach(it => { if (subOf(it)) set.add(subOf(it)); });
+    return ["전체", ...[...set].sort(isEdu ? libSubSort(order) : (a, b) => a.localeCompare(b, "ko"))];
+  }, [items, deptFilter, order]);
 
   const filtered = items.filter(it => {
     const matchDept = inDept(it);
-    const matchSub = subFilter === "전체" || it.subCategory === subFilter;
+    const matchSub = subFilter === "전체" || subOf(it) === subFilter;
     const matchSearch = !search ||
       it.title?.toLowerCase().includes(search.toLowerCase()) ||
       it.content?.toLowerCase().includes(search.toLowerCase());
@@ -1206,6 +1300,8 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
         { key: "own", label: "당사 사례", desc: "우리 회사에서 발생한 사고 사례", color: "#1e5fcf", list: filtered.filter(it => accScope(it) === "own") },
         { key: "external", label: "중대재해(서비스업) 사례", desc: "중대재해 사이렌", color: "#c2410c", list: filtered.filter(it => accScope(it) !== "own") },
       ]
+    : isEdu
+    ? libGroups(filtered, order).map(g => ({ key: g.sub, label: g.sub, color: "var(--primary)", list: g.list }))
     : [{ key: "all", label: "", list: filtered }];
 
   const firstFileName = (it) => {
@@ -1255,11 +1351,16 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
           <div className="content-sub">{cat.desc}</div>
           <div style={{ marginTop: 8 }}><span className="meta">총 {items.length}건</span></div>
         </div>
-        {can.upload && (
-          <button className="btn btn-primary" onClick={() => { setEditItem(null); setShowUpload(true); }}>
-            <Icon name="upload" size={14} /> 자료 등록
-          </button>
-        )}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {isEdu && role === "admin" && items.length > 1 && (
+            <button className="btn btn-secondary" onClick={openOrder}>게시 순서 바꾸기</button>
+          )}
+          {can.upload && (
+            <button className="btn btn-primary" onClick={() => { setEditItem(null); setShowUpload(true); }}>
+              <Icon name="upload" size={14} /> 자료 등록
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 부서 묶기 (자료의 부서 태그가 있을 때만 표시 · 사고 사례 전파는 부서와 무관해서 숨김) */}
@@ -1296,7 +1397,7 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
                 background: subFilter === sc ? "var(--primary)" : "var(--bg)",
                 color: subFilter === sc ? "#fff" : "var(--fg-2)",
               }}>
-              {sc} {sc !== "전체" && <span style={{ opacity: 0.7 }}>{items.filter(i => inDept(i) && i.subCategory === sc).length}</span>}
+              {sc} {sc !== "전체" && <span style={{ opacity: 0.7 }}>{items.filter(i => inDept(i) && subOf(i) === sc).length}</span>}
             </button>
           ))}
         </div>
@@ -1325,7 +1426,7 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
           {g.label && (
             <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
               <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: g.color }}>{g.label}</h2>
-              <span style={{ fontSize: 12.5, color: "var(--fg-3)" }}>{g.desc} · {g.list.length}건</span>
+              <span style={{ fontSize: 12.5, color: "var(--fg-3)" }}>{g.desc ? g.desc + " · " : ""}{g.list.length}건</span>
             </div>
           )}
           {g.label && g.list.length === 0 ? (
@@ -1414,6 +1515,8 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
         </div>
       ))}</div>
       )}
+
+      {showOrder && <LibraryOrderModal groups={libGroups(items, order)} onClose={() => setShowOrder(false)} onSave={saveOrder} />}
 
       {showUpload && (
         <LibraryUploadModal
