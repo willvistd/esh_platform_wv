@@ -7448,14 +7448,19 @@ app.post('/api/msds-ledger', async (req, res) => {
   if (deny(!isReadOnlyRole(req), res, '열람 전용 계정은 저장할 수 없습니다.')) return;
   try {
     const b = req.body || {};
+    // 담당 사업장에만 올린다(소유자 지시 2026-12-30). 노무지원·인사·교육 담당 등은 계정에 지정된 사업장만
+    const siteId = /^\d{1,9}$/.test(String(b['siteId'])) ? Number(b['siteId']) : 0;
+    const site = (await pool.query('SELECT id, name FROM sites WHERE id=$1', [siteId])).rows[0];
+    if (!site) return res.status(400).json({ error: '사업장을 목록에서 골라 주세요.' });
+    const scope = await riskReadScope(req);   // null = 전체
+    if (deny(!scope || scope.ids.has(String(site.id)), res, 'MSDS는 담당 사업장에만 올릴 수 있습니다. 담당 사업장이 맞으면 관리자에게 계정의 담당 사업장 지정을 요청해 주세요.')) return;
     const result = await pool.query(
       `INSERT INTO msds_ledger (
         "siteId","사업장명","부서","제품명","제조회사","개정일자","사용용도","사용빈도","비고",
         "신호어","ghsIds","ppeIds","측정대상","특검대상","특별관리물질","성분","판정결과","작성자","작성일","authorId","createdAt"
       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,NOW()::TEXT) RETURNING *`,
       [
-        b['siteId'] ? parseInt(b['siteId']) : null,
-        b['사업장명'] || '', b['부서'] || '', b['제품명'] || '', b['제조회사'] || '', b['개정일자'] || '',
+        site.id, site.name || '', b['부서'] || '', b['제품명'] || '', b['제조회사'] || '', b['개정일자'] || '',
         b['사용용도'] || '', b['사용빈도'] || '', b['비고'] || '',
         b['신호어'] || '', b['ghsIds'] || '', b['ppeIds'] || '',
         b['측정대상'] || '', b['특검대상'] || '', !!b['특별관리물질'],

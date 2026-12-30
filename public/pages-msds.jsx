@@ -299,6 +299,7 @@ const MsdsGeneratorView = ({ onNav, currentUser, role }) => {
   // ── 관리대장 저장 ──
   const [sites,        setSites]        = React.useState([]);
   const [hqs,          setHqs]          = React.useState([]);
+  const [sitesMsg,     setSitesMsg]     = React.useState('사업장 목록을 불러오는 중입니다.');   // 못 불러온 것을 '담당 사업장 없음'으로 보이지 않게
   const [showSave,     setShowSave]     = React.useState(false);
   const [saveSite,     setSaveSite]     = React.useState('');
   const [saveDept,     setSaveDept]     = React.useState('');
@@ -328,12 +329,15 @@ const MsdsGeneratorView = ({ onNav, currentUser, role }) => {
   }, [previewTab, form, ghsSel, ppeSel]);
 
   // 사업장·본부 목록 로드 (관리대장 저장 시 사업장 선택용)
+  const loadSites = () => {
+    setSitesMsg('사업장 목록을 불러오는 중입니다.');
+    window.WV_API.getSites().then(list => {
+      setSites(Array.isArray(list) ? list : (list && list.sites) || []);
+      setSitesMsg('');
+    }).catch(() => setSitesMsg('사업장 목록을 불러오지 못했습니다. 이 창을 닫고 「관리대장 저장」을 다시 눌러 주세요.'));
+  };
   React.useEffect(() => {
-    if (window.WV_API && window.WV_API.getSites) {
-      window.WV_API.getSites().then(list => {
-        setSites(Array.isArray(list) ? list : (list && list.sites) || []);
-      }).catch(() => {});
-    }
+    loadSites();
     if (window.WV_API && window.WV_API.getHQs) {
       window.WV_API.getHQs().then(list => {
         setHqs(Array.isArray(list) ? list : (list && list.hq) || []);
@@ -341,16 +345,17 @@ const MsdsGeneratorView = ({ onNav, currentUser, role }) => {
     }
   }, []);
 
-  // 저장 가능한 사업장: admin/safety는 전체, 본사 manager/staff는 본인 본부 전체,
-  // 현장계정은 담당 사업장 — 공통 권한 헬퍼(getAccessibleSiteIds)로 일원화
+  // 저장 가능한 사업장: 담당 사업장만. 팀원·교육 담당·채용팀·IT사업본부는 목록을 넓게 보더라도 계정에 지정된 곳만(서버 POST 와 같은 기준)
   const allowedSites = React.useMemo(() => {
     if (role === 'admin' || role === 'safety') return sites;
-    const ids = new Set((window.WV_PERMS?.getAccessibleSiteIds(currentUser, sites, hqs) || []).map(String));
+    const ownOnly = ['staff', 'edu'].includes(role) || window.WV_isSiteViewer(currentUser);
+    const ids = new Set(((ownOnly ? window.WV_PERMS?.parseSiteIds(currentUser) : window.WV_PERMS?.getAccessibleSiteIds(currentUser, sites, hqs)) || []).map(String));
     return sites.filter(s => ids.has(String(s.id)));
   }, [sites, hqs, role, currentUser]);
 
   const openSave = () => {
     setLedgerMsg('');
+    if (sitesMsg) loadSites();   // 못 불러왔으면 다시 부른다(새로 고치면 적던 내용이 사라짐)
     setSaveSite(prev => prev || (allowedSites.length === 1 ? String(allowedSites[0].id) : ''));
     setShowSave(true);
   };
@@ -1117,7 +1122,7 @@ const MsdsGeneratorView = ({ onNav, currentUser, role }) => {
                   <div style={{ marginTop: 4, fontWeight: 400 }}>
                     <SiteSelect sites={allowedSites} value={saveSite} onChange={setSaveSite} />
                   </div>
-                  {allowedSites.length === 0 && <span style={{ fontSize: 11, color: '#c0392b', fontWeight: 400 }}>담당 사업장이 없습니다. 관리자에게 문의하세요.</span>}
+                  {allowedSites.length === 0 && <span style={{ fontSize: 11, color: '#c0392b', fontWeight: 400 }}>{sitesMsg || '담당 사업장이 없습니다. 관리자에게 문의하세요.'}</span>}
                 </div>
                 <div style={{ fontSize: 12.5, fontWeight: 700 }}>부서(팀)
                   <div style={{ marginTop: 4, fontWeight: 400 }}>
@@ -1166,10 +1171,10 @@ const MsdsGeneratorView = ({ onNav, currentUser, role }) => {
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 16px', borderRadius: 999, border: 'none', background: 'var(--primary)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
               <Icon name="list" size={13} /> 관리대장 목록
             </button>
-            <button className="btn btn-primary btn-sm no-print" onClick={openSave}
+            {!['viewer', 'exec'].includes(role) && <button className="btn btn-primary btn-sm no-print" onClick={openSave}
               style={{ background: '#16a34a', borderColor: '#16a34a' }}>
               <Icon name="check" size={13} /> 관리대장 저장
-            </button>
+            </button>}
             <PrintButton onClick={handlePrint} className="btn-sm" />
           </div>
         </div>
