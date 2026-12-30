@@ -4869,7 +4869,7 @@ app.delete('/api/worker-feedback/:id', async (req, res) => {
 app.get('/api/edu-logs', async (req, res) => {
   try {
     if (req.query.count) {   // 법령 점검 화면의 교육 건수용: 그 화면에서 볼 수 있는 사업장의 종류·날짜만(내용과 사람 이름은 보내지 않음)
-      const ids = await drillSiteScope(req);
+      const ids = ['admin', 'safety', 'hs_chief', 'edu'].includes(roleOf(req)) ? null : (await visibleSitesFor(req)).rows.map(s => Number(s.id));
       const c = await pool.query(`SELECT "교육종류","사업장명","교육일자" FROM education_logs ${ids ? 'WHERE "siteId" = ANY($1::int[])' : ''}`, ids ? [ids] : []);
       return res.json({ logs: c.rows });
     }

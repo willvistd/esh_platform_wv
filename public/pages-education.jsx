@@ -116,7 +116,7 @@ const EducationLogList = ({ onNav, currentUser, role }) => {
   const scopeLabel = (() => {
     if (["admin", "safety", "hs_chief", "edu"].includes(role)) return "전사 전체";
     if (role === "manager") return "내가 작성한 일지와 우리 팀 사업장";
-    if (["ceo", "exec", "viewer", "team"].includes(role)) return window.WV_siteScope(currentUser) === "all" ? "전사 사업장" : "우리 본부 사업장";
+    if (["ceo", "exec", "viewer", "team"].includes(role) && !window.WV_isSiteViewer(currentUser)) return ({ all: "전사 사업장", wv: "윌앤비전 전체 사업장" })[window.WV_siteScope(currentUser)] || "우리 본부 사업장";
     return "내가 작성한 일지와 담당 사업장";
   })();
 
