@@ -341,11 +341,11 @@ const MsdsGeneratorView = ({ onNav, currentUser, role }) => {
     }
   }, []);
 
-  // 저장 가능한 사업장: admin/safety는 전체, 본사 manager/staff는 본인 본부 전체,
-  // 현장계정은 담당 사업장 — 공통 권한 헬퍼(getAccessibleSiteIds)로 일원화
+  // 저장 가능한 사업장: 담당 사업장만. 팀원·교육 담당·채용팀·IT사업본부는 목록을 넓게 보더라도 계정에 지정된 곳만(서버 POST 와 같은 기준)
   const allowedSites = React.useMemo(() => {
     if (role === 'admin' || role === 'safety') return sites;
-    const ids = new Set((window.WV_PERMS?.getAccessibleSiteIds(currentUser, sites, hqs) || []).map(String));
+    const ownOnly = ['staff', 'edu'].includes(role) || window.WV_isSiteViewer(currentUser);
+    const ids = new Set(((ownOnly ? window.WV_PERMS?.parseSiteIds(currentUser) : window.WV_PERMS?.getAccessibleSiteIds(currentUser, sites, hqs)) || []).map(String));
     return sites.filter(s => ids.has(String(s.id)));
   }, [sites, hqs, role, currentUser]);
 
