@@ -329,13 +329,15 @@ const MsdsGeneratorView = ({ onNav, currentUser, role }) => {
   }, [previewTab, form, ghsSel, ppeSel]);
 
   // 사업장·본부 목록 로드 (관리대장 저장 시 사업장 선택용)
+  const loadSites = () => {
+    setSitesMsg('사업장 목록을 불러오는 중입니다.');
+    window.WV_API.getSites().then(list => {
+      setSites(Array.isArray(list) ? list : (list && list.sites) || []);
+      setSitesMsg('');
+    }).catch(() => setSitesMsg('사업장 목록을 불러오지 못했습니다. 이 창을 닫고 「관리대장 저장」을 다시 눌러 주세요.'));
+  };
   React.useEffect(() => {
-    if (window.WV_API && window.WV_API.getSites) {
-      window.WV_API.getSites().then(list => {
-        setSites(Array.isArray(list) ? list : (list && list.sites) || []);
-        setSitesMsg('');
-      }).catch(() => setSitesMsg('사업장 목록을 불러오지 못했습니다. 잠시 후 화면을 새로 고쳐 주세요.'));
-    }
+    loadSites();
     if (window.WV_API && window.WV_API.getHQs) {
       window.WV_API.getHQs().then(list => {
         setHqs(Array.isArray(list) ? list : (list && list.hq) || []);
@@ -353,6 +355,7 @@ const MsdsGeneratorView = ({ onNav, currentUser, role }) => {
 
   const openSave = () => {
     setLedgerMsg('');
+    if (sitesMsg) loadSites();   // 못 불러왔으면 다시 부른다(새로 고치면 적던 내용이 사라짐)
     setSaveSite(prev => prev || (allowedSites.length === 1 ? String(allowedSites[0].id) : ''));
     setShowSave(true);
   };
