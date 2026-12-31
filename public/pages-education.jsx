@@ -295,7 +295,11 @@ const EducationLogForm = ({ onNav, currentUser, editData }) => {
   const { types: eduTypes } = useEduTypes();
   const selectedTypeObj = eduTypes[0] || EDU_TYPES[0];
   const [sites, setSites] = React.useState([]);
-  React.useEffect(() => { if (!isView) window.WV_API.getSites().then(l => setSites(Array.isArray(l) ? l : [])).catch(() => {}); }, [isView]);
+  React.useEffect(() => { if (!isView) window.WV_API.getSites().then(l => {
+    // 담당 사업장에만 올릴 수 있다(서버도 막는다). 전 사업장을 보는 팀원과 채용팀·IT사업본부는 계정에 지정된 곳만 고르게 한다
+    const own = currentUser.role === "staff" || window.WV_isSiteViewer(currentUser) ? window.WV_PERMS.parseSiteIds(currentUser) : null;
+    setSites((Array.isArray(l) ? l : []).filter(s => !own || own.includes(String(s.id))));
+  }).catch(() => {}); }, [isView]);
   const [eduType, setEduType] = React.useState(editData?.["교육종류"] || selectedTypeObj.label);
   const [form, setForm] = React.useState({
     사업장명: editData?.["사업장명"] || "",

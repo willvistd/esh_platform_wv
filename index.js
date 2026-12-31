@@ -4749,12 +4749,19 @@ async function fieldDocAccess(req, { edu = false, view = edu } = {}) {
     del: (r) => canView(r) && (r.siteId ? care.has(String(r.siteId)) : mine(r)),
   };
 }
-// 교육일지에 적힌 사업장 이름 → 사업장 번호. 같은 이름이 여럿이면 내가 맡은 곳, 등록 안 된 이름이면 null
-async function eduSiteIdOf(name, acc) {
-  const k = nmKey(name); if (!k) return null;
-  const ids = (await pool.query('SELECT id, name FROM sites ORDER BY id')).rows.filter(x => nmKey(x.name) === k).map(x => x.id);
-  return ids.find(id => acc.siteEdit({ siteId: id })) || ids[0] || null;
+// 교육일지에 적힌 이름이 어느 사업장인지, 거기에 올려도 되는지. 담당 사업장에만 올린다(소유자 지시 2026-12-31, MSDS 와 같은 범위. 교육 담당은 전사)
+//   괄호만 다르게 적어도 그 사업장 인원으로 세므로(complianceAuto) 괄호를 뺀 이름까지 본다. 등록 안 된 이름은 어느 사업장에도 세지 않으므로 허용
+async function eduSiteFor(req, name) {
+  const loose = (v) => nmKey(v).replace(/\([^)]*\)/g, ''), k = nmKey(name);
+  if (!k) return { siteId: null, ok: true };
+  const sites = (await pool.query('SELECT id, name FROM sites ORDER BY id')).rows;
+  const exact = sites.filter(x => nmKey(x.name) === k), hits = exact.length ? exact : sites.filter(x => loose(x.name) === loose(name));
+  if (!hits.length) return { siteId: null, ok: true };
+  const scope = roleOf(req) === 'edu' ? null : await riskReadScope(req);   // null = 전체
+  const mine = hits.find(x => !scope || scope.ids.has(String(x.id)));
+  return { siteId: mine ? mine.id : null, ok: !!mine };
 }
+const EDU_SITE_MSG = '교육일지는 담당 사업장에만 올릴 수 있습니다. 담당 사업장이 맞으면 관리자에게 계정의 담당 사업장 지정을 요청해 주세요.';
 // 참석자 명단을 한 번에 바꿔 넣는다(지우기와 넣기가 한 문장이라 중간에 실패해도 예전 명단이 남는다)
 const saveEduAttendees = (eduId, list) => pool.query(
   `WITH gone AS (DELETE FROM education_attendees WHERE "educationId"=$1)
@@ -4951,7 +4958,8 @@ app.post('/api/edu-logs', async (req, res) => {
   if (deny(!isReadOnlyRole(req), res, '열람 전용 계정은 작성할 수 없습니다.')) return;
   try {
     const b = req.body || {};
-    const siteId = await eduSiteIdOf(b['사업장명'], await fieldDocAccess(req, { edu: true }));
+    const { siteId, ok } = await eduSiteFor(req, b['사업장명']);
+    if (deny(ok, res, EDU_SITE_MSG)) return;
     const result = await pool.query(
       `INSERT INTO education_logs (
         "교육종류","사업장명","교육일자","시작시간","종료시간","교육시간","교육장소",
@@ -4996,13 +5004,13 @@ app.put('/api/edu-logs/:id', async (req, res) => {
     const old = cur.rows[0];
     let siteId = old.siteId;
     if (nmKey(b['사업장명']) !== nmKey(old['사업장명']) || !old.siteId) {
-      siteId = await eduSiteIdOf(b['사업장명'], acc);
+      const to = await eduSiteFor(req, b['사업장명']);
+      siteId = to.siteId;   // 맡은 곳이 아니면 null: 이름이 그대로인 옛 일지는 연결하지 않고 내용만 저장
+      const renamed = nmKey(b['사업장명']) !== nmKey(old['사업장명']);
+      if (renamed && deny(to.ok, res, '담당하지 않는 사업장으로는 바꿀 수 없습니다.')) return;
       if (String(siteId || '') !== String(old.siteId || '')) {
         // 사업장을 바꾼 뒤 지우는 길을 막는다: 원래 사업장의 담당자여야 하고, 옮길 곳도 내가 맡은 곳이거나 등록 안 된 이름이어야 한다
-        const renamed = nmKey(b['사업장명']) !== nmKey(old['사업장명']);
         if ((old.siteId || renamed) && deny(acc.del(old), res, '교육일지의 사업장은 시스템 관리자, 교육 담당, 그 사업장 담당자만 바꿀 수 있습니다.')) return;
-        if (renamed) { if (deny(acc.siteEdit({ siteId }), res, '담당하지 않는 사업장으로는 바꿀 수 없습니다.')) return; }
-        else if (!acc.siteEdit({ siteId })) siteId = null;   // 이름은 그대로인 옛 일지: 맡은 곳이 아니면 연결하지 않고 내용만 저장
       }
     }
     const people = eduAttendeeList(b);
