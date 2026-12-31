@@ -566,7 +566,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, onUpdateProfile, ca
   const koSort = (a, b) => a.localeCompare(b, "ko");
   // 카테고리 c의 '부서 > 교육종류' 묶음 목록 (자료가 없으면 빈 배열)
   const taxGroups = (c) => {
-    const t = tax[c.id]; if (!t) return [];
+    const t = tax[c.id]; if (!t || window.WV_noDept(c)) return [];
     const order = window.WV_EDU_DEPTS || [];
     const rank = (d) => { const i = order.indexOf(d); return i < 0 ? 999 : i; };
     const here = route.name === "category" && route.id === c.id;

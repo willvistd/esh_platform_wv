@@ -432,3 +432,6 @@ window.WV_xlsx = function (rows, sheet, base, cols) {
     return false;
   }
 };
+
+// 부서를 쓰지 않는 자료실: 안전보건 포스터 (소유자 요청 2026-12-31). 저장된 부서 값은 남기고 화면에서만 숨긴다
+window.WV_noDept = (cat) => String((cat && cat.name) || "").replace(/\s/g, "").includes("포스터");

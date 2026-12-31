@@ -1222,7 +1222,7 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
   const [loading, setLoading] = React.useState(true);
   const [search, setSearch] = React.useState("");
   const [subFilter, setSubFilter] = React.useState(initSub || "전체");
-  const [deptFilter, setDeptFilter] = React.useState(initDept || "전체");   // 부서 묶기(메뉴에서 부서·교육종류를 눌러 들어오면 그 분류로 시작)
+  const [deptFilter, setDeptFilter] = React.useState((!window.WV_noDept(cat) && initDept) || "전체");   // 부서 묶기(메뉴에서 부서·교육종류를 눌러 들어오면 그 분류로 시작)
   const [showUpload, setShowUpload] = React.useState(false);
   const [editItem, setEditItem] = React.useState(null);
   const [detailItem, setDetailItem] = React.useState(null);     // 카드 클릭 → 본문 보기
@@ -1248,7 +1248,7 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
     const ia = EDU_DEPTS.indexOf(a), ib = EDU_DEPTS.indexOf(b);
     return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib) || a.localeCompare(b, "ko");
   });
-  const deptsOf = (it) => sortDepts(String(it.departments || "").split(",").map(s => s.trim()).filter(Boolean));
+  const deptsOf = (it) => window.WV_noDept(cat) ? [] : sortDepts(String(it.departments || "").split(",").map(s => s.trim()).filter(Boolean));
 
   const reload = React.useCallback(() => {
     setLoading(true);
@@ -1364,7 +1364,7 @@ const LibraryView = ({ cat, onNav, role, currentUser, initDept, initSub }) => {
       </div>
 
       {/* 부서 묶기 (자료의 부서 태그가 있을 때만 표시 · 사고 사례 전파는 부서와 무관해서 숨김) */}
-      {!isAcc && deptList.length > 1 && (
+      {!isAcc && !window.WV_noDept(cat) && deptList.length > 1 && (
         <div style={{ marginBottom: 10 }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: "var(--fg-3)", marginBottom: 5 }}>부서</div>
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
@@ -1700,7 +1700,7 @@ const LibraryUploadModal = ({ cat, currentUser, editItem, existingSubCats, onClo
             </datalist>
           </div>
 
-          {!isAccCat && allDepts.length > 0 && (
+          {!isAccCat && !window.WV_noDept(cat) && allDepts.length > 0 && (
             <div className="field">
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                 <label className="field-label" style={{ marginBottom: 0 }}>부서 <span style={{ fontSize: 11, color: "var(--fg-3)" }}>(여러 부서 선택 가능 · 선택한 부서마다 자료가 표시됨)</span></label>

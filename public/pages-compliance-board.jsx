@@ -5,6 +5,7 @@ const CB_ST = {
   "submitted": { label: "완료", color: "var(--success)" },
   "in-progress": { label: "진행 중", color: "color-mix(in oklab, var(--warning) 65%, var(--fg))" },
   "missing": { label: "미제출", color: "var(--danger)" },
+  "no-target": { label: "대상 미입력", color: "var(--danger)" },
   "na": { label: "해당 없음", color: "var(--fg-3)" },
 };
 const cbRate = (g) => (g.total > 0 ? Math.round((g.done / g.total) * 100) : null);
@@ -20,9 +21,9 @@ const CbBar = ({ g }) => {
 };
 
 // 완료 = 초록, 진행 중 = 주황, 미제출 = 빨간 테두리 (사업장별 표와 같은 모양)
-const CbDot = ({ st }) => {
+const CbDot = ({ st, edu }) => {
   const v = CB_ST[st] || CB_ST.missing;
-  return <span className="cb-st" style={{ color: v.color }}>{st !== "na" && <i className={"cb-dot " + st} />}{v.label}</span>;
+  return <span className="cb-st" style={{ color: v.color }}>{st !== "na" && st !== "no-target" && <i className={"cb-dot " + st + (edu ? " edu" : "")} />}{edu && st === "in-progress" ? "일부만 함" : v.label}</span>;
 };
 // 본부·팀 묶음의 항목 상태: 모든 사업장이 끝냈으면 완료, 한 곳이라도 시작했으면 진행 중
 const cbGroupSt = (v) => (!v.total ? "na" : v.done === v.total ? "submitted" : v.done || v.doing ? "in-progress" : "missing");
@@ -43,7 +44,7 @@ const CbSiteCard = ({ s, items, onNav, back }) => (
     <ul className="cb-items">
       {items.map(it => (
         <li key={it.key}><button type="button" onClick={() => onNav({ ...CB_GO(it.key), ...back })}>
-          <span>{it.label}</span><CbDot st={s.status[it.key]} />
+          <span>{it.label}</span><CbDot st={s.status[it.key]} edu={it.key.startsWith("edu-")} />
         </button></li>
       ))}
     </ul>
@@ -52,7 +53,7 @@ const CbSiteCard = ({ s, items, onNav, back }) => (
 
 const CB_TITLE = { hq: "본부별 이행현황", team: "팀별 이행현황", person: "우리 팀 이행현황", site: "내 사업장 이행현황" };
 
-const ComplianceBoard = ({ onNav, currentUser, period, noTable }) => {
+const ComplianceBoard = ({ onNav, currentUser, period, rev, noTable }) => {
   const { year, q } = period;
   const [d, setD] = React.useState(null);
   const [err, setErr] = React.useState(false);
@@ -65,7 +66,7 @@ const ComplianceBoard = ({ onNav, currentUser, period, noTable }) => {
     fetch(`/api/compliance-board?year=${year}&q=${q}`).then(r => { if (!r.ok) throw new Error(); return r.json(); })
       .then(x => { if (!off) setD(x); }).catch(() => { if (!off) setErr(true); });
     return () => { off = true; };
-  }, [year, q, n, uid]);
+  }, [year, q, n, uid, rev]);
 
   const back = { back: { name: "submissions" }, backLabel: "이행사항 제출현황" };
   if (err) return (
@@ -123,6 +124,7 @@ const CbStyle = () => (
     .cb button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
     .cb-st { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
     .cb-dot { width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box; background: var(--warning); }
+    .cb-dot.in-progress.edu { border: 2px solid var(--warning); background: linear-gradient(90deg, var(--warning) 50%, transparent 50%); }
     .cb-dot.submitted { background: var(--success); }
     .cb-dot.missing { background: transparent; border: 2px solid var(--danger); }
     .cb-person { background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--r-md); margin-bottom: 8px; }
