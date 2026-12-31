@@ -55,12 +55,15 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
   const [matrixQ, setMatrixQ] = React.useState("");
   const [matrixOnlyMissing, setMatrixOnlyMissing] = React.useState(false);
   const [autoMap, setAutoMap] = React.useState({});   // 위험성평가 · 교육일지 · MSDS 자동 연동 결과
+  const [autoErr, setAutoErr] = React.useState(false);   // 못 불러왔으면 미제출로 보이지 않게 따로 알린다
   const [autoRev, setAutoRev] = React.useState(0);      // 대상 인원을 저장하면 표와 현황판을 다시 읽는다
   const [eduCell, setEduCell] = React.useState(null);  // 교육 칸을 눌렀을 때 뜨는 창 { site, item }
   React.useEffect(() => {
     const qp = quarterParts(period); if (!qp) return;
     let off = false;
-    fetch("/api/compliance-auto?year=" + qp.year + "&q=" + qp.q).then(r => (r.ok ? r.json() : null)).then(d => { if (!off) setAutoMap((d && d.items) || {}); }).catch(() => {});
+    setAutoErr(false);
+    fetch("/api/compliance-auto?year=" + qp.year + "&q=" + qp.q).then(r => { if (!r.ok) throw new Error(); return r.json(); })
+      .then(d => { if (!off) setAutoMap(d.items || {}); }).catch(() => { if (!off) { setAutoMap({}); setAutoErr(true); } });
     return () => { off = true; };
   }, [period, autoRev]);
   const [drills, setDrills] = React.useState([]);   // 반기 대응훈련 보고서(저장·제출 현황) — 매트릭스에 자동 반영
@@ -236,7 +239,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
       COMPLIANCE_ITEMS.forEach(item => {
         const cell = complianceAll[`${site.id}__${item.key}`];
         const st = (cell && cell.status) || "missing";
-        row[item.label] = isEduItem(item) ? eduCellText(cell)
+        row[item.label] = autoErr && item.key === "risk-regular" ? "확인 못 함" : isEduItem(item) ? eduCellText(cell)
           : st === "submitted" ? "완료"
           : st === "in-progress" ? "진행 중"
           : st === "na" ? "해당 없음" : "미제출";
@@ -295,7 +298,9 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
           ) : null
         }
       />
+      {autoErr && <div className="card" role="alert" style={{ padding: "14px 18px", fontSize: 14, marginBottom: 12 }}>위험성평가와 교육 현황을 불러오지 못했습니다. <button className="btn btn-secondary btn-sm" onClick={() => setAutoRev(v => v + 1)}>다시 불러오기</button></div>}
       <ComplianceMatrix
+        autoErr={autoErr}
         sites={accessibleSites}
         hqs={accessibleHQs}
         compliance={complianceAll}
@@ -376,9 +381,10 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
         .cmx-cell.submitted   { color: var(--success); }
         .cmx-cell.in-progress { color: var(--warning); }
         .cmx-cell.missing     { color: var(--danger); }
+        .cmx-cell.edu { padding: 5px 4px; gap: 5px; }
         .cmx-edu { font-size: 12.5px; color: var(--fg); white-space: nowrap; }
         .cmx-edu.none { text-align: center; line-height: 1.35; }
-        .cmx-edu small { display: block; font-size: 11px; font-weight: 600; color: var(--danger); }
+        .cmx-edu small { display: block; font-size: 12px; font-weight: 600; color: var(--danger); }
         .cmx-empty {
           padding: 60px 24px; text-align: center; color: var(--fg-3);
           grid-column: 1 / -1;
@@ -549,7 +555,7 @@ const EduTargetModal = ({ site, item, period, role, onClose, onSaved, onWrite })
 };
 
 // ─── 사업장 × 이행항목 매트릭스
-const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick, mq, setMq, onlyMissing, setOnlyMissing }) => {
+const ComplianceMatrix = ({ autoErr, sites, hqs, compliance, hqFilter, onCellClick, mq, setMq, onlyMissing, setOnlyMissing }) => {
   // 본부 표기 순서 = 상단 드롭다운(hqs 순서, CRM 먼저)과 동일하게 본문도 정렬(소유자 요청)
   const hqRank = new Map((hqs || []).map((h, i) => [String(h.id), i]));
   const filteredSites = sites
@@ -573,7 +579,7 @@ const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick, mq, s
   }
 
   const colCount = COMPLIANCE_ITEMS.length + 1;
-  const gridCols = `minmax(170px, 230px) repeat(${COMPLIANCE_ITEMS.length}, minmax(76px, 1fr))`;
+  const gridCols = `minmax(170px, 230px) ${COMPLIANCE_ITEMS.map(i => isEduItem(i) ? "minmax(118px, 1.2fr)" : "minmax(76px, 1fr)").join(" ")}`;
 
   return (
     <div className="cmx-wrap">
@@ -614,7 +620,7 @@ const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick, mq, s
                 const status = cell?.status || "missing";
                 return (
                   <div key={item.key}
-                    className={`cmx-cell ${status}`}
+                    className={`cmx-cell ${status}${isEduItem(item) ? " edu" : ""}`}
                     onClick={() => onCellClick(site, item, cell)}
                     title={
                       isEduItem(item) ? eduCellText(cell) + ". 누르면 대상 인원과 교육일지를 볼 수 있습니다"
@@ -623,7 +629,7 @@ const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick, mq, s
                       : status === "in-progress" ? `진행 중 · ${cell.submitter || ""}`
                       : (item.auto ? "미제출 (클릭하면 작성 화면으로 이동)" : "미제출 (클릭하여 제출)")
                     }>
-                    {isEduItem(item) && status !== "na" ? (cell && cell.people != null && <EduCell c={cell} />) : status === "na" ? <span style={{ color: "var(--fg-4)", fontSize: 13 }}>-</span> : <span style={{ width: 12, height: 12, borderRadius: "50%", display: "inline-block", boxSizing: "border-box",
+                    {autoErr && (isEduItem(item) || item.key === "risk-regular") ? <span style={{ fontSize: 12, fontWeight: 600, color: "var(--fg-3)" }}>확인 못 함</span> : isEduItem(item) && status !== "na" ? (cell && cell.people != null && <EduCell c={cell} />) : status === "na" ? <span style={{ color: "var(--fg-4)", fontSize: 13 }}>-</span> : <span style={{ width: 12, height: 12, borderRadius: "50%", display: "inline-block", boxSizing: "border-box",
                       background: status === "submitted" ? "var(--success)" : status === "in-progress" ? "var(--warning)" : "transparent",
                       border: status === "missing" ? "2px solid var(--danger)" : "none" }} />}
                   </div>
@@ -633,7 +639,7 @@ const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick, mq, s
           );
         })}
       </div>
-      <div className="cmx-legend"><span style={{ color: "var(--fg-4)", fontSize: 11 }}>* 교육 칸의 숫자는 교육받은 사람 / 대상 인원입니다. 칸을 누르면 대상 인원을 적을 수 있습니다 · 항목 이름에 마우스를 올리면 제출 주기가 보입니다</span></div>
+      <div className="cmx-legend"><span style={{ color: "var(--fg-3)", fontSize: 13 }}>* 교육 칸의 숫자는 교육받은 사람 / 대상 인원입니다. 칸을 누르면 대상 인원과 교육일지를 볼 수 있습니다 · 항목 이름에 마우스를 올리면 제출 주기가 보입니다</span></div>
     </div>
   );
 };

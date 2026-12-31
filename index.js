@@ -4675,7 +4675,7 @@ app.get('/api/compliance-board', async (req, res) => {
       });
       return out;
     };
-    const siteRow = (s) => ({ id: s.id, name: s.name, status: Object.fromEntries(BOARD_ITEMS.map(([k]) => [k, statusOf(s.id, k)])), ...summarize([s]) });
+    const siteRow = (s) => ({ id: s.id, name: s.name, status: Object.fromEntries(BOARD_ITEMS.map(([k]) => { const v = statusOf(s.id, k), a = auto[s.id + '__' + k]; return [k, v !== 'na' && a && a.target === null ? 'no-target' : v]; })), ...summarize([s]) });
     const names = (v) => String(v || '').split(/[,·\/]/).map(x => x.trim()).filter(Boolean);
 
     const groups = new Map();
