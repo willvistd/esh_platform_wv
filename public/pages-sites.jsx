@@ -239,6 +239,7 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
         구분: s.구분 || s.orgType || "",
         사업개시번호: s.사업개시번호 || s.openNo || "",
         사업장관리번호: s.사업장관리번호 || s.mgmtNo || "",
+        "근무 인원": s.staffCount ?? "",
         계약시작일: s.startAt || "",
         지역: s.지역 || regionFromAddress(s.주소) || "",
         전화번호: s.전화번호 || "",
@@ -246,7 +247,7 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
         주소: s.주소 || "",
       }));
       window.WV_xlsx(rowsOut, "사업장 담당자", "사업장_담당자",
-        [{ wch: 6 }, { wch: 6 }, { wch: 18 }, { wch: 28 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 8 }, { wch: 16 }, { wch: 16 }, { wch: 12 }, { wch: 8 }, { wch: 15 }, { wch: 8 }, { wch: 40 }]);
+        [{ wch: 6 }, { wch: 6 }, { wch: 18 }, { wch: 28 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 8 }, { wch: 16 }, { wch: 16 }, { wch: 9 }, { wch: 12 }, { wch: 8 }, { wch: 15 }, { wch: 8 }, { wch: 40 }]);
     } catch (e) {
       alert("내보내기 중 오류: " + (e.message || ""));
     }
@@ -885,7 +886,9 @@ const HQFormModal = ({ title, initialData, onSave, onClose }) => {
 
 // ─── 사업장 등록/수정 폼 (본부 선택 포함)
 const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], defaultHQId, allowedHQIds, canEditExpiry = true, onSave, onClose }) => {
+  const firstStaff = String(initialData?.staffCount ?? "");
   const [form, setForm] = React.useState({
+    staffCount: firstStaff,
     사업장명: initialData?.["사업장명"] || "",
     구분: initialData?.["구분"] || initialData?.orgType || "본사",   // 본사 / 계열사
     계열사명: initialData?.["계열사명"] || initialData?.affiliateName || "",
@@ -991,6 +994,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
       const finalManager = (form.담당자 || "").trim() || autoManagerLabel;
       await onSave({
         ...form,
+        staffCount: form.staffCount === firstStaff ? undefined : form.staffCount,   // 고쳤을 때만 보낸다
         담당자: finalManager,
         지역: form.지역 || regionFromAddress(form.주소),  // 주소에서 지역 자동 매칭
         hqId: parseInt(form.hqId) || null,
@@ -1187,6 +1191,16 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
             </div>
           </div>
           <div className="field">
+            <label className="field-label" htmlFor="site-staff">근무 인원 (명)</label>
+            <input id="site-staff" className="field-input" inputMode="numeric" value={form.staffCount}
+              onChange={e => update("staffCount", e.target.value.replace(/\D/g, "").slice(0, 5))}
+              placeholder={initialData?.headcount ? `등록된 근로자 수 ${initialData.headcount}명` : "예: 120"} />
+            <div style={{ fontSize: 12, color: "var(--fg-3)", marginTop: 6 }}>
+              지금 이 사업장에서 일하는 사람 수입니다. 이행사항 제출현황에서 고객응대근로자 교육의 대상 인원으로 씁니다.
+              {initialData?.headcount && form.staffCount === "" ? ` 비워 두면 산업재해현황에 등록된 ${initialData.headcount}명을 씁니다.` : ""}
+            </div>
+          </div>
+          <div className="field">
             <label className="field-label">계약 시작일</label>
             <input className="field-input" type="date" min="1920-01-01" max="2100-12-31" value={form.startAt}
               onChange={e => update("startAt", e.target.value)} />
@@ -1311,7 +1325,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
       contractType: f.contractType || "", workType: f.workType || "", address: f.address || "",
       mgmtNo: f.mgmtNo || "", openNo: f.openNo || "", startAt: f.startAt || "", openDate: f.openDate || "",
       region: f.region || regionFromAddress(f.address || ""), client: f.client || "", phone: f.phone || "",
-      altNames: f.altNames || "",
+      altNames: f.altNames || "", staffCount: f.staffCount || "",
       status,
       _hqName: hqName, _hqMatched: hq.matched, _hqResolved: hq.name || "",
       _dup: !!name && (existingNameSet.has(norm(name)) || existingStripSet.has(stripNorm(name)) || dupInFile),
@@ -1337,6 +1351,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
       workType: find(h => h.includes("업무내용")),
       address: find(h => h.includes("주소")),
       openNo: find(h => h.includes("개시번호")),
+      staff: find(h => h === "근무인원"),
     };
     if (col.name < 0) { setError("'사업장명'(또는 '사업장') 열을 찾지 못했습니다. 제목줄을 함께 복사했는지 확인하세요."); return; }
     const seen = new Set(); const out = [];
@@ -1345,7 +1360,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
       const get = (idx) => (idx >= 0 && idx < cells.length) ? String(cells[idx] || "").trim() : "";
       const name = get(col.name);
       if (!name || /재직자|사업종료|육아휴직|출산휴가/.test(name) || /^[*※]/.test(name)) continue;
-      out.push(buildRow({ name, hqName: get(col.hq), manager: get(col.manager), contractType: get(col.contractType), workType: get(col.workType), address: get(col.address), openNo: get(col.openNo) }, seen));
+      out.push(buildRow({ name, hqName: get(col.hq), manager: get(col.manager), contractType: get(col.contractType), workType: get(col.workType), address: get(col.address), openNo: get(col.openNo), staffCount: get(col.staff) }, seen));
     }
     if (!out.length) { setError("등록할 사업장 데이터를 찾지 못했습니다."); return; }
     setFileName(`붙여넣기 ${out.length}행`);
@@ -1387,6 +1402,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
         address: find((h) => h.includes("주소")),
         mgmtNo: find((h) => h.includes("관리번호")),
         openNo: find((h) => h.includes("개시번호")),
+        staff: find((h) => h === "근무인원"),
         startAt: find((h) => h.includes("계약시작일") || h === "시작일"),
         openDate: find((h) => h.includes("사업개시일자") || (h.includes("개시일") && !h.includes("번호"))),
         region: find((h) => h === "지역"),
@@ -1409,7 +1425,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
           name, hqName: g(row, idx.hq), manager: g(row, idx.manager),
           orgType: g(row, idx.orgType), contractType: g(row, idx.contractType),
           workType: g(row, idx.workType), address: g(row, idx.address),
-          mgmtNo: g(row, idx.mgmtNo), openNo: g(row, idx.openNo),
+          mgmtNo: g(row, idx.mgmtNo), openNo: g(row, idx.openNo), staffCount: g(row, idx.staff),
           startAt: fmtDate(g(row, idx.startAt)), openDate: fmtDate(g(row, idx.openDate)),
           region: g(row, idx.region), client: g(row, idx.client), status: g(row, idx.status),
           altNames: [g(row, idx.alt1), g(row, idx.alt2)].filter((a, i, arr) => a && !/미신고|미성립|신고예정|확인불가|품의|해당없음/.test(a) && norm(a) !== norm(name) && arr.findIndex(b => norm(b) === norm(a)) === i).join(" | "),
@@ -1465,7 +1481,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
             <>
               <div style={{ fontSize: 13, color: "var(--fg-2)", marginBottom: 10, lineHeight: 1.6 }}>
                 <b>엑셀 파일</b>을 올리면 첫 시트를 읽어 미리보기 후 등록합니다.<br />
-                인식 컬럼: <span className="mono" style={{ fontSize: 11 }}>ID · 사업장명 · 담당자 · 본부 · 구분 · 계약형태 · 업무내용 · 주소 · 관리번호 · 개시번호 · 개시일자 · 시작일 · 상태</span><br />
+                인식 컬럼: <span className="mono" style={{ fontSize: 11 }}>ID · 사업장명 · 담당자 · 본부 · 구분 · 계약형태 · 업무내용 · 주소 · 관리번호 · 개시번호 · 개시일자 · 근무 인원 · 시작일 · 상태</span><br />
                 <span style={{ color: "var(--fg-3)" }}>※ 맨 위 제목 줄이나 '사업장명(지점명)'처럼 괄호가 붙은 머리글도 자동 인식합니다. <b>ID가 있으면 그 사업장을 정확히 갱신</b>(중복·삭제 없음). 이미 있는 사업장명은 자동으로 건너뜁니다.</span>
               </div>
 
@@ -1486,7 +1502,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
                 <div style={{ marginTop: 10, padding: "10px 12px", background: "var(--bg-sunk)", borderRadius: 8 }}>
                   <div style={{ fontSize: 12.5, color: "var(--fg-2)", marginBottom: 6, lineHeight: 1.6 }}>
                     급여기초 엑셀 등에서 <b>제목줄 포함</b> 범위를 복사해 그대로 붙여넣으세요. <b>필요한 열만 자동으로 골라내고</b> 급여일·보험금액 등 나머지는 무시합니다.<br />
-                    <span style={{ color: "var(--fg-3)" }}>※ 자동 인식: 사업장(명) · 소속부서/본부 · 사업부담당자 · 계약형태 · 업무내용 · 주소 · 산재(사업)개시번호</span>
+                    <span style={{ color: "var(--fg-3)" }}>※ 자동 인식: 사업장(명) · 소속부서/본부 · 사업부담당자 · 계약형태 · 업무내용 · 주소 · 산재(사업)개시번호 · 근무 인원</span>
                   </div>
                   <textarea value={pasteText} onChange={e => setPasteText(e.target.value)}
                     placeholder={"여기에 붙여넣기 (엑셀에서 Ctrl+C 한 내용 그대로)\n예)\n사업장\t소속부서\t업무내용\t계약형태\t사업장 주소지\n삼성이앤에이평택캠프\tFM사업본부\t종합\t도급\t경기도 평택시 ..."}

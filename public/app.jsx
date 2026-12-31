@@ -394,6 +394,7 @@ const api = {
         workType: site.업무내용 || "",
         contractType: site.계약형태 || "",
         startAt: site.startAt || "",
+        staffCount: site.staffCount,
       })
     });
     const d = await res.json().catch(() => ({}));
@@ -687,6 +688,7 @@ const api = {
         workType: data.업무내용 || "",
         contractType: data.계약형태 || "",
         startAt: data.startAt || "",
+        staffCount: data.staffCount,
       })
     });
     const d = await res.json().catch(() => ({}));
