@@ -937,7 +937,7 @@ const AccidentRateGuideView = ({ onNav }) => {
         <div style={{ height: 5, background: RG_RED }} />
         <div style={{ padding: "36px clamp(18px, 6vw, 68px) 44px", wordBreak: "keep-all" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-            <h1 style={{ margin: 0, flex: "1 1 300px", minWidth: 0, fontSize: "clamp(26px, 6vw, 34px)", fontWeight: 800, color: RG_INK, lineHeight: 1.25 }}>사업장 산업재해 현황 조회</h1>
+            <h1 style={{ margin: 0, flex: "1 1 300px", minWidth: 0, fontSize: "clamp(26px, 6vw, 34px)", fontWeight: 800, color: RG_INK, lineHeight: 1.25 }}>사업장 산업재해 현황 조회 (산업재해율)</h1>
             <a className="btn btn-primary" href={AR_URL} target="_blank" rel="noopener noreferrer" style={{ flex: "none", whiteSpace: "nowrap", textDecoration: "none" }}><Icon name="external-link" size={14} /> 산업안전포털에서 조회하기</a>
           </div>
           <div style={{ marginTop: 14, fontSize: 16, color: RG_SUB, lineHeight: 1.7 }}>안전보건공단 산업안전포털에서 우리 사업장의 산업재해율을 조회하는 방법입니다.</div>

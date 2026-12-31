@@ -56,7 +56,7 @@ window.WV_DATA = (() => {
     { id: "home-notice",         name: "전사공지",           group: "홈" },
     { id: "submissions",         name: "이행사항 제출현황",   group: "사업장관리" },
     { id: "site-opendate",       name: "사업개시번호 찾기",   group: "사업장관리" },
-    { id: "accident-rate",       name: "사업장 산업재해 현황 조회", group: "사업장관리" },
+    { id: "accident-rate",       name: "사업장 산업재해 현황 조회 (산업재해율)", group: "사업장관리" },
     { id: "industrial-accident", name: "산업재해현황",       group: "사업장관리" },
     { id: "tool-org-chart",      name: "안전보건 조직도",    group: "사업장관리" },
     { id: "supervisors",         name: "관리감독자 선임현황", group: "사업장관리" },
