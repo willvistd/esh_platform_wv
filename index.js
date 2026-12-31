@@ -4532,7 +4532,7 @@ async function complianceAuto(year, q, detail) {
         // 특별교육·MSDS는 일지도 관리대장도 없으면 해당 없음
         : !logs.length && (key === 'edu-special' || (key === 'edu-msds' && !hasLedger.has(String(s.id)))) ? 'na' : n ? 'in-progress' : 'missing';
       items[k] = { status, date: logs.map(l => l.date).sort().pop() || '', people: n, target };
-      if (detail) detail[k] = { ...items[k], saved: saved != null, headcount: head, logs: logs.map(l => ({ date: l.date, count: Math.max(l.count, l.names.length) })).sort((x, y) => (x.date < y.date ? 1 : -1)) };
+      if (detail) detail[k] = { ...items[k], saved: saved != null, headcount: head, fromSite: c.staff != null, logs: logs.map(l => ({ date: l.date, count: Math.max(l.count, l.names.length) })).sort((x, y) => (x.date < y.date ? 1 : -1)) };
     }));
 
     // 3) 위험성평가: 공유 저장소의 평가 목록(최초·정기, 해당 연도) + 단계별 저장 여부
@@ -5367,7 +5367,9 @@ app.get('/api/sites', async (req, res) => {
   } catch (e) { console.error('사업장 팀 이름:', e.message); }
   try {
     const counts = await staffCounts(kstYear());
-    result.rows = result.rows.map(s => { const c = counts.get(String(s.id)) || {}; return { ...s, staffCount: c.staff ?? null, headcount: c.head ?? null }; });
+    // 보기만 하는 부서(채용팀·IT사업본부)에게는 담당 밖 사업장의 인원을 보내지 않는다
+    const ok = new Set((await onlyVisibleSites(req, result.rows.map(s => ({ siteId: s.id })))).map(x => x.siteId));
+    result.rows = result.rows.map(s => { if (!ok.has(s.id)) return s; const c = counts.get(String(s.id)) || {}; return { ...s, staffCount: c.staff ?? null, headcount: c.head ?? null }; });
   } catch (e) { console.error('사업장 근무 인원:', e.message); }
   // 최근(2024~) 급여기초 가져오기의 '실제 신규 등록 수'(마이그레이션 실행 시 기록된 값)
   let recentImport = null;
@@ -5516,7 +5518,8 @@ app.post('/api/sites', async (req, res) => {
        orgType||'본사', affiliateName||'', mgmtNoFinal, openNo||'', workType||'', contractType||'', startAt||null, openDate||'']
     );
     const site = result.rows[0];
-    await saveStaff(req, site.id, req.body.staffCount);
+    let staffFailed = false;   // 사업장은 이미 등록됐으므로 오류로 끝내지 않는다(다시 누르면 두 번 등록됨)
+    try { await saveStaff(req, site.id, req.body.staffCount); } catch (e) { staffFailed = true; console.error('근무 인원 저장 실패:', e.message); }
     // 담당자 동기화 (배열로 들어왔을 때만)
     if (Array.isArray(assigneeIds)) {
       await syncSiteAssignees(req, site.id, assigneeIds, site.hqId);
@@ -5543,7 +5546,7 @@ app.post('/api/sites', async (req, res) => {
     // 담당자 이름 → 그 직원 계정에 자동 연결
     try { await syncManagerSiteLinks([{ id: site.id, oldManager: '', newManager: manager, hqId: site.hqId }]); }
     catch (e) { console.error('담당자 이름 자동 연결 실패:', e); }
-    res.json({ site });
+    res.json({ site, staffFailed });
   } catch (e) {
     console.error('POST /api/sites 오류:', e);
     res.status(500).json({ error: e.message });

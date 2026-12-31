@@ -511,6 +511,7 @@ const EduTargetModal = ({ site, item, period, role, onClose, onSaved, onWrite })
     setBusy(false);
   };
   const yearly = item.key === "edu-customer";
+  const headFrom = d && d.fromSite ? "사업장 정보의 근무 인원" : "산업재해현황의 근로자 수";
   const t = val === "" ? null : Number(val), left = d && t ? t - d.people : 0;
   const readOnly = ["viewer", "exec"].includes(role);
   return (
@@ -529,10 +530,10 @@ const EduTargetModal = ({ site, item, period, role, onClose, onSaved, onWrite })
             <label htmlFor="edu-target" style={{ display: "block", fontWeight: 700, marginBottom: 6 }}>{item.key === "edu-onboarding" ? "이번 분기 새로 들어온 사람 수" : "교육 대상 인원"}</label>
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <input id="edu-target" inputMode="numeric" value={val} disabled={!d.canEdit} onChange={e => setVal(e.target.value.replace(/\D/g, "").slice(0, 5))} style={{ width: 90, textAlign: "right", padding: "9px 12px", border: "1px solid var(--line)", borderRadius: 8, fontSize: 15, background: "var(--bg-elev)", color: "var(--fg)" }} />명
-              {yearly && !d.saved && d.headcount && t === d.headcount && <span style={{ color: "var(--fg-3)", fontSize: 13 }}>등록된 근무 인원 {d.headcount}명을 먼저 채웠습니다</span>}
+              {yearly && !d.saved && d.headcount && t === d.headcount && <span style={{ color: "var(--fg-3)", fontSize: 13 }}>{headFrom} {d.headcount}명을 먼저 채웠습니다</span>}
             </div>
             <div style={{ color: "var(--fg-3)", fontSize: 13, marginTop: 6 }}>{d.canEdit ? "대상자가 없으면 0을 적어 주세요. 해당 없음으로 표시됩니다." : "대상 인원은 그 사업장 담당자와 관리자만 적을 수 있습니다."}</div>
-            {yearly && t != null && d.headcount && t < d.headcount / 2 && <div style={{ color: "var(--danger)", fontSize: 13, marginTop: 6, fontWeight: 600 }}>등록된 근무 인원은 {d.headcount}명입니다. 대상 인원이 맞는지 확인해 주세요.</div>}
+            {yearly && t != null && d.headcount && t < d.headcount / 2 && <div style={{ color: "var(--danger)", fontSize: 13, marginTop: 6, fontWeight: 600 }}>{headFrom}: {d.headcount}명. 대상 인원이 맞는지 확인해 주세요.</div>}
             <div style={{ margin: "18px 0", padding: "12px 14px", borderRadius: 10, background: "var(--bg-sunk)" }}>
               {t ? <><b>{t}명 중 {d.people}명</b>이 교육을 받았습니다. {left > 0 ? <b style={{ color: "var(--danger)" }}>{left}명이 남았습니다.</b> : <b style={{ color: "var(--success)" }}>모두 받았습니다.</b>}</>
                 : t === 0 && d.people ? <>이미 <b>{d.people}명</b>이 교육을 받았습니다. 대상 인원을 다시 확인해 주세요.</>

@@ -399,6 +399,7 @@ const api = {
     });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) { const er = new Error(d.error || ""); er.userMsg = [400, 403, 409].includes(res.status) ? d.error : ""; throw er; }   // 거절되면 저장된 것처럼 닫히지 않게
+    if (d.staffFailed) alert("사업장은 등록됐지만 근무 인원은 저장하지 못했습니다. 그 사업장을 수정해서 다시 적어 주세요.");
     return d;
   },
   async deleteSite(rowId) {

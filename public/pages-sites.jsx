@@ -294,7 +294,7 @@ const ManageSitesView = ({ onNav, currentUser, role, onUserRefresh }) => {
               : "본부별로 사업장을 등록하고 담당자를 연결합니다."}
           </div>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           {/* 본부 추가 / 사업장 추가 — 현장대리인에게는 숨김 (본인 사업장 수정만 가능) */}
           {!userIsSiteAgent && canManageHQ(role) && (
             <button className="btn btn-secondary" onClick={() => setHQAdding(true)}>
@@ -843,7 +843,7 @@ const HQFormModal = ({ title, initialData, onSave, onClose }) => {
             <input className="field-input" value={form.name} onChange={e => upd("name", e.target.value)}
               placeholder="예: 윌앤비전 FM사업본부" />
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
             <div className="field">
               <label className="field-label">코드 (약어)</label>
               <input className="field-input" value={form.code} onChange={e => upd("code", e.target.value)}
@@ -1026,7 +1026,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
         </div>
         <div className="modal-bd">
           {error && <div style={{ color: "var(--danger)", fontSize: 13, marginBottom: 12, padding: "8px 12px", background: "#fef2f2", borderRadius: 6 }}>{error}</div>}
-          <div style={{ columnCount: 2, columnGap: 16 }}>
+          <div style={{ columns: "2 320px", columnGap: 16 }}>
           <div style={{ ...sjCard, marginBottom: 14, breakInside: "avoid" }}>
           <div style={sjTitleBar("#2563eb")}>소속 · 기본정보</div>
           <div className="field">
@@ -1134,7 +1134,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
           </div>
 
           {/* 사업담당자(본사 담당자) 실명 + 연락처 */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
             <div className="field">
               <label className="field-label">사업담당자 (실명)</label>
               <input className="field-input"
@@ -1152,7 +1152,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
           </div>
           <div style={{ ...sjCard, marginBottom: 14, breakInside: "avoid" }}>
           <div style={sjTitleBar("#7c3aed")}>식별번호</div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
             <div className="field">
               <label className="field-label">사업장관리번호</label>
               <input className="field-input" value={form.사업장관리번호}
@@ -1172,7 +1172,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
           </div>
           <div style={{ ...sjCard, marginBottom: 14, breakInside: "avoid" }}>
           <div style={sjTitleBar("#059669")}>업무 · 계약</div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
             <div className="field">
               <label className="field-label">업무내용</label>
               <input className="field-input" list="sj-worktype" value={form.업무내용}
@@ -1195,7 +1195,7 @@ const SiteFormModal = ({ title, initialData, hqs = [], users = [], sites = [], d
             <input id="site-staff" className="field-input" inputMode="numeric" value={form.staffCount}
               onChange={e => update("staffCount", e.target.value.replace(/\D/g, "").slice(0, 5))}
               placeholder={initialData?.headcount ? `등록된 근로자 수 ${initialData.headcount}명` : "예: 120"} />
-            <div style={{ fontSize: 12, color: "var(--fg-3)", marginTop: 6 }}>
+            <div style={{ fontSize: 13, color: "var(--fg-3)", marginTop: 6 }}>
               지금 이 사업장에서 일하는 사람 수입니다. 이행사항 제출현황에서 고객응대근로자 교육의 대상 인원으로 씁니다.
               {initialData?.headcount && form.staffCount === "" ? ` 비워 두면 산업재해현황에 등록된 ${initialData.headcount}명을 씁니다.` : ""}
             </div>
@@ -1316,7 +1316,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
     const name = String(f.name || "").trim();
     const hqName = f.hqName || "";
     const hq = resolveHqId(hqName);
-    const status = /종료|비활|inactive/.test(String(f.status || "")) ? "inactive" : "active";
+    const status = !f.status ? "" : /종료|비활|inactive/.test(String(f.status)) ? "inactive" : "active";   // 상태 칸이 없으면 기존 값을 그대로 둔다
     const dupInFile = seen.has(norm(name)); if (name) seen.add(norm(name));
     return {
       id: f.id != null ? f.id : null,
@@ -1482,7 +1482,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
               <div style={{ fontSize: 13, color: "var(--fg-2)", marginBottom: 10, lineHeight: 1.6 }}>
                 <b>엑셀 파일</b>을 올리면 첫 시트를 읽어 미리보기 후 등록합니다.<br />
                 인식 컬럼: <span className="mono" style={{ fontSize: 11 }}>ID · 사업장명 · 담당자 · 본부 · 구분 · 계약형태 · 업무내용 · 주소 · 관리번호 · 개시번호 · 개시일자 · 근무 인원 · 시작일 · 상태</span><br />
-                <span style={{ color: "var(--fg-3)" }}>※ 맨 위 제목 줄이나 '사업장명(지점명)'처럼 괄호가 붙은 머리글도 자동 인식합니다. <b>ID가 있으면 그 사업장을 정확히 갱신</b>(중복·삭제 없음). 이미 있는 사업장명은 자동으로 건너뜁니다.</span>
+                <span style={{ color: "var(--fg-3)" }}>※ 맨 위 제목 줄이나 '사업장명(지점명)'처럼 괄호가 붙은 머리글도 자동 인식합니다. <b>ID가 있으면 그 사업장을 정확히 갱신</b>(중복·삭제 없음). 이미 있는 사업장은 새로 만들지 않고 파일에 적힌 값만 고칩니다.</span>
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -1522,7 +1522,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
                     <span className="chip chip-success">등록 예정 {stats.willCreate}</span>
                     <span className="chip">전체 {stats.valid}</span>
-                    {stats.dups > 0 && <span className="chip chip-warning">중복 건너뜀 {stats.dups}</span>}
+                    {stats.dups > 0 && <span className="chip chip-warning">기존 수정 {stats.dups}</span>}
                     {stats.noHq > 0 && <span className="chip chip-rejected">본부 미매칭 {stats.noHq}</span>}
                   </div>
                   {stats.unmatchedNames.length > 0 && (
@@ -1535,21 +1535,21 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
                   {stats.dups > 0 && (
                     <div style={{ marginBottom: 12, padding: "10px 12px", background: "#fff7ed", border: "1px solid #fdba74", borderRadius: 8 }}>
                       <div style={{ fontSize: 13, fontWeight: 700, color: "#c2410c", marginBottom: 6 }}>
-                        ⚠️ 이미 등록된 사업장 {stats.dups}건이 발견되었습니다. 이 사업장들은 <u>등록에서 제외</u>됩니다.
+                        이미 등록된 사업장이 {stats.dups}건 있습니다. 새로 만들지 않고 <u>파일에 적힌 값만 고칩니다.</u> 빈칸은 그대로 둡니다.
                       </div>
                       <div style={{ maxHeight: 96, overflowY: "auto", fontSize: 12, color: "var(--fg-2)", background: "var(--bg)", border: "1px solid var(--line)", borderRadius: 6, padding: "6px 8px", marginBottom: 8 }}>
                         {stats.dupNames.map((n, i) => <div key={i}>· {n}</div>)}
                       </div>
                       <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600, cursor: "pointer", color: "var(--fg)" }}>
                         <input type="checkbox" checked={dupAck} onChange={e => setDupAck(e.target.checked)} style={{ cursor: "pointer" }} />
-                        위 중복 사업장을 확인했습니다. (중복은 제외하고 신규 {stats.willCreate}건만 등록)
+                        위 사업장을 확인했습니다. (신규 {stats.willCreate}건 등록, 기존 {stats.dups}건 수정)
                       </label>
                       {/* 기존 사업장의 본부(소속)만 갱신하고 싶을 때 — 지사/본부 재연결용 */}
                       <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, fontWeight: 600, cursor: "pointer", color: "var(--fg)", marginTop: 8, paddingTop: 8, borderTop: "1px dashed #fdba74" }}>
                         <input type="checkbox" checked={updateExisting} onChange={e => setUpdateExisting(e.target.checked)} style={{ cursor: "pointer", marginTop: 2 }} />
                         <span>기존 사업장의 <b>본부(소속)도 갱신</b>합니다.
                           <span style={{ display: "block", fontWeight: 400, fontSize: 12, color: "var(--fg-3)" }}>
-                            파일의 ‘본부’ 열로 매칭된 기존 사업장 <b>{stats.willUpdate}건</b>의 소속을 바로잡습니다(이름·담당자 등 다른 값은 그대로 보존). 지사·본부 재연결에 사용하세요.
+                            파일의 ‘본부’ 열로 매칭된 기존 사업장 <b>{stats.willUpdate}건</b>의 소속도 바꿉니다. 지사·본부 재연결에 사용하세요.
                           </span>
                         </span>
                       </label>
@@ -1560,19 +1560,20 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
                     <table style={{ borderCollapse: "collapse", width: "100%" }}>
                       <thead>
                         <tr style={{ position: "sticky", top: 0, background: "var(--bg-sunk)" }}>
-                          {["사업장명", "담당자", "본부(매칭)", "계약형태", "업무내용", "상태"].map(h =>
+                          {["사업장명", "담당자", "본부(매칭)", "계약형태", "업무내용", "근무 인원", "상태"].map(h =>
                             <th key={h} style={{ ...cellS, fontWeight: 700, textAlign: "left" }}>{h}</th>)}
                         </tr>
                       </thead>
                       <tbody>
                         {rows.slice(0, 12).map((r, i) => (
                           <tr key={i} style={{ background: r._noName ? "#fef2f2" : r._dup ? "var(--bg-sunk)" : "transparent" }}>
-                            <td style={cellS}>{r.name || <span style={{ color: "var(--danger)" }}>(비어있음)</span>}{r._dup && <span style={{ color: "#c2410c", fontSize: 10 }}> ·중복</span>}</td>
+                            <td style={cellS}>{r.name || <span style={{ color: "var(--danger)" }}>(비어있음)</span>}{r._dup && <span style={{ color: "#c2410c", fontSize: 10 }}> 기존</span>}</td>
                             <td style={cellS}>{r.manager}</td>
                             <td style={cellS}>{r._hqMatched ? r._hqResolved : <span style={{ color: "#c2410c" }}>{r._hqName || "-"} ✕</span>}</td>
                             <td style={cellS}>{r.contractType}</td>
                             <td style={cellS}>{r.workType}</td>
-                            <td style={cellS}>{r.status === "active" ? "운영중" : "종료"}</td>
+                            <td style={cellS}>{r.staffCount}</td>
+                            <td style={cellS}>{r.status === "inactive" ? "종료" : "운영중"}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1586,9 +1587,9 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
 
           {result && (
             <div style={{ fontSize: 14, lineHeight: 1.8 }}>
-              <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>✅ 일괄 등록 완료</div>
+              <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>일괄 등록 완료</div>
               <div>• 신규 등록: <b style={{ color: "var(--primary)" }}>{result.created}</b>건</div>
-              {result.updated > 0 && <div>• 본부(소속) 갱신: <b style={{ color: "#16a34a" }}>{result.updated}</b>건</div>}
+              {result.updated > 0 && <div>• 기존 사업장 수정: <b style={{ color: "#16a34a" }}>{result.updated}</b>건</div>}
               {result.openNoIgnored > 0 && <div style={{ color: "var(--fg-3)" }}>• 개시번호 칸이 번호가 아니라(미성립·미신고 등) 저장하지 않은 곳: <b>{result.openNoIgnored}</b>건</div>}
               <div>• 건너뜀: {result.skipped}건</div>
               {result.errors?.length > 0 && (
@@ -1607,14 +1608,12 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
             <>
               <button className="btn btn-secondary" onClick={onClose} disabled={busy}>취소</button>
               {stats.dups > 0 && !dupAck && !updateExisting && rows.length > 0 && (
-                <span style={{ fontSize: 12, color: "#c2410c", alignSelf: "center", marginRight: 4 }}>중복 확인 후 등록 가능</span>
+                <span style={{ fontSize: 12, color: "#c2410c", alignSelf: "center", marginRight: 4 }}>위의 확인 칸을 눌러 주세요</span>
               )}
               <button className="btn btn-primary" onClick={doImport}
-                disabled={busy || (stats.willCreate === 0 && !(updateExisting && stats.willUpdate > 0)) || (stats.dups > 0 && !dupAck && !updateExisting)}>
+                disabled={busy || !stats.valid || (stats.dups > 0 && !dupAck && !updateExisting)}>
                 {busy ? <><span className="login-spinner" /> 처리 중…</> : <><Icon name="check" size={14} />
-                  {stats.willCreate > 0 ? `${stats.willCreate}건 등록` : ""}
-                  {updateExisting && stats.willUpdate > 0 ? `${stats.willCreate > 0 ? " · " : ""}본부 ${stats.willUpdate}건 갱신` : ""}
-                  {stats.willCreate === 0 && !(updateExisting && stats.willUpdate > 0) ? "등록" : ""}
+                  {[stats.willCreate > 0 && `${stats.willCreate}건 등록`, stats.dups > 0 && `${stats.dups}건 수정`].filter(Boolean).join(", ") || "등록"}
                 </>}
               </button>
             </>
