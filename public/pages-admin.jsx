@@ -55,6 +55,8 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
   const [matrixQ, setMatrixQ] = React.useState("");
   const [matrixOnlyMissing, setMatrixOnlyMissing] = React.useState(false);
   const [autoMap, setAutoMap] = React.useState({});   // 위험성평가 · 교육일지 · MSDS 자동 연동 결과
+  const [autoFor, setAutoFor] = React.useState("");      // autoMap 이 어느 분기 것인지. 다른 분기 숫자를 보여주거나 엑셀로 내보내지 않는다
+  const autoReady = autoFor === period;
   const [autoErr, setAutoErr] = React.useState(false);   // 못 불러왔으면 미제출로 보이지 않게 따로 알린다
   const [autoRev, setAutoRev] = React.useState(0);      // 대상 인원을 저장하면 표와 현황판을 다시 읽는다
   const [eduCell, setEduCell] = React.useState(null);  // 교육 칸을 눌렀을 때 뜨는 창 { site, item }
@@ -63,7 +65,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
     let off = false;
     setAutoErr(false);
     fetch("/api/compliance-auto?year=" + qp.year + "&q=" + qp.q).then(r => { if (!r.ok) throw new Error(); return r.json(); })
-      .then(d => { if (!off) setAutoMap(d.items || {}); }).catch(() => { if (!off) { setAutoMap({}); setAutoErr(true); } });
+      .then(d => { if (!off) { setAutoMap(d.items || {}); setAutoFor(period); } }).catch(() => { if (!off) { setAutoMap({}); setAutoFor(""); setAutoErr(true); } });
     return () => { off = true; };
   }, [period, autoRev]);
   const [drills, setDrills] = React.useState([]);   // 반기 대응훈련 보고서(저장·제출 현황) — 매트릭스에 자동 반영
@@ -202,12 +204,12 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
       merged[k] = { status: d.status === "submitted" ? "submitted" : "in-progress", submittedAt: (d.submittedAt || d.updatedAt || "").slice(0, 10), submitter: d.createdByName || "-", auto: true };
     });
     // 위험성평가 · 교육일지 · MSDS: 각 화면 기록에서 자동 반영(직접 올린 파일보다 우선)
-    Object.keys(autoMap || {}).forEach(k => {
+    Object.keys(autoReady ? autoMap : {}).forEach(k => {
       const a = autoMap[k];
       merged[k] = { status: a.status, submittedAt: a.date || "", submitter: "자동 연동", auto: true, people: a.people, target: a.target };
     });
     return merged;
-  }, [compliance, drills, halfKey, autoMap, accessibleSites]);
+  }, [compliance, drills, halfKey, autoMap, autoReady, accessibleSites]);
 
   // 매트릭스 통계 — 접근 가능한 사업장 기준
   const accessibleSiteIds = new Set(accessibleSites.map(s => String(s.id)));
@@ -265,7 +267,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <div style={{ width: 150 }} title="조회할 분기 선택"><KSelect value={period} onChange={setPeriod} options={periodOptions()} /></div>
-          {sitesReady && !noSites && <button className="btn btn-secondary" onClick={exportMatrix}
+          {sitesReady && !noSites && <button className="btn btn-secondary" onClick={exportMatrix} disabled={!autoReady && !autoErr}
             title="화면에 보이는 그대로 받습니다(분기, 본부, 사업장 검색, 미제출 있는 곳만 반영)">
             <Icon name="download" size={14} /> 엑셀 내려받기
           </button>}
@@ -288,7 +290,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
       {sitesReady && !noSites && (!boardFirst || showSites) && <>
       <SectionHd
         title={isCrossHQ ? "사업장별 이행사항 제출현황" : `${accessibleHQs[0]?.name || "내 본부"} 사업장별 이행사항 제출현황`}
-        sub={`${period} · 전체 이행률 ${complianceRate}%${!isCrossHQ ? " · 본인 본부 사업장만 표시" : ""}`}
+        sub={`${period}${autoReady ? ` · 전체 이행률 ${complianceRate}%` : ""}${!isCrossHQ ? " · 본인 본부 사업장만 표시" : ""}`}
         action={
           isCrossHQ && accessibleHQs.length > 1 ? (
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -300,7 +302,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
       />
       {autoErr && <div className="card" role="alert" style={{ padding: "14px 18px", fontSize: 14, marginBottom: 12 }}>위험성평가와 교육 현황을 불러오지 못했습니다. <button className="btn btn-secondary btn-sm" onClick={() => setAutoRev(v => v + 1)}>다시 불러오기</button></div>}
       <ComplianceMatrix
-        autoErr={autoErr}
+        autoErr={autoErr} autoReady={autoReady}
         sites={accessibleSites}
         hqs={accessibleHQs}
         compliance={complianceAll}
@@ -541,7 +543,7 @@ const EduTargetModal = ({ site, item, period, role, onClose, onSaved, onWrite })
               {d.logs.map((l, i) => <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "9px 2px", borderBottom: "1px solid var(--line)" }}><span>{l.date}</span><span>{l.count ? l.count + "명" : "인원 안 적힘"}</span></div>)}
               {!d.logs.length && <div style={{ padding: "10px 2px", color: "var(--fg-3)" }}>아직 없습니다.</div>}
             </div>
-            {d.logs.length > 1 && <div style={{ color: "var(--fg-3)", fontSize: 13, marginTop: 6 }}>여러 번 받은 사람은 참석자 이름으로 한 번만 셉니다.</div>}
+            {d.logs.length > 1 && <div style={{ color: "var(--fg-3)", fontSize: 13, marginTop: 6 }}>여러 번 받은 사람은 참석자 이름으로 한 번만 셉니다. 이름 없이 인원수만 적은 일지는 그대로 더해집니다.</div>}
             {err && <div role="alert" style={{ color: "var(--danger)", marginTop: 12 }}>{err}</div>}
           </>}
         </div>
@@ -555,7 +557,7 @@ const EduTargetModal = ({ site, item, period, role, onClose, onSaved, onWrite })
 };
 
 // ─── 사업장 × 이행항목 매트릭스
-const ComplianceMatrix = ({ autoErr, sites, hqs, compliance, hqFilter, onCellClick, mq, setMq, onlyMissing, setOnlyMissing }) => {
+const ComplianceMatrix = ({ autoErr, autoReady, sites, hqs, compliance, hqFilter, onCellClick, mq, setMq, onlyMissing, setOnlyMissing }) => {
   // 본부 표기 순서 = 상단 드롭다운(hqs 순서, CRM 먼저)과 동일하게 본문도 정렬(소유자 요청)
   const hqRank = new Map((hqs || []).map((h, i) => [String(h.id), i]));
   const filteredSites = sites
@@ -629,7 +631,7 @@ const ComplianceMatrix = ({ autoErr, sites, hqs, compliance, hqFilter, onCellCli
                       : status === "in-progress" ? `진행 중 · ${cell.submitter || ""}`
                       : (item.auto ? "미제출 (클릭하면 작성 화면으로 이동)" : "미제출 (클릭하여 제출)")
                     }>
-                    {autoErr && (isEduItem(item) || item.key === "risk-regular") ? <span style={{ fontSize: 12, fontWeight: 600, color: "var(--fg-3)" }}>확인 못 함</span> : isEduItem(item) && status !== "na" ? (cell && cell.people != null && <EduCell c={cell} />) : status === "na" ? <span style={{ color: "var(--fg-4)", fontSize: 13 }}>-</span> : <span style={{ width: 12, height: 12, borderRadius: "50%", display: "inline-block", boxSizing: "border-box",
+                    {!autoReady && (isEduItem(item) || item.key === "risk-regular") ? <span style={{ fontSize: 12, fontWeight: 600, color: "var(--fg-3)" }}>{autoErr ? "확인 못 함" : "불러오는 중"}</span> : isEduItem(item) && status !== "na" ? (cell && cell.people != null && <EduCell c={cell} />) : status === "na" ? <span style={{ color: "var(--fg-4)", fontSize: 13 }}>-</span> : <span style={{ width: 12, height: 12, borderRadius: "50%", display: "inline-block", boxSizing: "border-box",
                       background: status === "submitted" ? "var(--success)" : status === "in-progress" ? "var(--warning)" : "transparent",
                       border: status === "missing" ? "2px solid var(--danger)" : "none" }} />}
                   </div>
