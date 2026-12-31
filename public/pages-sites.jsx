@@ -1328,7 +1328,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
       altNames: f.altNames || "", staffCount: f.staffCount || "",
       status,
       _hqName: hqName, _hqMatched: hq.matched, _hqResolved: hq.name || "",
-      _dup: !!name && (existingNameSet.has(norm(name)) || existingStripSet.has(stripNorm(name)) || dupInFile),
+      _dup: !!name && (existingSites.some(s => f.id != null && String(s.id) === String(f.id)) || existingNameSet.has(norm(name)) || existingStripSet.has(stripNorm(name)) || dupInFile),
       _noName: !name,
     };
   };
@@ -1535,7 +1535,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
                   {stats.dups > 0 && (
                     <div style={{ marginBottom: 12, padding: "10px 12px", background: "#fff7ed", border: "1px solid #fdba74", borderRadius: 8 }}>
                       <div style={{ fontSize: 13, fontWeight: 700, color: "#c2410c", marginBottom: 6 }}>
-                        이미 등록된 사업장이 {stats.dups}건 있습니다. 새로 만들지 않고 <u>파일에 적힌 값만 고칩니다.</u> 빈칸은 그대로 둡니다.
+                        이미 등록된 사업장이 {stats.dups}건 있습니다. 새로 만들지 않고 <u>파일에 적힌 값만 고칩니다.</u> 빈칸은 그대로 둡니다. 이름, 담당자, 상태는 파일에 ID가 있을 때만 고칩니다.
                       </div>
                       <div style={{ maxHeight: 96, overflowY: "auto", fontSize: 12, color: "var(--fg-2)", background: "var(--bg)", border: "1px solid var(--line)", borderRadius: 6, padding: "6px 8px", marginBottom: 8 }}>
                         {stats.dupNames.map((n, i) => <div key={i}>· {n}</div>)}
@@ -1573,7 +1573,7 @@ const SiteBulkImportModal = ({ hqs = [], existingSites = [], onDone, onClose }) 
                             <td style={cellS}>{r.contractType}</td>
                             <td style={cellS}>{r.workType}</td>
                             <td style={cellS}>{r.staffCount}</td>
-                            <td style={cellS}>{r.status === "inactive" ? "종료" : "운영중"}</td>
+                            <td style={cellS}>{r.status === "inactive" ? "종료" : !r.status && r._dup ? "그대로" : "운영중"}</td>
                           </tr>
                         ))}
                       </tbody>
