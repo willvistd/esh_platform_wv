@@ -4485,8 +4485,9 @@ async function complianceAuto(year, q, detail) {
     const known = new Set(sites.map(s => String(s.id)));
     const kindOf = (t) => (/^채용\s*시/.test(t) ? 'edu-onboarding' : /고객응대/.test(t) ? 'edu-customer' : /^특별교육/.test(t) ? 'edu-special' : /MSDS|물질안전보건자료/.test(t) ? 'edu-msds' : '');
     const eduLogs = {};
-    (await pool.query('SELECT id, "교육종류" AS t, "사업장명" AS n, "교육일자" AS d, "siteId", "실시자수_계" AS c FROM education_logs')).rows.forEach(l => {
-      const sid = known.has(String(l.siteId)) ? l.siteId : siteOf(l.n), date = toYmd(l.d), key = kindOf(String(l.t || ''));
+    (await pool.query('SELECT id, "교육종류" AS t, "사업장명" AS n, "교육일자" AS d, "siteId", "authorId", "실시자수_계" AS c FROM education_logs')).rows.forEach(l => {
+      // 이름으로 맞추는 것은 작성 계정 번호가 없는 옛 일지만. 새 일지는 번호가 없으면 등록 안 된 이름이라 세지 않는다
+      const sid = known.has(String(l.siteId)) ? l.siteId : l.authorId ? null : siteOf(l.n), date = toYmd(l.d), key = kindOf(String(l.t || ''));
       if (!sid || !date || !key) return;
       if (key === 'edu-customer' ? date.slice(0, 4) !== String(year) : (date < qStart || date > qEnd)) return;
       (eduLogs[sid + '__' + key] = eduLogs[sid + '__' + key] || []).push({ id: l.id, date, count: parseInt(l.c) || 0, names: [] });
