@@ -4548,7 +4548,8 @@ app.get('/api/compliance-auto', async (req, res) => {
 });
 
 // ── 교육 대상 인원 (소유자 확정 2026-12-30): 그 사업장 담당자와 관리자급이 적고, 볼 수 있는 사람은 보기만 ──
-const canSetEduTarget = async (req, siteId) => isAdminLevel(req) || (await fieldDocAccess(req)).del({ siteId });
+const canSetEduTarget = async (req, siteId) => (await onlyVisibleSites(req, [{ siteId }])).length > 0   // 본부 대표자도 관리자급이라 보이는 곳인지 먼저 본다
+  && (isAdminLevel(req) || (await fieldDocAccess(req)).del({ siteId }));
 app.get('/api/edu-target', async (req, res) => {
   try {
     const { year, q } = yearQuarter(req), siteId = parseInt(req.query.siteId), key = String(req.query.itemKey || '');
@@ -6492,7 +6493,7 @@ app.delete('/api/accidents/:id/broadcast', async (req, res) => {
 app.get('/api/headcounts', async (req, res) => {
   try {
     const r = await pool.query('SELECT "siteId", year, "workerCount" FROM workplace_headcounts');
-    res.json({ rows: r.rows });
+    res.json({ rows: isAdminLevel(req) ? r.rows : await onlyVisibleSites(req, r.rows) });
   } catch (e) { console.error('GET /api/headcounts 오류:', e); res.status(500).json({ error: e.message }); }
 });
 app.put('/api/headcounts', async (req, res) => {
