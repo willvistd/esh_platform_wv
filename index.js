@@ -4459,6 +4459,30 @@ function countPeople(logs) {
   });
   return [...seen.values()].reduce((x, y) => x + y, 0) + unnamed;
 }
+// 사업장 정보의 '근무 인원'(소유자 요청 2026-12-31). edu_targets 에 항목 'staff', 그 해 값으로 둔다. 산업재해 재해율의 근로자 수(workplace_headcounts)는 바꾸지 않는다
+const STAFF_MSG = '근무 인원은 숫자로 적어 주세요.';
+const staffOk = (v) => v == null || /^\d{0,5}$/.test(String(v).trim());
+async function saveStaff(req, siteId, v) {
+  if (v == null) return;   // 안 보낸 값은 그대로 둔다
+  const raw = String(v).trim();
+  if (raw === '') return void await pool.query(`DELETE FROM edu_targets WHERE "siteId"=$1 AND "itemKey"='staff'`, [siteId]);
+  await pool.query(`INSERT INTO edu_targets ("siteId", "itemKey", period, target, "updatedBy", "updatedAt") VALUES ($1,'staff',$2,$3,$4,$5)
+    ON CONFLICT ("siteId", "itemKey", period) DO UPDATE SET target=EXCLUDED.target, "updatedBy"=EXCLUDED."updatedBy", "updatedAt"=EXCLUDED."updatedAt"`,
+    [siteId, String(kstYear()), parseInt(raw), parseInt(req.session.uid) || null, new Date().toISOString()]);
+}
+const kstYear = () => new Date(Date.now() + 9 * 3600e3).getUTCFullYear();
+// 사업장 번호 → 그 해 인원. staff = 사업장 정보에 적은 값(가까운 앞선 해), head = 산업재해현황의 근로자 수(가까운 앞선 해)
+async function staffCounts(year) {
+  const m = new Map(), at = (id) => { if (!m.has(id)) m.set(id, { staff: null, head: null }); return m.get(id); };
+  (await pool.query('SELECT DISTINCT ON ("siteId") "siteId", "workerCount" FROM workplace_headcounts WHERE year <= $1 AND "workerCount" > 0 ORDER BY "siteId", year DESC', [year])).rows
+    .forEach(r => { at(String(r.siteId)).head = r.workerCount; });
+  (await pool.query(`SELECT "siteId", period, target FROM edu_targets WHERE "itemKey"='staff' ORDER BY period DESC`)).rows.forEach(r => {
+    const x = at(String(r.siteId));
+    if (Number(r.period) > year) x.later = r.target;   // 앞선 해 값이 하나도 없을 때만 쓴다
+    else if (x.staff == null) x.staff = r.target;
+  });
+  return m;
+}
 async function complianceAuto(year, q, detail) {
     const p2 = (n) => String(n).padStart(2, '0');
     const qStart = year + '-' + p2((q - 1) * 3 + 1) + '-01';
@@ -4497,20 +4521,18 @@ async function complianceAuto(year, q, detail) {
       .forEach(r => { const n = noSpace(r.n); if (n) logById.get(r.id).names.push(n); });
     const targets = new Map((await pool.query('SELECT "siteId", "itemKey", target FROM edu_targets WHERE period = ANY($1::text[])', [[String(year), year + '-Q' + q]])).rows
       .map(r => [r.siteId + '__' + r.itemKey, r.target]));
-    // 등록된 근로자 수: 그 해 것이 없으면 가장 가까운 앞선 해 것
-    const heads = new Map((await pool.query('SELECT DISTINCT ON ("siteId") "siteId", "workerCount" FROM workplace_headcounts WHERE year <= $1 AND "workerCount" > 0 ORDER BY "siteId", year DESC', [year])).rows
-      .map(r => [String(r.siteId), r.workerCount]));
+    const counts = await staffCounts(year);
     const hasLedger = new Set((await pool.query('SELECT DISTINCT "siteId" FROM msds_ledger WHERE "siteId" IS NOT NULL')).rows.map(r => String(r.siteId)));
     sites.forEach(s => EDU_ITEMS.forEach(key => {
       const k = s.id + '__' + key, logs = eduLogs[k] || [], n = countPeople(logs), saved = targets.get(k);
-      const head = heads.get(String(s.id)) || null;
+      const c = counts.get(String(s.id)) || {}, head = c.staff ?? c.head ?? c.later ?? null;
       let target = saved != null ? saved : key === 'edu-customer' ? head : null;
       if (target === 0 && n > 0) target = null;   // 대상이 없다고 적었는데 교육받은 사람이 있으면 다시 적게 한다
       const status = target === 0 ? 'na' : target ? (n >= target ? 'submitted' : n ? 'in-progress' : 'missing')
         // 특별교육·MSDS는 일지도 관리대장도 없으면 해당 없음
         : !logs.length && (key === 'edu-special' || (key === 'edu-msds' && !hasLedger.has(String(s.id)))) ? 'na' : n ? 'in-progress' : 'missing';
       items[k] = { status, date: logs.map(l => l.date).sort().pop() || '', people: n, target };
-      if (detail) detail[k] = { ...items[k], saved: saved != null, headcount: head, logs: logs.map(l => ({ date: l.date, count: Math.max(l.count, l.names.length) })).sort((x, y) => (x.date < y.date ? 1 : -1)) };
+      if (detail) detail[k] = { ...items[k], saved: saved != null, headcount: head, fromSite: c.staff != null, logs: logs.map(l => ({ date: l.date, count: Math.max(l.count, l.names.length) })).sort((x, y) => (x.date < y.date ? 1 : -1)) };
     }));
 
     // 3) 위험성평가: 공유 저장소의 평가 목록(최초·정기, 해당 연도) + 단계별 저장 여부
@@ -5343,6 +5365,12 @@ app.get('/api/sites', async (req, res) => {
       return { ...s, teamName: own ? teamLabel(hqName(me.hqId), mine) : teamLabel(hqName(s.hqId), t && t.name), teamMine: own, teamUnknown: !own && !t && !isSoloCompany(hqName(s.hqId)) };
     }) };
   } catch (e) { console.error('사업장 팀 이름:', e.message); }
+  try {
+    const counts = await staffCounts(kstYear());
+    // 보기만 하는 부서(채용팀·IT사업본부)에게는 담당 밖 사업장의 인원을 보내지 않는다
+    const ok = new Set((await onlyVisibleSites(req, result.rows.map(s => ({ siteId: s.id })))).map(x => x.siteId));
+    result.rows = result.rows.map(s => { if (!ok.has(s.id)) return s; const c = counts.get(String(s.id)) || {}; return { ...s, staffCount: c.staff ?? null, headcount: c.head ?? null }; });
+  } catch (e) { console.error('사업장 근무 인원:', e.message); }
   // 최근(2024~) 급여기초 가져오기의 '실제 신규 등록 수'(마이그레이션 실행 시 기록된 값)
   let recentImport = null;
   try {
@@ -5478,6 +5506,7 @@ app.post('/api/sites', async (req, res) => {
     const { name, region, client, manager, phone, status, hqId, address, assigneeIds, expiresAt,
             orgType, affiliateName, mgmtNo, openNo, workType, contractType, startAt, openDate } = req.body;
     if (await isSiteViewOnly(req)) return res.status(403).json({ error: SITE_VIEW_ONLY_MSG });
+    if (!staffOk(req.body.staffCount)) return res.status(400).json({ error: STAFF_MSG });
     if (!(await siteHqAllowed(req, hqId))) return res.status(403).json({ error: SITE_HQ_MSG });
     if (!isAdminLevel(req) && await siteNameTaken(name, await editableSiteIds(req), req)) return res.status(409).json({ error: SITE_NAME_TAKEN_MSG });
     const mgmtNoFinal = applyDefaultMgmtNo(hqId, mgmtNo, await wvHqIdSet());
@@ -5489,6 +5518,8 @@ app.post('/api/sites', async (req, res) => {
        orgType||'본사', affiliateName||'', mgmtNoFinal, openNo||'', workType||'', contractType||'', startAt||null, openDate||'']
     );
     const site = result.rows[0];
+    let staffFailed = false;   // 사업장은 이미 등록됐으므로 오류로 끝내지 않는다(다시 누르면 두 번 등록됨)
+    try { await saveStaff(req, site.id, req.body.staffCount); } catch (e) { staffFailed = true; console.error('근무 인원 저장 실패:', e.message); }
     // 담당자 동기화 (배열로 들어왔을 때만)
     if (Array.isArray(assigneeIds)) {
       await syncSiteAssignees(req, site.id, assigneeIds, site.hqId);
@@ -5515,7 +5546,7 @@ app.post('/api/sites', async (req, res) => {
     // 담당자 이름 → 그 직원 계정에 자동 연결
     try { await syncManagerSiteLinks([{ id: site.id, oldManager: '', newManager: manager, hqId: site.hqId }]); }
     catch (e) { console.error('담당자 이름 자동 연결 실패:', e); }
-    res.json({ site });
+    res.json({ site, staffFailed });
   } catch (e) {
     console.error('POST /api/sites 오류:', e);
     res.status(500).json({ error: e.message });
@@ -5590,6 +5621,8 @@ app.post('/api/sites/bulk', async (req, res) => {
       const curSiteId = scope && siteNameById.has(String(r.id)) ? r.id : (mineByName.length === 1 ? mineByName[0] : '');
       if (scope && r.hqId && !(await siteHqAllowed(req, r.hqId, siteHqById.get(String(curSiteId))))) { errors.push({ row: i + 1, name, reason: '다른 본부의 사업장은 등록할 수 없습니다' }); continue; }
       r.openNo = cleanOpenNo(r.openNo);
+      let staff = String(r.staffCount == null ? '' : r.staffCount).replace(/[,명\s]/g, '') || null;   // 빈칸은 지우지 않고 그대로 둔다
+      if (!staffOk(staff)) { errors.push({ row: i + 1, name, reason: '근무 인원이 숫자가 아니라 인원만 저장하지 않았습니다' }); staff = null; }
       const rid = parseInt(r.id);
       if (scope && siteNameById.has(String(rid)) && !scope.has(String(rid))) { errors.push({ row: i + 1, name, reason: OUT_MSG }); continue; }
       if (Number.isInteger(rid) && rid > 0 && (!scope || scope.has(String(rid)))) {   // 이 파일에서 방금 생긴 번호를 짐작해 적어도 이름 확인으로 보낸다
@@ -5603,7 +5636,7 @@ app.post('/api/sites/bulk', async (req, res) => {
           if (updateExisting && r.hqId) { vals.push(r.hqId); sets.push(`"hqId" = $${vals.length}`); }
           if (sets.length) {
             const rr = await pool.query(`UPDATE sites SET ${sets.join(', ')} WHERE id = $${vals.length + 1}`, [...vals, rid]);
-            if (rr.rowCount > 0) { updated++; continue; }
+            if (rr.rowCount > 0) { await saveStaff(req, rid, staff); updated++; continue; }
             // rr.rowCount === 0 → 그 ID가 DB에 없음 → 아래 이름 기준 로직으로 진행(continue 안 함)
           }
           // sets가 비어도(=갱신할 값 없음) 이름 기준 로직으로 진행
@@ -5633,20 +5666,22 @@ app.post('/api/sites/bulk', async (req, res) => {
             for (const id of ids) await pool.query(`UPDATE sites SET ${sets.join(', ')} WHERE id = $${vals.length + 1}`, [...vals, id]);
             touched = true;
           }
+          if (staff != null) { for (const id of ids) if (id !== -1) await saveStaff(req, id, staff); touched = true; }
           if (touched) updated++; else skipped++;
         } catch (e) { errors.push({ row: i + 1, name, reason: e.message }); }
         continue;
       }
       try {
-        await pool.query(
+        const ins = await pool.query(
           `INSERT INTO sites (name, region, client, manager, phone, status, "hqId", address, "expiresAt",
             "orgType", "affiliateName", "mgmtNo", "openNo", "workType", "contractType", "startAt", "openDate", "altNames")
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
           [name, r.region || '', r.client || '', r.manager || '', r.phone || '', r.status || 'active',
            r.hqId || null, r.address || '', r.expiresAt || null,
            r.orgType || '본사', r.affiliateName || '', applyDefaultMgmtNo(r.hqId, r.mgmtNo, wvSet), r.openNo || '',
            r.workType || '', r.contractType || '', r.startAt || null, r.openDate || null, r.altNames || '']
         );
+        await saveStaff(req, ins.rows[0].id, staff);
         // 같은 배치 내 뒤 행이 또 추가하지 않도록 등록
         const nk = norm(name), sk = strip(name);
         if (nk) { if (!existingMap.has(nk)) existingMap.set(nk, []); existingMap.get(nk).push(-1); }
@@ -5728,6 +5763,7 @@ app.put('/api/sites/:id', async (req, res) => {
     }
     const { name, region, client, manager, phone, status, hqId, address, assigneeIds, expiresAt,
             orgType, affiliateName, mgmtNo, openNo, workType, contractType, startAt, openDate } = req.body;
+    if (!staffOk(req.body.staffCount)) return res.status(400).json({ error: STAFF_MSG });
     // 계약 종료일(expiresAt)은 본사 관리자·안전관리자·팀 공용계정만 변경 가능.
     // 현장대리인(site_manager/site_staff)이 자기 사업장 정보를 수정할 때는 기존 종료일을 그대로 유지.
     let finalExpiresAt = expiresAt || null;
@@ -5746,6 +5782,7 @@ app.put('/api/sites/:id', async (req, res) => {
       [name||'', region||'', client||'', manager||'', phone||'', status||'active', hqId||null, address||'', finalExpiresAt,
        orgType||'본사', affiliateName||'', mgmtNoFinal, openNo||'', workType||'', contractType||'', startAt||null, openDate||'', req.params.id]
     );
+    if (result.rows[0]) await saveStaff(req, result.rows[0].id, req.body.staffCount);
     if (Array.isArray(assigneeIds)) {
       await syncSiteAssignees(req, req.params.id, assigneeIds, (result.rows[0] || {}).hqId, prevRow.hqId);
     }
