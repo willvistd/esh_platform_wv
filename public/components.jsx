@@ -87,9 +87,9 @@ window.WV_TOPNAV_CHILDREN = {
   ],
   "grp-site": [
     { id: "submissions", label: "이행사항 제출현황" },
-    { id: "site-opendate", label: "사업개시번호 찾기" },
-    { id: "accident-rate", label: "사업장 산업재해 현황 조회 (산업재해율)" },
     { id: "industrial-accident", label: "산업재해현황" },
+    { id: "accident-rate", label: "사업장 산업재해 현황 조회 (산업재해율)" },
+    { id: "site-opendate", label: "사업개시번호 찾기" },
     { id: "tool-org-chart", label: "안전보건 조직도" },
     { id: "supervisors", label: "관리감독자 선임현황" },
     { id: "team-sites", label: "우리 팀 담당 사업장 지정" },
@@ -129,11 +129,11 @@ window.WV_TOPNAV_CHILDREN = {
   window.WV_FIXED_PARENT = P;   // { 항목id: 원래 상단메뉴id }
   window.WV_FIXED_LABEL = L;    // { 항목id: 기본 이름 }
   window.WV_FIXED_ORDER = ORDER;
-  // 관리자가 저장해 둔 순서에 아직 없는 '사업장 산업재해 현황 조회'는 '사업개시번호 찾기' 바로 아래에 둔다(소유자 요청)
+  // 관리자가 저장해 둔 순서에 아직 없는 '사업장 산업재해 현황 조회'는 '사업개시번호 찾기' 바로 위에 둔다(소유자 요청)
   window.WV_savedOrder = (o) => {
     if (!Array.isArray(o)) return [];
     const i = o.indexOf("site-opendate");
-    return (i < 0 || o.includes("accident-rate")) ? o : [...o.slice(0, i + 1), "accident-rate", ...o.slice(i + 1)];
+    return (i < 0 || o.includes("accident-rate")) ? o : [...o.slice(0, i), "accident-rate", ...o.slice(i)];
   };
   // 하위 항목을 담을 수 있는 상단 메뉴(드롭다운형). 단일 링크(홈·게시판)와 승격 카테고리는 제외.
   window.WV_MOVE_TARGETS = ["dashboard", "grp-site", "grp-sd", "grp-data", "grp-law", "grp-admin"];

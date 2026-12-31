@@ -2828,6 +2828,22 @@ async function initDB() {
     }
   } catch (e) { console.error('상단 메뉴 구조 개편 마이그레이션 실패:', e); }
 
+  // ── 사업장관리 메뉴 순서(1회, 소유자 요청 2026-12-31). 화면에서 정해 둔 순서가 있을 때만 맨 앞 네 가지를 맞추고 나머지는 그대로 둔다 ──
+  try {
+    const done = await pool.query("SELECT 1 FROM app_settings WHERE key='menu_site_order_20261231_v1'");
+    if (done.rowCount === 0) {
+      const r = await pool.query("SELECT value FROM app_settings WHERE key='menu_moves'");
+      const mv = r.rowCount ? JSON.parse(r.rows[0].value) : null;
+      const cur = mv && mv.__order && mv.__order['grp-site'];
+      if (Array.isArray(cur) && cur.length) {
+        const first = ['submissions', 'industrial-accident', 'accident-rate', 'site-opendate'];
+        mv.__order['grp-site'] = [...first, ...cur.filter(id => !first.includes(id))];
+        await pool.query("UPDATE app_settings SET value=$1 WHERE key='menu_moves'", [JSON.stringify(mv)]);
+      }
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('menu_site_order_20261231_v1', NOW()::TEXT) ON CONFLICT (key) DO NOTHING");
+    }
+  } catch (e) { console.error('사업장관리 메뉴 순서 설정 실패:', e); }
+
   // ── 안전보건 포스터 하위메뉴(1회): 안전작업수칙 · 표준안전작업절차 (SOP) — 소유자 요청. 이후 카테고리 관리에서 자유롭게 수정 ──
   try {
     const done = await pool.query("SELECT 1 FROM app_settings WHERE key='submenu_poster_v1'");
