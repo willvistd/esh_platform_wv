@@ -88,7 +88,7 @@ window.WV_TOPNAV_CHILDREN = {
   "grp-site": [
     { id: "submissions", label: "이행사항 제출현황" },
     { id: "site-opendate", label: "사업개시번호 찾기" },
-    { id: "accident-rate", label: "사업장 산업재해 현황 조회" },
+    { id: "accident-rate", label: "사업장 산업재해 현황 조회 (산업재해율)" },
     { id: "industrial-accident", label: "산업재해현황" },
     { id: "tool-org-chart", label: "안전보건 조직도" },
     { id: "supervisors", label: "관리감독자 선임현황" },
@@ -483,7 +483,7 @@ const TopNav = ({ route, onNav, role, currentUser, onLogout, onUpdateProfile, ca
     "sd-intro": (allowNew("sd-intro", allow("serious-disaster") || true) && vis("sd-intro")) && { id: "sd-intro", label: lbl("sd-intro", "중대재해처벌법이란?"), go: () => onNav({ name: "sd-intro" }), on: route.name === "sd-intro" },
     "home-notice": (allowNew("home-notice", true) && vis("home-notice")) && { id: "home-notice", label: lbl("home-notice", "전사공지"), go: () => (noticeCat ? goCat(noticeCat) : onNav({ name: "dashboard" })), on: noticeCat ? catOn(noticeCat) : false },
     "site-opendate": (allowNew("site-opendate", allow("cat:risk-assessment")) && vis("site-opendate")) && { id: "site-opendate", label: lbl("site-opendate", "사업개시번호 찾기"), go: () => onNav({ name: "site-opendate" }), on: on("site-opendate") },
-    "accident-rate": (allowNew("accident-rate", allow("cat:risk-assessment")) && vis("accident-rate")) && { id: "accident-rate", label: lbl("accident-rate", "사업장 산업재해 현황 조회"), go: () => onNav({ name: "accident-rate" }), on: on("accident-rate") },
+    "accident-rate": (allowNew("accident-rate", allow("cat:risk-assessment")) && vis("accident-rate")) && { id: "accident-rate", label: lbl("accident-rate", "사업장 산업재해 현황 조회 (산업재해율)"), go: () => onNav({ name: "accident-rate" }), on: on("accident-rate") },
     "legal-search": (allowNew("legal-search", allow("legal-checker")) && vis("legal-search")) && { id: "legal-search", label: lbl("legal-search", "법령 검색"), go: () => onNav({ name: "legal-checker", tab: "search" }), on: route.name === "legal-checker" && route.tab === "search" },
     "legal-ai": (allowNew("legal-ai", allow("legal-checker")) && vis("legal-ai")) && { id: "legal-ai", label: lbl("legal-ai", "AI에게 질문하기"), go: () => onNav({ name: "legal-checker", tab: "ai" }), on: route.name === "legal-checker" && route.tab === "ai" },
     "legal-qa": (role === "admin" && allowNew("legal-qa", allow("legal-checker")) && vis("legal-qa")) && { id: "legal-qa", label: lbl("legal-qa", "질의회시 DB"), go: () => onNav({ name: "legal-checker", tab: "qa" }), on: route.name === "legal-checker" && route.tab === "qa" },
