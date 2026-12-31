@@ -55,12 +55,14 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
   const [matrixQ, setMatrixQ] = React.useState("");
   const [matrixOnlyMissing, setMatrixOnlyMissing] = React.useState(false);
   const [autoMap, setAutoMap] = React.useState({});   // 위험성평가 · 교육일지 · MSDS 자동 연동 결과
+  const [autoRev, setAutoRev] = React.useState(0);      // 대상 인원을 저장하면 표와 현황판을 다시 읽는다
+  const [eduCell, setEduCell] = React.useState(null);  // 교육 칸을 눌렀을 때 뜨는 창 { site, item }
   React.useEffect(() => {
     const qp = quarterParts(period); if (!qp) return;
     let off = false;
     fetch("/api/compliance-auto?year=" + qp.year + "&q=" + qp.q).then(r => (r.ok ? r.json() : null)).then(d => { if (!off) setAutoMap((d && d.items) || {}); }).catch(() => {});
     return () => { off = true; };
-  }, [period]);
+  }, [period, autoRev]);
   const [drills, setDrills] = React.useState([]);   // 반기 대응훈련 보고서(저장·제출 현황) — 매트릭스에 자동 반영
   React.useEffect(() => {
     let off = false;
@@ -199,7 +201,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
     // 위험성평가 · 교육일지 · MSDS: 각 화면 기록에서 자동 반영(직접 올린 파일보다 우선)
     Object.keys(autoMap || {}).forEach(k => {
       const a = autoMap[k];
-      merged[k] = { status: a.status, submittedAt: a.date || "", submitter: "자동 연동", auto: true };
+      merged[k] = { status: a.status, submittedAt: a.date || "", submitter: "자동 연동", auto: true, people: a.people, target: a.target };
     });
     return merged;
   }, [compliance, drills, halfKey, autoMap, accessibleSites]);
@@ -234,8 +236,8 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
       COMPLIANCE_ITEMS.forEach(item => {
         const cell = complianceAll[`${site.id}__${item.key}`];
         const st = (cell && cell.status) || "missing";
-        row[item.label] =
-          st === "submitted" ? "완료"
+        row[item.label] = isEduItem(item) ? eduCellText(cell)
+          : st === "submitted" ? "완료"
           : st === "in-progress" ? "진행 중"
           : st === "na" ? "해당 없음" : "미제출";
       });
@@ -247,7 +249,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
   // 동그라미 표가 중심(소유자 요청). 본부장·열람 전용과 볼 사업장이 없는 지원부서만 현황판이 위
   const noSites = sitesReady && !accessibleSites.length;
   const boardOnTop = boardFirst || noSites;
-  const board = <ComplianceBoard onNav={onNav} currentUser={currentUser} period={quarterParts(period)} noTable={noSites} />;
+  const board = <ComplianceBoard onNav={onNav} currentUser={currentUser} period={quarterParts(period)} rev={autoRev} noTable={noSites} />;
 
   return (
     <div className="content" style={{ maxWidth: 1400 }}>
@@ -301,6 +303,7 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
         mq={matrixQ} setMq={setMatrixQ}
         onlyMissing={matrixOnlyMissing} setOnlyMissing={setMatrixOnlyMissing}
         onCellClick={(site, item, cellData) => {
+          if (isEduItem(item)) { setEduCell({ site, item }); return; }
           // 자동 연동 항목(위험성평가·교육일지·MSDS·반기 대응훈련 보고서)은 해당 화면에서 작성·확인
           if (item.auto) { onNav({ ...(item.go || { name: "drill-report" }), back: { name: "submissions" }, backLabel: "이행사항 제출현황" }); return; }
           // 항상 모달 — 기존 데이터 있으면 수정 모드, 없으면 새 제출
@@ -373,6 +376,9 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
         .cmx-cell.submitted   { color: var(--success); }
         .cmx-cell.in-progress { color: var(--warning); }
         .cmx-cell.missing     { color: var(--danger); }
+        .cmx-edu { font-size: 12.5px; color: var(--fg); white-space: nowrap; }
+        .cmx-edu.none { text-align: center; line-height: 1.35; }
+        .cmx-edu small { display: block; font-size: 11px; font-weight: 600; color: var(--danger); }
         .cmx-empty {
           padding: 60px 24px; text-align: center; color: var(--fg-3);
           grid-column: 1 / -1;
@@ -435,6 +441,9 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
       `}</style>
 
       {/* ── 새 제출 / 수정 모달 ── */}
+      {eduCell && <EduTargetModal {...eduCell} period={quarterParts(period)} role={role}
+        onClose={() => setEduCell(null)} onSaved={() => { setEduCell(null); setAutoRev(v => v + 1); }}
+        onWrite={() => onNav({ ...eduCell.item.go, back: { name: "submissions" }, backLabel: "이행사항 제출현황" })} />}
       {showSubmitModal && (
         <NewSubmissionModal
           sites={accessibleSites}
@@ -447,6 +456,94 @@ const SubmissionsView = ({ onNav, role, currentUser, focusSite }) => {
           period={period}
         />
       )}
+    </div>
+  );
+};
+
+// 교육 칸: 교육받은 사람 / 대상 인원 (소유자 요청). 대상을 안 적었으면 완료로 치지 않는다
+const isEduItem = (item) => item.key.startsWith("edu-");
+const eduCellText = (c) => {
+  if (!c || c.people == null) return "확인 못 함";
+  if (c.status === "na") return "해당 없음";
+  if (c.target == null) return `대상 미입력 (${c.people}명 교육)`;
+  return `${c.status === "submitted" ? "완료" : c.status === "in-progress" ? "일부만 함" : "미제출"} (${c.people} / ${c.target}명)`;
+};
+const CMX_DOT = {
+  "submitted": { background: "var(--success)" },
+  "in-progress": { background: "var(--warning)" },
+  "half": { border: "2px solid var(--warning)", background: "linear-gradient(90deg, var(--warning) 50%, transparent 50%)" },
+  "missing": { border: "2px solid var(--danger)" },
+};
+const CmxDot = ({ st }) => <span style={{ width: 12, height: 12, borderRadius: "50%", display: "inline-block", boxSizing: "border-box", flex: "none", ...(CMX_DOT[st] || CMX_DOT.missing) }} />;
+const EduCell = ({ c }) => (c.target == null
+  ? <span className="cmx-edu none">{c.people}명<small>대상 미입력</small></span>
+  : <><CmxDot st={c.status === "in-progress" ? "half" : c.status} /><span className="cmx-edu">{c.people} / {c.target}명</span></>);
+
+// ─── 교육 대상 인원 적는 창
+const EduTargetModal = ({ site, item, period, role, onClose, onSaved, onWrite }) => {
+  const [d, setD] = React.useState(null);
+  const [val, setVal] = React.useState("");
+  const [err, setErr] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const { year, q } = period;
+  const load = () => {
+    setErr("");
+    fetch(`/api/edu-target?siteId=${site.id}&itemKey=${item.key}&year=${year}&q=${q}`).then(async r => { const x = await r.json(); if (!r.ok) throw new Error(x.error); return x; })
+      .then(x => { setD(x); setVal(x.target == null ? "" : String(x.target)); }).catch(() => setErr("내용을 불러오지 못했습니다."));
+  };
+  React.useEffect(load, []);
+  const save = async () => {
+    setErr(""); setBusy(true);
+    try {
+      const r = await fetch("/api/edu-target", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ siteId: site.id, itemKey: item.key, year, q, target: val }) });
+      const x = await r.json().catch(() => ({}));
+      if (r.ok) return onSaved();
+      setErr(x.error || "저장하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    } catch (e) { setErr("인터넷 연결을 확인한 뒤 다시 저장해 주세요."); }
+    setBusy(false);
+  };
+  const yearly = item.key === "edu-customer";
+  const t = val === "" ? null : Number(val), left = d && t ? t - d.people : 0;
+  const readOnly = ["viewer", "exec"].includes(role);
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" style={{ maxWidth: 500 }} role="dialog" aria-label={item.label} onClick={e => e.stopPropagation()}>
+        <div className="modal-hd">
+          <div>
+            <h2 className="modal-title" style={{ margin: 0 }}>{item.label}</h2>
+            <div style={{ fontSize: 13, color: "var(--fg-3)", marginTop: 4 }}>{site.사업장명} · {year}년{yearly ? "" : ` ${q}분기`}</div>
+          </div>
+          <button className="btn btn-ghost btn-sm" aria-label="닫기" onClick={onClose}><Icon name="x" size={14} /></button>
+        </div>
+        <div className="modal-bd" style={{ fontSize: 14 }}>
+          {!d && (err ? <div role="alert">{err} <button className="btn btn-secondary btn-sm" onClick={load}>다시 불러오기</button></div> : <div role="status">불러오는 중입니다.</div>)}
+          {d && <>
+            <label htmlFor="edu-target" style={{ display: "block", fontWeight: 700, marginBottom: 6 }}>{item.key === "edu-onboarding" ? "이번 분기 새로 들어온 사람 수" : "교육 대상 인원"}</label>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <input id="edu-target" inputMode="numeric" value={val} disabled={!d.canEdit} onChange={e => setVal(e.target.value.replace(/\D/g, "").slice(0, 5))} style={{ width: 90, textAlign: "right", padding: "9px 12px", border: "1px solid var(--line)", borderRadius: 8, fontSize: 15, background: "var(--bg-elev)", color: "var(--fg)" }} />명
+              {yearly && !d.saved && d.headcount && t === d.headcount && <span style={{ color: "var(--fg-3)", fontSize: 13 }}>등록된 근로자 수 {d.headcount}명을 먼저 채웠습니다</span>}
+            </div>
+            <div style={{ color: "var(--fg-3)", fontSize: 13, marginTop: 6 }}>{d.canEdit ? "대상자가 없으면 0을 적어 주세요. 해당 없음으로 표시됩니다." : "대상 인원은 그 사업장 담당자와 관리자만 적을 수 있습니다."}</div>
+            {yearly && t != null && d.headcount && t < d.headcount / 2 && <div style={{ color: "var(--danger)", fontSize: 13, marginTop: 6, fontWeight: 600 }}>등록된 근로자 수는 {d.headcount}명입니다. 대상 인원이 맞는지 확인해 주세요.</div>}
+            <div style={{ margin: "18px 0", padding: "12px 14px", borderRadius: 10, background: "var(--bg-sunk)" }}>
+              {t ? <><b>{t}명 중 {d.people}명</b>이 교육을 받았습니다. {left > 0 ? <b style={{ color: "var(--danger)" }}>{left}명이 남았습니다.</b> : <b style={{ color: "var(--success)" }}>모두 받았습니다.</b>}</>
+                : t === 0 && d.people ? <>이미 <b>{d.people}명</b>이 교육을 받았습니다. 대상 인원을 다시 확인해 주세요.</>
+                : t === 0 ? "이 교육은 해당 없음으로 표시됩니다." : <><b>{d.people}명</b>이 교육을 받았습니다. {d.canEdit ? "대상 인원을 적으면 몇 명이 남았는지 보입니다." : "대상 인원은 아직 적지 않았습니다."}</>}
+            </div>
+            <div style={{ fontWeight: 700, marginBottom: 6 }}>등록된 교육일지</div>
+            <div style={{ maxHeight: 190, overflowY: "auto", borderTop: "1px solid var(--line)" }}>
+              {d.logs.map((l, i) => <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "9px 2px", borderBottom: "1px solid var(--line)" }}><span>{l.date}</span><span>{l.count ? l.count + "명" : "인원 안 적힘"}</span></div>)}
+              {!d.logs.length && <div style={{ padding: "10px 2px", color: "var(--fg-3)" }}>아직 없습니다.</div>}
+            </div>
+            {d.logs.length > 1 && <div style={{ color: "var(--fg-3)", fontSize: 13, marginTop: 6 }}>여러 번 받은 사람은 참석자 이름으로 한 번만 셉니다.</div>}
+            {err && <div role="alert" style={{ color: "var(--danger)", marginTop: 12 }}>{err}</div>}
+          </>}
+        </div>
+        <div className="modal-ft">
+          {!readOnly && <button className="btn btn-secondary" onClick={onWrite}>교육일지 작성하기</button>}
+          {d && d.canEdit ? <button className="btn btn-primary" disabled={busy || val === ""} onClick={save}>{busy ? "저장 중입니다" : "저장"}</button> : <button className="btn btn-secondary" onClick={onClose}>닫기</button>}
+        </div>
+      </div>
     </div>
   );
 };
@@ -485,7 +582,8 @@ const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick, mq, s
         <label><input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)} />미제출 있는 곳만</label>
         <span style={{ fontSize: 12, color: "var(--fg-3)" }}>{filteredSites.length}개 사업장</span>
         <span style={{ marginLeft: "auto", display: "inline-flex", gap: 12, fontSize: 12, color: "var(--fg-3)" }}>
-          <span><span style={{ width: 10, height: 10, borderRadius: "50%", display: "inline-block", marginRight: 5, verticalAlign: "-1px", boxSizing: "border-box", background: "var(--success)", border: "none" }} />완료</span><span><span style={{ width: 10, height: 10, borderRadius: "50%", display: "inline-block", marginRight: 5, verticalAlign: "-1px", boxSizing: "border-box", background: "var(--warning)", border: "none" }} />진행 중</span><span><span style={{ width: 10, height: 10, borderRadius: "50%", display: "inline-block", marginRight: 5, verticalAlign: "-1px", boxSizing: "border-box", background: "transparent", border: "2px solid var(--danger)" }} />미제출</span><span><b style={{ color: "var(--fg-4)" }}>-</b> 해당 없음</span>
+          {[["submitted", "완료"], ["half", "일부만 함"], ["in-progress", "진행 중"], ["missing", "미제출"]].map(([k, t]) => <span key={k} style={{ display: "inline-flex", gap: 5, alignItems: "center" }}><CmxDot st={k} />{t}</span>)}
+          <span><b style={{ color: "var(--fg-4)" }}>-</b> 해당 없음</span>
         </span>
       </div>
       <div className="cmx" style={{ gridTemplateColumns: gridCols }}>
@@ -519,12 +617,13 @@ const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick, mq, s
                     className={`cmx-cell ${status}`}
                     onClick={() => onCellClick(site, item, cell)}
                     title={
-                      status === "submitted" ? `제출 완료 · ${cell.submitter} · ${cell.submittedAt}${cell.auto ? " · 보고서 화면에서 확인" : ""}`
+                      isEduItem(item) ? eduCellText(cell) + ". 누르면 대상 인원과 교육일지를 볼 수 있습니다"
+                      : status === "submitted" ? `제출 완료 · ${cell.submitter} · ${cell.submittedAt}${cell.auto ? " · 보고서 화면에서 확인" : ""}`
                       : status === "na" ? "해당 없음 (대상이 아니거나 기록 없음)"
                       : status === "in-progress" ? `진행 중 · ${cell.submitter || ""}`
                       : (item.auto ? "미제출 (클릭하면 작성 화면으로 이동)" : "미제출 (클릭하여 제출)")
                     }>
-                    {status === "na" ? <span style={{ color: "var(--fg-4)", fontSize: 13 }}>-</span> : <span style={{ width: 12, height: 12, borderRadius: "50%", display: "inline-block", boxSizing: "border-box",
+                    {isEduItem(item) && status !== "na" ? (cell && cell.people != null && <EduCell c={cell} />) : status === "na" ? <span style={{ color: "var(--fg-4)", fontSize: 13 }}>-</span> : <span style={{ width: 12, height: 12, borderRadius: "50%", display: "inline-block", boxSizing: "border-box",
                       background: status === "submitted" ? "var(--success)" : status === "in-progress" ? "var(--warning)" : "transparent",
                       border: status === "missing" ? "2px solid var(--danger)" : "none" }} />}
                   </div>
@@ -534,7 +633,7 @@ const ComplianceMatrix = ({ sites, hqs, compliance, hqFilter, onCellClick, mq, s
           );
         })}
       </div>
-      <div className="cmx-legend"><span style={{ color: "var(--fg-4)", fontSize: 11 }}>* 칸을 누르면 상세 보기 또는 제출 · 항목 이름에 마우스를 올리면 제출 주기가 보입니다</span></div>
+      <div className="cmx-legend"><span style={{ color: "var(--fg-4)", fontSize: 11 }}>* 교육 칸의 숫자는 교육받은 사람 / 대상 인원입니다. 칸을 누르면 대상 인원을 적을 수 있습니다 · 항목 이름에 마우스를 올리면 제출 주기가 보입니다</span></div>
     </div>
   );
 };

@@ -995,6 +995,16 @@ async function initDB() {
       "updatedAt" TEXT,
       PRIMARY KEY ("siteId", year)
     );
+    -- 교육 대상 인원(이행사항 제출현황). period = 고객응대 '2026', 나머지 '2026-Q4'
+    CREATE TABLE IF NOT EXISTS edu_targets (
+      "siteId" INTEGER NOT NULL,
+      "itemKey" TEXT NOT NULL,
+      period TEXT NOT NULL,
+      target INTEGER NOT NULL,
+      "updatedBy" INTEGER,
+      "updatedAt" TEXT,
+      PRIMARY KEY ("siteId", "itemKey", period)
+    );
     -- 질의회시(행정해석 Q&A) — AI 근거 정리의 실무 근거 자료
     CREATE TABLE IF NOT EXISTS legal_qa (
       id SERIAL PRIMARY KEY,
@@ -4436,7 +4446,20 @@ app.delete('/api/hq/:id', async (req, res) => {
 //   사업장이 따로 파일을 올리지 않아도, 각 화면에 저장된 내용으로 매트릭스 칸이 자동으로 채워진다.
 //   year/q(분기) 기준. 반환: { items: { "<siteId>__<항목키>": { status, date } } }
 //   status: submitted(완료) · in-progress(진행 중) · missing(미제출) · na(해당 없음)
-async function complianceAuto(year, q) {
+const EDU_ITEMS = ['edu-onboarding', 'edu-customer', 'edu-special', 'edu-msds'];
+const eduPeriod = (key, year, q) => (key === 'edu-customer' ? String(year) : year + '-Q' + q);   // 고객응대는 1년, 나머지는 분기
+// 교육받은 사람 수: 여러 일지에 적힌 같은 이름은 한 명, 한 일지 안의 같은 이름은 동명이인. 이름 없이 인원수만 적힌 몫은 그대로 더한다
+function countPeople(logs) {
+  const seen = new Map(); let unnamed = 0;
+  logs.forEach(l => {
+    const here = new Map();
+    l.names.forEach(n => here.set(n, (here.get(n) || 0) + 1));
+    here.forEach((c, n) => seen.set(n, Math.max(seen.get(n) || 0, c)));
+    unnamed += Math.max(0, l.count - l.names.length);
+  });
+  return [...seen.values()].reduce((x, y) => x + y, 0) + unnamed;
+}
+async function complianceAuto(year, q, detail) {
     const p2 = (n) => String(n).padStart(2, '0');
     const qStart = year + '-' + p2((q - 1) * 3 + 1) + '-01';
     const lastDay = new Date(year, q * 3, 0).getDate();
@@ -4458,22 +4481,36 @@ async function complianceAuto(year, q) {
       if (!items[k] || rank[status] > rank[items[k].status]) items[k] = { status, date: date || '' };
     };
 
-    // 1) 안전보건교육일지: 종류별로 분류
-    const logs = (await pool.query('SELECT "교육종류" AS t, "사업장명" AS n, "교육일자" AS d FROM education_logs')).rows;
-    logs.forEach(l => {
-      const sid = siteOf(l.n); const ymd = toYmd(l.d); const t = String(l.t || '');
-      if (!sid || !ymd) return;
-      const inQ = ymd >= qStart && ymd <= qEnd;
-      const inYear = ymd.slice(0, 4) === String(year);
-      if (/^채용\s*시/.test(t) && inQ) put(sid, 'edu-onboarding', 'submitted', ymd);
-      if (/고객응대/.test(t) && inYear) put(sid, 'edu-customer', 'submitted', ymd);
-      if (/^특별교육/.test(t) && inQ) put(sid, 'edu-special', 'submitted', ymd);
-      if (/MSDS|물질안전보건자료/.test(t) && inQ) put(sid, 'edu-msds', 'submitted', ymd);
+    // 1) 교육: 일지가 있는지가 아니라 '교육받은 사람 / 대상 인원'으로 본다 (소유자 요청 2026-12-30)
+    const known = new Set(sites.map(s => String(s.id)));
+    const kindOf = (t) => (/^채용\s*시/.test(t) ? 'edu-onboarding' : /고객응대/.test(t) ? 'edu-customer' : /^특별교육/.test(t) ? 'edu-special' : /MSDS|물질안전보건자료/.test(t) ? 'edu-msds' : '');
+    const eduLogs = {};
+    (await pool.query('SELECT id, "교육종류" AS t, "사업장명" AS n, "교육일자" AS d, "siteId", "실시자수_계" AS c FROM education_logs')).rows.forEach(l => {
+      const sid = known.has(String(l.siteId)) ? l.siteId : siteOf(l.n), date = toYmd(l.d), key = kindOf(String(l.t || ''));
+      if (!sid || !date || !key) return;
+      if (key === 'edu-customer' ? date.slice(0, 4) !== String(year) : (date < qStart || date > qEnd)) return;
+      (eduLogs[sid + '__' + key] = eduLogs[sid + '__' + key] || []).push({ id: l.id, date, count: parseInt(l.c) || 0, names: [] });
     });
-
-    // 2) MSDS: 관리대장이 있는 사업장은 MSDS 교육 대상(없으면 해당 없음)
-    const ledger = (await pool.query('SELECT DISTINCT "siteId" FROM msds_ledger WHERE "siteId" IS NOT NULL')).rows;
-    ledger.forEach(r => { const k = r.siteId + '__edu-msds'; if (!items[k]) put(r.siteId, 'edu-msds', 'missing'); });
+    const logById = new Map(Object.values(eduLogs).flat().map(l => [l.id, l]));
+    if (logById.size) (await pool.query('SELECT "educationId" AS id, "성명" AS n FROM education_attendees WHERE "educationId" = ANY($1::int[])', [[...logById.keys()]])).rows
+      .forEach(r => { const n = noSpace(r.n); if (n) logById.get(r.id).names.push(n); });
+    const targets = new Map((await pool.query('SELECT "siteId", "itemKey", target FROM edu_targets WHERE period = ANY($1::text[])', [[String(year), year + '-Q' + q]])).rows
+      .map(r => [r.siteId + '__' + r.itemKey, r.target]));
+    // 등록된 근로자 수: 그 해 것이 없으면 가장 가까운 앞선 해 것
+    const heads = new Map((await pool.query('SELECT DISTINCT ON ("siteId") "siteId", "workerCount" FROM workplace_headcounts WHERE year <= $1 AND "workerCount" > 0 ORDER BY "siteId", year DESC', [year])).rows
+      .map(r => [String(r.siteId), r.workerCount]));
+    const hasLedger = new Set((await pool.query('SELECT DISTINCT "siteId" FROM msds_ledger WHERE "siteId" IS NOT NULL')).rows.map(r => String(r.siteId)));
+    sites.forEach(s => EDU_ITEMS.forEach(key => {
+      const k = s.id + '__' + key, logs = eduLogs[k] || [], n = countPeople(logs), saved = targets.get(k);
+      const head = heads.get(String(s.id)) || null;
+      let target = saved != null ? saved : key === 'edu-customer' ? head : null;
+      if (target === 0 && n > 0) target = null;   // 대상이 없다고 적었는데 교육받은 사람이 있으면 다시 적게 한다
+      const status = target === 0 ? 'na' : target ? (n >= target ? 'submitted' : n ? 'in-progress' : 'missing')
+        // 특별교육·MSDS는 일지도 관리대장도 없으면 해당 없음
+        : !logs.length && (key === 'edu-special' || (key === 'edu-msds' && !hasLedger.has(String(s.id)))) ? 'na' : n ? 'in-progress' : 'missing';
+      items[k] = { status, date: logs.map(l => l.date).sort().pop() || '', people: n, target };
+      if (detail) detail[k] = { ...items[k], saved: saved != null, headcount: head, logs: logs.map(l => ({ date: l.date, count: Math.max(l.count, l.names.length) })).sort((x, y) => (x.date < y.date ? 1 : -1)) };
+    }));
 
     // 3) 위험성평가: 공유 저장소의 평가 목록(최초·정기, 해당 연도) + 단계별 저장 여부
     const OWNER = 'org_shared_v1';
@@ -4491,11 +4528,6 @@ async function complianceAuto(year, q) {
       put(sid, 'risk-regular', done ? 'submitted' : 'in-progress', String(ev.date || ev.createdAt || '').slice(0, 10));
     });
 
-    // 4) 특별교육·MSDS는 일지가 없으면 해당 없음으로 표시(대상 판단 기준이 없는 사업장)
-    sites.forEach(s => {
-      if (!items[s.id + '__edu-special']) put(s.id, 'edu-special', 'na');
-      if (!items[s.id + '__edu-msds']) put(s.id, 'edu-msds', 'na');
-    });
     return { year, q, from: qStart, to: qEnd, items };
 }
 const yearQuarter = (req) => ({
@@ -4505,11 +4537,42 @@ const yearQuarter = (req) => ({
 app.get('/api/compliance-auto', async (req, res) => {
   try {
     const { year, q } = yearQuarter(req);
-    res.json(await complianceAuto(year, q));
+    const r = await complianceAuto(year, q);
+    // 볼 수 있는 사업장 것만 보낸다
+    const vis = new Set((await onlyVisibleSites(req, Object.keys(r.items).map(k => ({ siteId: k.split('__')[0] })))).map(x => x.siteId));
+    res.json({ ...r, items: Object.fromEntries(Object.entries(r.items).filter(([k]) => vis.has(k.split('__')[0]))) });
   } catch (e) {
     console.error('GET /api/compliance-auto', e.message);
     res.status(500).json({ error: e.message });
   }
+});
+
+// ── 교육 대상 인원 (소유자 확정 2026-12-30): 그 사업장 담당자와 관리자급이 적고, 볼 수 있는 사람은 보기만 ──
+const canSetEduTarget = async (req, siteId) => isAdminLevel(req) || (await fieldDocAccess(req)).del({ siteId });
+app.get('/api/edu-target', async (req, res) => {
+  try {
+    const { year, q } = yearQuarter(req), siteId = parseInt(req.query.siteId), key = String(req.query.itemKey || '');
+    if (!siteId || !EDU_ITEMS.includes(key)) return res.status(400).json({ error: '사업장과 교육을 확인해 주세요.' });
+    if (deny((await onlyVisibleSites(req, [{ siteId }])).length, res, '볼 수 있는 사업장이 아닙니다.')) return;
+    const detail = {};
+    await complianceAuto(year, q, detail);
+    if (!detail[siteId + '__' + key]) return res.status(404).json({ error: '사업장을 찾을 수 없습니다.' });
+    res.json({ ...detail[siteId + '__' + key], canEdit: await canSetEduTarget(req, siteId) });
+  } catch (e) { siteDocFail(res, e, 'GET /api/edu-target'); }
+});
+app.put('/api/edu-target', async (req, res) => {
+  try {
+    const b = req.body || {}, siteId = parseInt(b.siteId), key = String(b.itemKey || ''), year = parseInt(b.year), q = parseInt(b.q), raw = String(b.target == null ? '' : b.target).trim();
+    if (!siteId || !EDU_ITEMS.includes(key) || !(year >= 2000 && year <= 2100) || !(q >= 1 && q <= 4)) return res.status(400).json({ error: '사업장과 교육을 확인해 주세요.' });
+    if (!/^\d{1,5}$/.test(raw)) return res.status(400).json({ error: '대상 인원을 숫자로 적어 주세요. 없으면 0을 적습니다.' });
+    if (deny(await canSetEduTarget(req, siteId), res, '대상 인원은 그 사업장 담당자와 관리자만 적을 수 있습니다.')) return;
+    const r = await pool.query(`INSERT INTO edu_targets ("siteId", "itemKey", period, target, "updatedBy", "updatedAt")
+      SELECT id, $2, $3, $4, $5, $6 FROM sites WHERE id=$1
+      ON CONFLICT ("siteId", "itemKey", period) DO UPDATE SET target=EXCLUDED.target, "updatedBy"=EXCLUDED."updatedBy", "updatedAt"=EXCLUDED."updatedAt"`,
+      [siteId, key, eduPeriod(key, year, q), parseInt(raw), parseInt(req.session.uid) || null, new Date().toISOString()]);
+    if (!r.rowCount) return res.status(404).json({ error: '사업장을 찾을 수 없습니다.' });
+    res.json({ success: true });
+  } catch (e) { siteDocFail(res, e, 'PUT /api/edu-target'); }
 });
 
 // 사업장마다 어느 팀 것인지: 담당자의 팀. 담당자로 못 찾으면 그 사업장이 지정된 계정의 팀 (현황판과 사업장 고르는 칸이 함께 쓴다)

@@ -20,9 +20,9 @@ const CbBar = ({ g }) => {
 };
 
 // 완료 = 초록, 진행 중 = 주황, 미제출 = 빨간 테두리 (사업장별 표와 같은 모양)
-const CbDot = ({ st }) => {
+const CbDot = ({ st, edu }) => {
   const v = CB_ST[st] || CB_ST.missing;
-  return <span className="cb-st" style={{ color: v.color }}>{st !== "na" && <i className={"cb-dot " + st} />}{v.label}</span>;
+  return <span className="cb-st" style={{ color: v.color }}>{st !== "na" && <i className={"cb-dot " + st} />}{edu && st === "in-progress" ? "일부만 함" : v.label}</span>;
 };
 // 본부·팀 묶음의 항목 상태: 모든 사업장이 끝냈으면 완료, 한 곳이라도 시작했으면 진행 중
 const cbGroupSt = (v) => (!v.total ? "na" : v.done === v.total ? "submitted" : v.done || v.doing ? "in-progress" : "missing");
@@ -43,7 +43,7 @@ const CbSiteCard = ({ s, items, onNav, back }) => (
     <ul className="cb-items">
       {items.map(it => (
         <li key={it.key}><button type="button" onClick={() => onNav({ ...CB_GO(it.key), ...back })}>
-          <span>{it.label}</span><CbDot st={s.status[it.key]} />
+          <span>{it.label}</span><CbDot st={s.status[it.key]} edu={it.key.startsWith("edu-")} />
         </button></li>
       ))}
     </ul>
@@ -52,7 +52,7 @@ const CbSiteCard = ({ s, items, onNav, back }) => (
 
 const CB_TITLE = { hq: "본부별 이행현황", team: "팀별 이행현황", person: "우리 팀 이행현황", site: "내 사업장 이행현황" };
 
-const ComplianceBoard = ({ onNav, currentUser, period, noTable }) => {
+const ComplianceBoard = ({ onNav, currentUser, period, rev, noTable }) => {
   const { year, q } = period;
   const [d, setD] = React.useState(null);
   const [err, setErr] = React.useState(false);
@@ -65,7 +65,7 @@ const ComplianceBoard = ({ onNav, currentUser, period, noTable }) => {
     fetch(`/api/compliance-board?year=${year}&q=${q}`).then(r => { if (!r.ok) throw new Error(); return r.json(); })
       .then(x => { if (!off) setD(x); }).catch(() => { if (!off) setErr(true); });
     return () => { off = true; };
-  }, [year, q, n, uid]);
+  }, [year, q, n, uid, rev]);
 
   const back = { back: { name: "submissions" }, backLabel: "이행사항 제출현황" };
   if (err) return (
